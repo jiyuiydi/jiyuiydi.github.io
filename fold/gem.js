@@ -11,7 +11,7 @@
 // hexagon square to the camera, and that face's item in the list beside it comes forward.
 // Hovering pauses it; a click or Enter turns it. With reduced motion it only turns when asked,
 // and without WebGL2 the list is shown on its own.
-(() => {
+(async () => {
   const fig = document.getElementById('gem');
   if (!fig) return;
   const stage = fig.querySelector('.gem-stage');
@@ -154,10 +154,10 @@
 
   const float IOR = 1.6;
   const float F0 = 0.0533;                       // ((IOR - 1) / (IOR + 1))^2
-  const vec3 SIGMA = vec3(0.32, 1.25, 2.9);       // absorption per unit: red passes, blue doesn't
-  const vec3 SCATTER = vec3(1.0, 0.42, 0.16);
+  const vec3 SIGMA = vec3(0.3, 1.4, 1.75);        // absorption per unit: red passes, green and blue much less
+  const vec3 SCATTER = vec3(1.0, 0.38, 0.27);
   const float EXPOSURE = 0.9;
-  const vec3 CLOUD = vec3(1.0, 0.9, 0.78);       // the milky inclusions
+  const vec3 CLOUD = vec3(1.0, 0.84, 0.76);       // the milky inclusions
   const float CLOUD_EXT = 2.2;                   // how much they hide what is behind them
 
   float softbox(vec3 d, vec3 c, vec2 sz) {
@@ -309,14 +309,14 @@
             acc += thr * exp(-SIGMA * ts) * SCATTER * ph * 0.35 * lit * seg;
           }
           // Clouds: sampled only where the path crosses the core ellipsoid, lit by the light the
-          // glow samples found, seen through the amber in front of them, and hiding what's behind.
+          // glow samples found, seen through the glass in front of them, and hiding what's behind.
           vec3 qc = q / CORE, dc = d / CORE;
           float A = dot(dc, dc), B = dot(qc, dc), C = dot(qc, qc) - 1.0, disc = B * B - A * C;
           if (disc > 0.0) {
             float h = sqrt(disc), s0 = max((-B - h) / A, 0.0), s1 = min((-B + h) / A, t);
             if (s1 > s0) {
               // Milky: the clouds scatter the glow around them back out, so they're less
-              // tinted by the amber in front of them than a clear path would be.
+              // tinted by the glass in front of them than a clear path would be.
               float cseg = 0.25 * (s1 - s0), tau = 0.0;
               vec3 light = 1.8 * ph * 0.25 * litSum + 0.45 + 0.2 * uBg;
               for (int s = 0; s < 4; s++) {
@@ -400,11 +400,17 @@
   // ---- Labels --------------------------------------------------------------------------------
   // One 512px square per face, 4 x 2. Red is the text, green a blurred halo that darkens the
   // glass behind it so the text reads on any colour.
+  // They're drawn once, so the web font has to have arrived; if it's slow, do without it.
+  const family = getComputedStyle(document.body).fontFamily;
+  const labelFont = size => `700 condensed ${size}px ${family}`;
+  await Promise.race([
+    document.fonts.load(labelFont(100), labels.join('')).catch(() => {}),
+    new Promise(done => setTimeout(done, 2000)),
+  ]);
   function atlas() {
     const C = 512, cv = document.createElement('canvas');
     cv.width = C * 4; cv.height = C * 2;
     const g = cv.getContext('2d');
-    const family = getComputedStyle(document.body).fontFamily;
     const wrap = (text, maxW) => {
       const lines = [];
       for (const w of text.split(/\s+/)) {
@@ -421,7 +427,7 @@
       const maxW = C * 0.82;
       let size = 100, lines;
       for (; size > 32; size -= 4) {
-        g.font = `600 ${size}px ${family}`;
+        g.font = labelFont(size);
         lines = wrap(text, maxW);
         if (lines.length * size * 1.12 <= C * 0.6 && lines.every(l => g.measureText(l).width <= maxW)) break;
       }
@@ -459,7 +465,7 @@
 
   // ---- Page colour ---------------------------------------------------------------------------
   function readBg() {
-    const m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) ?? ['247', '245', '240'];
+    const m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g) ?? ['8', '4', '5'];
     gl.uniform3fv(uni.uBg, m.slice(0, 3).map(c => Math.pow(Number(c) / 255, 2.2)));
   }
   readBg();
