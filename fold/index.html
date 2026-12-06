@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fold — one medium for people and computers</title>
 <meta name="description" content="Fold is one binary medium for what people read and what computers process, with an editor that makes it as direct to write as a note. One medium for documents, data, spreadsheets, programs and interfaces.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&amp;family=IBM+Plex+Mono:wght@400;600;700&amp;display=swap">
+<meta name="theme-color" content="#080405">
 <link rel="stylesheet" href="site.css">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 </head>
@@ -20,20 +24,46 @@
     <a href="#unification">What it replaces</a>
     <a href="#try">Try it</a>
     <a href="#divide">Why</a>
-    <a href="#about">About</a>
+    <a href="#tour">Guided Tour</a>
   </nav>
 </header>
 
 <main>
   <div class="wrap hero">
-    <h1>The missing common denominator between people and computers.</h1>
+    <h1>The missing common denominator between people and computers:</h1>
+	<h2>a binary format you can author directly</h2>
     <p class="lede">
       What people read is encoded one way, and what computers work on is encoded another, with
-      converters running between them everywhere. Fold is one binary medium for both, and an
+      converters running between them everywhere. <strong>Fold</strong> is one binary medium for both, and an
       editor that makes it as direct to write as a note. <strong>The same medium is a document, a
-      web page, a spreadsheet, a program and a file browser</strong>. It doesn't imitate each one.
+      web page, a spreadsheet, a program, and a file browser</strong>. It doesn't imitate each one.
       Underneath, they were always the same thing.
     </p>
+    <div class="lede features">
+      <p>Major distinguishing features:</p>
+      <ul class="plain">
+        <li>recursive metadata for layering in semantics</li>
+        <li>memory fragmentation for high performance runtime mutation</li>
+        <li>references <em>are</em> programs for integration and edit-oriented-programming</li>
+        <li>side effects are controlled by default</li>
+      </ul>
+    </div>
+    <figure class="gem" id="gem">
+      <figcaption class="gem-title">It doesn't take many ingredients in the encoding layer for the full range of use cases to emerge, but it does take the right ones.<br/><br/>When the medium is general,<br/>the tooling is general,<br/>and literacy is amortized.</figcaption>
+      <button class="gem-stage" type="button" aria-label="Turn the gem to another face">
+        <canvas aria-hidden="true"></canvas>
+      </button>
+      <ul class="gem-list">
+        <li>text editor</li>
+        <li>transfer format</li>
+        <li>formatted document</li>
+        <li>interactive website</li>
+        <li>spreadsheet</li>
+        <li>runtime heap memory</li>
+        <li>graph data structure</li>
+        <li>source code w/ embedded interactive documentation</li>
+      </ul>
+    </figure>
     <div class="hero-actions">
       <a class="button" href="tour.html">Try it in your browser <span aria-hidden="true">→</span></a>
       <a class="button ghost" href="#video">Watch 90 seconds</a>
@@ -221,8 +251,9 @@
             <defs>
               <marker id="ah-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="ah-f" d="M0,0 L10,5 L0,10 z"/></marker>
             </defs>
-            <circle class="f-box" cx="210" cy="175" r="88"/>
-            <text class="fold-name" x="210" y="188" text-anchor="middle">Fold</text>
+            <circle class="f-ring" cx="210" cy="175" r="82"/>
+            <circle class="f-box" cx="210" cy="175" r="68"/>
+            <text class="fold-name" x="210" y="195" text-anchor="middle">Fold</text>
             <path class="f-line" d="M122,160 C52,146 70,48 152,96" marker-end="url(#ah-f)"/>
             <text class="lbl" x="98" y="112" text-anchor="middle">parse</text>
             <path class="f-line" d="M268,96 C350,48 368,146 298,160" marker-end="url(#ah-f)"/>
@@ -257,23 +288,32 @@
               <th scope="col">De-duplication</th>
               <th scope="col">Binary encoding</th>
               <th scope="col">Arbitrary embedding</th>
+              <th scope="col">Random access</th>
+              <th scope="col">Fragmentation</th>
+              <th scope="col">Direct authoring</th>
             </tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Ink on paper</th><td>~</td><td>~</td><td></td><td>~</td><td></td><td>✓</td><td></td><td></td><td>~</td></tr>
-            <tr><th scope="row">Typewriter</th><td>~</td><td></td><td></td><td></td><td></td><td>~</td><td></td><td></td><td></td></tr>
-            <tr><th scope="row">Plain text</th><td>~</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-            <tr><th scope="row">Rich text</th><td>~</td><td>~</td><td>~</td><td>~</td><td></td><td>✓</td><td>~</td><td></td><td>✓</td></tr>
-            <tr><th scope="row">Markdown</th><td>~</td><td>~</td><td></td><td>~</td><td></td><td>~</td><td>~</td><td></td><td>~</td></tr>
-            <tr><th scope="row">XML</th><td>✓</td><td>~</td><td></td><td>✓</td><td></td><td>~</td><td>~</td><td></td><td>~</td></tr>
-            <tr><th scope="row">HTML</th><td>✓</td><td>✓</td><td>~</td><td>✓</td><td></td><td>~</td><td>~</td><td></td><td>~</td></tr>
-            <tr><th scope="row">Webpage</th><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td><td>✓</td><td>~</td><td>~</td><td>✓</td></tr>
-            <tr><th scope="row">Word document</th><td>~</td><td>~</td><td>~</td><td>✓</td><td></td><td>✓</td><td>~</td><td>~</td><td>✓</td></tr>
-            <tr><th scope="row">Spreadsheet</th><td></td><td>✓</td><td>✓</td><td>~</td><td></td><td>✓</td><td>~</td><td>~</td><td>~</td></tr>
-            <tr><th scope="row">JSON</th><td>✓</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-            <tr><th scope="row">Protocol Buffers</th><td>✓</td><td></td><td></td><td>~</td><td></td><td></td><td></td><td>✓</td><td>✓</td></tr>
-            <tr><th scope="row">Zip</th><td>✓</td><td></td><td></td><td>~</td><td></td><td></td><td>~</td><td>✓</td><td>✓</td></tr>
-            <tr class="fold-row"><th scope="row">Fold</th><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+            <tr><th scope="row">Ink on paper</th><td>~</td><td>~</td><td></td><td>~</td><td></td><td>✓</td><td></td><td></td><td>~</td><td>✓</td><td>~</td><td>✓</td></tr>
+            <tr><th scope="row">Typewriter</th><td>~</td><td></td><td></td><td></td><td></td><td>~</td><td></td><td></td><td></td><td>✓</td><td></td><td>✓</td></tr>
+            <tr><th scope="row">Command-line terminal</th><td></td><td></td><td>✓</td><td>~</td><td></td><td>~</td><td></td><td></td><td>~</td><td>~</td><td></td><td>✓</td></tr>
+            <tr><th scope="row">Plain text</th><td>~</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>✓</td></tr>
+            <tr><th scope="row">Rich text</th><td>~</td><td>~</td><td>~</td><td>~</td><td></td><td>✓</td><td>~</td><td></td><td>✓</td><td></td><td></td><td>~</td></tr>
+            <tr><th scope="row">Markdown</th><td>~</td><td>~</td><td></td><td>~</td><td></td><td>~</td><td>~</td><td></td><td>~</td><td></td><td></td><td>✓</td></tr>
+            <tr><th scope="row">XML</th><td>✓</td><td>~</td><td></td><td>✓</td><td></td><td>~</td><td>~</td><td></td><td>~</td><td></td><td></td><td>✓</td></tr>
+            <tr><th scope="row">HTML</th><td>✓</td><td>✓</td><td>~</td><td>✓</td><td></td><td>~</td><td>~</td><td></td><td>~</td><td></td><td></td><td>✓</td></tr>
+            <tr><th scope="row">Webpage</th><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td><td>✓</td><td>~</td><td>~</td><td>✓</td><td>~</td><td></td><td>~</td></tr>
+            <tr><th scope="row">Word document</th><td>~</td><td>~</td><td>~</td><td>✓</td><td></td><td>✓</td><td>~</td><td>~</td><td>✓</td><td>~</td><td>~</td><td></td></tr>
+            <tr><th scope="row">Spreadsheet</th><td></td><td>✓</td><td>✓</td><td>~</td><td></td><td>✓</td><td>~</td><td>~</td><td>~</td><td>~</td><td>~</td><td>~</td></tr>
+            <tr><th scope="row">Notebook</th><td>✓</td><td></td><td>✓</td><td>✓</td><td></td><td>~</td><td>~</td><td></td><td>~</td><td></td><td></td><td>~</td></tr>
+            <tr><th scope="row">Database</th><td>~</td><td>✓</td><td>✓</td><td>~</td><td></td><td></td><td>~</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td></tr>
+            <tr><th scope="row">JSON</th><td>✓</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>✓</td></tr>
+            <tr><th scope="row">Source code</th><td>✓</td><td>~</td><td>✓</td><td>~</td><td></td><td></td><td>✓</td><td></td><td>~</td><td></td><td></td><td>✓</td></tr>
+            <tr><th scope="row">Protocol Buffers</th><td>✓</td><td></td><td></td><td>~</td><td></td><td></td><td></td><td>✓</td><td>✓</td><td>~</td><td></td><td></td></tr>
+            <tr><th scope="row">Zip</th><td>✓</td><td></td><td></td><td>~</td><td></td><td></td><td>~</td><td>✓</td><td>✓</td><td>✓</td><td>~</td><td></td></tr>
+            <tr><th scope="row">Filesystem</th><td>✓</td><td>~</td><td>~</td><td>✓</td><td></td><td></td><td>~</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>~</td></tr>
+            <tr><th scope="row">Runtime heap</th><td>✓</td><td>✓</td><td>✓</td><td>~</td><td></td><td></td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td></tr>
+            <tr class="fold-row"><th scope="row">Fold</th><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
           </tbody>
         </table>
       </div>
@@ -283,6 +323,9 @@
         ✓ built in. ~ by convention, partly, or only in a companion format: a reference by
         footnote, Markdown's front matter, XML's IDs and entities, HTML's scripts and stylesheets,
         an image spelled out as base64 text, a Word file that is zipped XML. A blank means it isn't there.
+        Random access is reaching any part without reading everything before it. Fragmentation is a
+        document's freedom to leave gaps inside itself that later edits grow into, so a change rewrites a few bytes rather than the whole file.
+        Direct authoring is a person editing the stored form itself, not a rendering of it that's converted back on save.
       </p>
     </div>
   </section>
@@ -506,25 +549,19 @@
     </div>
   </section>
 
-  <section id="about">
+  <section id="tour">
     <div class="wrap narrow">
-      <div class="kicker">About</div>
-      <h2>A decade-long project, now buildable.</h2>
-      <p>
-        Fold began as <em>Infra</em>, the subject of Chris Hall's dissertation, <em>Infra: A New
-        Infrastructure for Human-Readable Data</em>, and of a SPLASH'17 Onward! paper. Five earlier
-        implementations each stalled at the same point: how much one person can build alone. This
-        one hasn't stalled.
-      </p>
+      <div class="kicker">Guided Tour</div>
       <p><a class="button" href="tour.html">Try it in your browser <span aria-hidden="true">→</span></a></p>
     </div>
   </section>
 </main>
 
 <footer class="wrap site-footer">
-  Fold, by Chris Hall. <!-- TODO: contact link, résumé link, source link once hosting is decided -->
+  Fold, by Christopher Hall. <!-- TODO: contact link, résumé link, source link once hosting is decided -->
 </footer>
 
 <script src="site.js"></script>
+<script src="gem.js"></script>
 </body>
 </html>
