@@ -319,7 +319,7 @@ function stockingPath() {
 
 // Cardstock patterns with a dashed outline of what they make. Each one pins onto one
 // kind of machine; 'from' holds a pattern back until the level that needs it.
-const CAR_LEVEL = 8;
+const CAR_LEVEL = 7;
 const PATTERNS = {
   ball:     { name: 'Ball',       machine: 'press' },
   tire:     { name: 'Wheels',     machine: 'press', from: CAR_LEVEL },
@@ -1204,7 +1204,7 @@ addMachine(pad);   // the landing pad / letters hopper is always there
 // A hopper with something to give: raw hoppers never run dry; the letters run out.
 // Raw hoppers hold a day's supply too (about double what the day's toys need), shared by
 // every hopper of that material on one side. Recycling a piece puts it back.
-const supplySide = h => players === 1 ? 'L' : h.side;
+const supplySide = h => 'L';   // one shared supply: both players work the same line
 const hopperLeft = h => h.letters ? h.letters.length : ((round.supply || {})[supplySide(h)] || {})[h.mat] || 0;
 const hopperHas = h => hopperLeft(h) > 0;
 // Raw pieces per toy (a naughty child's box takes one raw piece: counted as rubber).
@@ -1213,7 +1213,7 @@ const SUPPLY_FACTOR = 2;
 function stockHoppers(q) {
   const need = {};
   for (const k in q) for (const m in RAW_NEED[k] || {}) need[m] = (need[m] || 0) + q[k] * RAW_NEED[k][m];
-  const sides = SIDES_IN_PLAY();
+  const sides = ['L'];
   round.supply = { L: {}, R: {} };
   for (const s of sides) for (const m of RAW_MATS) round.supply[s][m] = Math.ceil(SUPPLY_FACTOR * (need[m] || 0) / sides.length);
 }
@@ -1328,7 +1328,7 @@ function mergeRaws(parts) {
 }
 function refundRaws(it, side) {
   if (!it.raws || !round.supply) return;
-  const s = players === 1 ? 'L' : side || 'L';
+  const s = 'L';
   for (const m in it.raws) round.supply[s][m] = (round.supply[s][m] || 0) + it.raws[m];
   it.raws = null;
 }
@@ -1598,10 +1598,9 @@ const ELF_COLORS = [
   { tunic: '#1f8a8a', dark: '#0f4040', arm: '#1a7373', hat: '#c8333f' },
 ];
 const ELF_NAMES = ['Jingle', 'Tinsel', 'Sprout', 'Pip', 'Holly', 'Nutmeg', 'Clove', 'Buttons', 'Ginger', 'Twinkle',
-                   'Sugarplum', 'Mittens', 'Frost', 'Peppermint', 'Snowdrop', 'Jolly'];
-// The crew at the start of level n: one more elf after each of the first levels, then two
-// at a time from the end of level 4 until the end of level 9 (15 elves on Christmas Eve).
-const elfCount = n => { const k = Math.min(n, 10); return Math.min(ELF_NAMES.length, k <= 4 ? k - 1 : 3 + 2 * (k - 4)); };
+                   'Sugarplum', 'Mittens', 'Frost', 'Peppermint', 'Snowdrop', 'Jolly', 'Juniper', 'Bramble'];
+// The crew at the start of level n: two more elves every level (2 on level 2, 4 on level 3 … 18 on Christmas Eve).
+const elfCount = n => Math.min(ELF_NAMES.length, 2 * (Math.min(n, 10) - 1));
 const elves = [];
 function addElf(hx, hy) {
   const i = elves.length;
@@ -3606,6 +3605,9 @@ const camPtrs = new Map();
 let pinch = null, lastFloorTap = 0;
 const local = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 function camDown(e) {
+  // Two players means lots of fingers at once: too easy to zoom by accident, so touch
+  // zooming is a one-player thing (the mouse wheel still works).
+  if (players === 2 && e.pointerType !== 'mouse') return;
   const q = local(e);
   camPtrs.set(e.pointerId, { ...q, x0: q.x, y0: q.y, t0: performance.now() });
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -4098,8 +4100,6 @@ function loadSleigh() {
 
 function showSummary() {
   const d = round.delivered, q = round.quota, ds = round.deliveredBySide;
-  const tl = Object.values(ds.L).reduce((a, b) => a + b, 0), tr = Object.values(ds.R).reduce((a, b) => a + b, 0);
-  const champ = tl === tr ? 'Purple and Green tied — great teamwork!' : `${tl > tr ? 'Purple' : 'Green'} side wrapped the most gifts!`;
   const extra = Object.keys(q).reduce((s, k) => s + d[k] - q[k], 0);
   const floor = round.mess;
   const verdict = floor === 0 ? '🎅 Ho ho ho! A spotless workshop — Santa is delighted!'
@@ -4114,12 +4114,10 @@ function showSummary() {
   $('card').innerHTML = `
     <h2>🛷 Level ${round.n} delivered!</h2>
     <p style="margin:0 0 6px"><b>${verdict}</b></p>
-    ${players === 2 ? `<p style="margin:0 0 8px">🎀 ${champ}</p>` : ''}
     ${mailFor ? `<p style="margin:0 0 8px">✉ The sleigh tipped <b>${mailFor.count}</b> letters to Santa onto the landing pad for tomorrow!</p>` : ''}
     ${santa && santa.newElves ? `<p style="margin:0 0 8px">🧝 <b>${namesList(santa.newElves)}</b> rode in on the sleigh and joined the workshop!</p>` : ''}
     <table>
-      ${Object.keys(q).map(k => `<tr><td>${TOYS[k]} delivered</td><td>${d[k]} / ${q[k]}${players === 2 ? ` <small>(<span class="sideL">${ds.L[k]}</span> · <span class="sideR">${ds.R[k]}</span>)</small>` : ''}</td></tr>`).join('')}
-      ${players === 2 ? `<tr><td>Wrapped by <span class="sideL">Purple</span> · <span class="sideR">Green</span></td><td><span class="sideL">${tl}</span> · <span class="sideR">${tr}</span></td></tr>` : ''}
+      ${Object.keys(q).map(k => `<tr><td>${TOYS[k]} delivered</td><td>${d[k]} / ${q[k]}</td></tr>`).join('')}
       <tr><td>Extra toys (overproduction)</td><td>${extra}</td></tr>
       <tr><td>Raw pieces made</td><td>${round.made}</td></tr>
       <tr><td>Pieces recycled</td><td>${round.recycled}</td></tr>
@@ -4151,13 +4149,11 @@ function nextRound() {
 const LEVELS = [
   { title: 'Bouncing Balls', add: ['opener', 'nicelist', 'hopper:rubber', 'press', 'boxer', 'wrap'], quota: { ball: 3 },
     intro: 'Letters to Santa are piled on the Sleigh Landing! Tap it for a letter, drop it in the Letter Opener and tap 3 times. Read it at the Letter Reading station (3 taps: Naughty or Nice?) and the child’s wish floats over to the Toy Bag. To grant it: tap the Rubber hopper, drag the rubber into the Rubber Stamp and tap it 5 times. Box the ball, wrap it, and drop it in the Toy Bag.' },
-  { title: 'A Helping Hand', add: ['cocoa', 'bins', 'bed'], quota: { ball: 5 },
-    intro: 'Your first elf! Drag it onto a machine and do the job once while it watches — then it takes over. Tired elves walk to the cocoa pot. Teach an elf a Trash Can and it tidies up. Elves with nothing to do nap in the bed — tap the bed to lift one out.' },
-  { title: 'Naughty or Nice', add: [], quota: { ball: 24, naughty: 6 },
+  { title: 'Building Blocks', add: ['cocoa', 'bins', 'bed', 'hopper:wood', 'paint', 'setbox'], quota: { ball: 4, set: 2 },
+    intro: 'New today: wooden blocks! Paint a wood block red, yellow and blue (two coats each), then pack one of each colour into a Block Set. And elves have arrived to help — drag an elf onto a machine and do the job once while it watches, then it takes over. Tired elves drink cocoa; elves with nothing to do nap in the bed.' },
+  { title: 'Naughty or Nice', add: [], quota: { ball: 20, set: 4, naughty: 6 },
     intro: 'New: conveyor belts! Drag the yellow tab on a machine’s chute to pull out a belt — point it any way you like. Belts carry pieces straight into the next machine — the Sleigh Landing has a chute too. Some letters get stamped NAUGHTY: those children get a box of raw material. Drop any raw piece into the Box Station, then wrap it.' },
-  { title: 'Building Blocks', add: ['hopper:wood', 'paint', 'setbox'], quota: { ball: 26, set: 6, naughty: 6 },
-    intro: 'Paint wood blocks red, yellow and blue (two coats each), then pack one of each colour into a Block Set.' },
-  { title: 'Teddy Bears', add: ['hopper:cloth', 'hopper:stuffing', 'cutter', 'sew'], quota: { ball: 28, bear: 8, set: 8, naughty: 6 },
+  { title: 'Teddy Bears', add: ['hopper:cloth', 'hopper:stuffing', 'cutter', 'sew'], quota: { ball: 26, set: 6, bear: 6, naughty: 6 },
     intro: 'Snip a bear out of cloth at the Cutting Station, then sew it up with stuffing. Teddies get boxed and wrapped like balls.' },
   { title: 'Stocking Stuffers', add: ['patterns', 'machines'], quota: { ball: 30, bear: 10, set: 10, stocking: 10, naughty: 6 },
     intro: 'Two closets on the back wall! From the Machines closet, drag out a Sugar hopper and a Candy Machine — and any other machine you need (up to 2 of each). From the Patterns closet, drag the stocking pattern onto a Cutting Station. Sugar makes candy; sew a stocking cutout with candy. Stockings go straight in the bag!' },
@@ -4165,17 +4161,24 @@ const LEVELS = [
     intro: 'Try the extras in the Machines closet: a Vacuum sucks up mess around it (tap it when it’s full), and a Conveyor Turn bends a belt round a corner. Drag a machine onto the closet or a trash can to put it away.' },
   { title: 'Toy Cars', add: [], quota: { ball: 40, bear: 14, set: 14, stocking: 14, car: 8, naughty: 8 },
     intro: 'Wooden toy cars! New patterns in the Patterns closet: pin the wheels pattern on a Rubber Stamp to stamp wheels, and the car body pattern on a Cutting Station to saw a car out of wood. Paint it any colour — paint the block before sawing, or the car body after. Then get an Assembly Table from the Machines closet: a painted car body + wheels makes a toy car. Box it and wrap it like a ball.' },
-  { title: 'Final Stretch', add: [], quota: { ball: 45, bear: 16, set: 16, stocking: 16, car: 12, naughty: 10 },
+  { title: 'Snowed Under', add: [], quota: { ball: 45, bear: 16, set: 16, stocking: 16, car: 12, naughty: 10 },
+    intro: 'The letters are piling up! Teach every elf a job, and teach one the Trash Can to keep the floor tidy.' },
+  { title: 'Final Stretch', add: [], quota: { ball: 48, bear: 18, set: 18, stocking: 18, car: 14, naughty: 10 },
     intro: 'Nearly there! Keep the floor tidy — Santa notices.' },
   { title: 'The Big Night', add: [], quota: { ball: 50, bear: 20, set: 20, stocking: 20, car: 16, naughty: 10 },
     intro: 'The biggest Nice List of the year. Every elf, every machine — go!' },
 ];
 const MAX_LEVEL = LEVELS.length;
 // 1 player: one production line (the purple side) and a Nice List about two-thirds as long.
-// 2 players: mirrored purple and green lines, one for each side of the laptop.
+// 2 players: the same machines, split between the two sides of the room (see TEAM_SIDE).
 let players = 2;
 try { players = +localStorage.getItem('elfPlayers') === 1 ? 1 : 2; } catch (e) {}
 const SIDES_IN_PLAY = () => players === 1 ? ['L'] : ['L', 'R'];
+// 2 players share ONE set of machines, split across the room by material: purple (left)
+// reads the letters, stamps rubber balls and makes teddies; green (right) does the wood
+// and block sets. Both sides get their own Box Station and Gift Wrap.
+const TEAM_SIDE = { opener: 'L', nicelist: 'L', rubber: 'L', press: 'L', cloth: 'L', stuffing: 'L', cutter: 'L', sew: 'L',
+                    wood: 'R', paint: 'R', setbox: 'R', boxer: 'LR', wrap: 'LR' };   // each side boxes and wraps its own
 function levelQuota(n) {
   const q = { ...LEVELS[Math.min(n, MAX_LEVEL) - 1].quota };
   const extra = Math.max(0, n - MAX_LEVEL);   // encore levels after 10 keep growing
@@ -4220,10 +4223,10 @@ function removeFixture(o) {
   if (o.kind === 'closet') o.open = false;
 }
 
-// From level 6 on, every machine comes out of the Machines closet: those levels add none,
+// From level 5 on, every machine comes out of the Machines closet: those levels add none,
 // and jumping straight to one of them (the secret number keys) starts with a bare floor —
-// just the bag, cocoa, trash cans and closets. Playing on from level 5 keeps what was built.
-const CLOSET_LEVEL = 6;
+// just the bag, cocoa, trash cans and closets. Playing on from level 4 keeps what was built.
+const CLOSET_LEVEL = 5;
 function addLevelMachines(n, fixturesOnly = false) {
   for (const tok of LEVELS[n - 1].add) {
     if (tok === 'cocoa') placeFixture(cocoa);
@@ -4232,7 +4235,7 @@ function addLevelMachines(n, fixturesOnly = false) {
     else if (tok === 'patterns') placeFixture(patternCloset);
     else if (tok === 'machines') placeFixture(machineCloset);
     // the letter machines always come back: every day starts with letters to read
-    else if (!fixturesOnly || tok === 'opener' || tok === 'nicelist') for (const side of SIDES_IN_PLAY()) {
+    else if (!fixturesOnly || tok === 'opener' || tok === 'nicelist') for (const side of players === 1 ? ['L'] : [...(TEAM_SIDE[tok.replace('hopper:', '')] || 'L')]) {
       const mat = tok.startsWith('hopper:') ? tok.slice(7) : null;
       let [tx, ty] = SPOT[mat || tok];
       if (side === 'R') tx = mirrorTx(tx, 2);
@@ -4278,14 +4281,15 @@ function startLevel(n, fresh) {
   while (elves.length < elfCount(n)) addLevelElf();
   morningBed();
   calmMusic();
-  $('sideChip').style.display = players === 1 ? 'none' : '';
+  $('sideChip').style.display = 'none';   // no purple-vs-green score: the two players share the work
+  if (players === 2 && cam.z > 1.02) zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
   Object.assign(round, { n, quota: levelQuota(n), made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null });
   // The day's letters: already tipped onto the pad by last night's sleigh, or (first day,
   // a fresh start, the encores) waiting on it now. The list starts empty until they're read.
   round.mailed = !fresh && mailFor && mailFor.n === n;
   if (round.mailed) round.letters = mailFor.count;
   else { const ls = makeLetters(round.quota); pad.letters.push(...ls); round.letters = ls.length; }
-  mailFor = null; setTwin(players === 2);
+  mailFor = null; setTwin(false);   // one Letter Opener, so one letter chute (the twin is kept for a two-opener layout)
   round.filed = 0; wishes.length = 0;
   stockHoppers(round.quota);
   round.found = Object.fromEntries(Object.keys(round.quota).map(k => [k, 0]));
@@ -4318,6 +4322,7 @@ function showLevelIntro(n) {
     <h2>🎄 ${countdown(n)}</h2>
     <h3 style="margin:-4px 0 10px;color:#5a3c1c">Level ${n}: ${levelTitle(n)}</h3>
     <p style="max-width:440px;margin:0 auto 12px;line-height:1.4">${intro}</p>
+    ${players === 2 ? '<p style="margin:0 0 10px;max-width:440px;margin-left:auto;margin-right:auto;font-size:15px">👥 One workshop, two helpers: <span class="sideL">left</span> reads the letters and makes balls and teddies; <span class="sideR">right</span> makes block sets. Each side has its own Box Station and Gift Wrap.</p>' : ''}
     <p style="margin:0 0 6px;font-size:18px">✉ ${mail}${crew}</p>
     <p style="margin:0 0 14px;max-width:440px;margin-left:auto;margin-right:auto">Read them all to find out who wants what — today’s wishes will be for <b>${kinds}</b>.</p>
     <button id="nextBtn">Start →</button>`);
@@ -4338,7 +4343,7 @@ function showModeCard() {
     <p style="margin:0 0 12px">How many toymakers today?</p>
     <div class="modes">
       <button id="p1Btn" class="${players === 1 ? 'cur' : ''}">👤 1 Player<small>one workshop line</small></button>
-      <button id="p2Btn" class="${players === 2 ? 'cur' : ''}">👥 2 Players<small>purple vs green</small></button>
+      <button id="p2Btn" class="${players === 2 ? 'cur' : ''}">👥 2 Players<small>share the workshop</small></button>
     </div>`);
   $('p1Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(1, 1); };
   $('p2Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(2, 1); };
