@@ -242,7 +242,7 @@ const MATS = {
   // Letters to Santa: never thrown away (keep) and never hoovered up. Each one carries
   // its child's details in it.letter ({ naughty, toy, stocking }) right through the opener.
   letter:    { name: 'Letter to Santa — open it at the Letter Opener', label: 'Letters', r: 12, keep: true, noVac: true, pitch: 990 },
-  note:      { name: 'Opened letter — check it against the Nice List', r: 12, keep: true, noVac: true },
+  note:      { name: 'Opened letter — read it at the Letter Reading station', r: 12, keep: true, noVac: true },
 };
 const TOYS = { ball: 'Balls', bear: 'Teddies', set: 'Block sets', stocking: 'Stockings', car: 'Cars', naughty: 'Naughty' };
 // Balls and teddies get a box; any raw material in a box is a naughty child's present.
@@ -716,9 +716,9 @@ const STATION_TYPES = {
     slots: { in: m => m === 'letter' }, produce: () => 'note', decor: drawOpenerDecor,
   },
   nicelist: {
-    name: 'Nice List', need: 3, noOut: true,   // its product is a wish, which floats off by itself
+    name: 'Letter Reading', need: 3, noOut: true,   // its product is a wish, which floats off by itself
     front: '#34406e', top: '#56649c', ink: '#141a38',
-    help: 'Nice List — drop in an opened letter, then tap 3 times: stamp it Naughty or Nice, slide it over, file it away. Out floats the child’s wish, off to the Toy Bag',
+    help: 'Letter Reading — drop in an opened letter, then tap 3 times: stamp it Naughty or Nice, slide it over, file it away. Out floats the child’s wish, off to the Toy Bag',
     slots: { in: m => m === 'note' }, produce: () => null, complete: fileLetter, decor: drawNiceDecor,
   },
   setbox: {
@@ -837,9 +837,22 @@ function tuckIn(e) {
 function wakeElf(e = bed.sleepers[bed.sleepers.length - 1]) {
   const i = bed.sleepers.indexOf(e), spot = i >= 3 ? floorBedSpots()[i - 3] : null;
   bed.sleepers.splice(i, 1);
-  Object.assign(e, { state: 'idle', idleT: 0, ...(spot ? { x: spot.x, y: spot.y - 2 } : bedSpot()) });
+  Object.assign(e, { state: e.station ? 'w_plan' : 'idle', idleT: 0, wakeAt: null, path: null, ...(spot ? { x: spot.x, y: spot.y - 2 } : bedSpot()) });
   return e;
 }
+// Each level is a new morning: every elf starts the day asleep, worn out, and gets up one
+// after another — and the first thing a sleepy elf wants is a mug of cocoa (they wake
+// with low stamina, so they head for the pot, then back to whatever job they had).
+function morningBed() {
+  if (!isPlaced(bed)) return;
+  elves.forEach((e, i) => {
+    dropCarry(e); releaseTarget(e);
+    Object.assign(e, { state: 'sleep', moving: false, path: null, idleT: 0, stamina: 0.08, x: bed.cx, y: bed.cy, wakeAt: 1.2 + i * 0.45 + rand(0, 0.5) });
+    if (!bed.sleepers.includes(e)) bed.sleepers.push(e);
+  });
+  morningHint = elves.length > 0;
+}
+let morningHint = false;
 // The bed only has three pillows, so everyone else curls up in a sleeping bag on the floor
 // around it, where you can still see (and tap) every one. Spots are rings of open floor
 // nearest the bed, re-worked out now and then in case machines have moved.
@@ -929,7 +942,7 @@ obstacles.forEach(computeBody);
 // It doubles as the Letters hopper: the sleigh drops each day's letters to Santa onto it,
 // tap it for a letter, or pull a belt out of its chute. It can be moved like a machine (the
 // sleigh lands wherever it is) but never put away. Elves step straight over it.
-const LANDING_T = { tx: 9, ty: 9, tw: 6, th: 1 };   // one row of six tiles, just above the Toy Bag
+const LANDING_T = { tx: 9, ty: 8, tw: 6, th: 2 };   // six tiles by two, just above the Toy Bag: hoppers on the back row, the runway in front
 const pad = { ...placed(LANDING_T), mat: 'letter', kind: 'hopper', pad: true, name: 'Sleigh Landing', side: 'L', press: 0, out: 'W', letters: [], id: 'pad',
               help: 'Sleigh Landing — letters to Santa arrive here. Tap it for a letter, or pull its yellow tab out into a conveyor belt to a Letter Opener. Drag it to move it (the sleigh lands wherever it is)' };
 pad.home0 = { tx: LANDING_T.tx, ty: LANDING_T.ty };
@@ -1174,7 +1187,7 @@ function removeMachine(o) {
       o.parts[k] = null;
       Object.assign(it, { state: 'floor', x: o.cx, y: Math.min(H - 14, o.y + o.h + 12), z: 20, vz: 120, vx: rand(-60, 60), vy: rand(20, 60), claimed: false });
     }
-    for (const e of elves) if (e.station === o) { dropCarry(e); releaseTarget(e); e.station = null; if (e.state !== 'held') e.state = 'idle'; }
+    for (const e of elves) if (e.station === o) { dropCarry(e); releaseTarget(e); e.station = null; if (e.state !== 'held' && e.state !== 'sleep') e.state = 'idle'; }
     stations.splice(stations.indexOf(o), 1);
     containers.splice(containers.findIndex(c => c.obj === o), 1);
   } else {
@@ -1213,7 +1226,7 @@ const HOPPER_MATS = [...Object.keys(MATS).filter(m => MATS[m].raw), 'letter'];
 // ---------------------------------------------------------------------------
 // The quota for each level comes from LEVELS (set by startLevel).
 // The plan (round.quota) is secret: it arrives as letters to Santa, one per child, and
-// the Nice List only learns it a letter at a time. round.found counts the wishes read so
+// the Letter Reading station only learns it a letter at a time. round.found counts the wishes read so
 // far, round.granted the wishes the Toy Bag has already answered.
 const round = { n: 1, serial: 0, quota: {}, found: {}, granted: {}, letters: 0, filed: 0, santaT: null, mess: 0, made: 0, trashed: 0, used: 0, recycled: 0, over: false, delivered: null };
 const quotaMet = () => Object.keys(round.quota).length > 0 && round.filed >= round.letters && Object.keys(round.quota).every(k => bag.counts[k] >= round.quota[k]);
@@ -1236,7 +1249,7 @@ function makeLetters(q) {
 }
 const letterWishes = L => L.naughty ? ['naughty'] : [L.toy, L.stocking && 'stocking'].filter(Boolean);
 
-// --- Wishes: thought-bubble clouds that float from the Nice List over to the Toy Bag and
+// --- Wishes: thought-bubble clouds that float from the Letter Reading station over to the Toy Bag and
 // hover there until a matching gift goes in the bag (or is already waiting in it).
 const wishes = [];
 const WISH_ICON = { ball: 'ball', bear: 'teddy', set: 'boxset', stocking: 'stocking', car: 'car_r', naughty: 'boxcoal' };
@@ -1277,7 +1290,7 @@ function updateWishes(dt) {
   }
   for (let j = wishes.length - 1; j >= 0; j--) if (wishes[j].state === 'poof' && wishes[j].t >= 1) wishes.splice(j, 1);
 }
-// The Nice List's last tap: the letter is filed away and its wish (or wishes) float off.
+// The Letter Reading station's last tap: the letter is filed away and its wish (or wishes) float off.
 function fileLetter(st) {
   const it = st.parts.in, L = it.letter || { naughty: false, toy: 'ball', stocking: false };
   removeItem(it); st.parts.in = null; st.clicks = 0;
@@ -1851,7 +1864,17 @@ function stuckCheck(e, now) {
 
 function updateElf(e, dt, now) {
   if (e.state === 'held') return;
-  if (e.state === 'sleep') { e.stamina = Math.min(1, e.stamina + dt * 0.2); return; }   // snug in bed
+  if (e.state === 'sleep') {
+    if (e.wakeAt != null) {   // the morning lie-in: up at their own time, still sleepy
+      e.wakeAt -= dt;
+      if (e.wakeAt <= 0) {
+        wakeElf(e); sfx.refreshed();
+        if (morningHint) { morningHint = false; hintEl.textContent = '☀️ Good morning! The elves are waking up — cocoa first, then back to work'; hintHoldUntil = performance.now() + 5000; }
+      }
+      return;
+    }
+    e.stamina = Math.min(1, e.stamina + dt * 0.2); return;   // snug in bed
+  }
   if (e.state !== 'idle') e.idleT = 0;
   if (santa && santaElf(e, dt)) return;   // Santa's here: everyone helps load the sleigh
   e.dtLast = dt;
@@ -2130,15 +2153,15 @@ function drawBackground(now) {
 // Santa's landing pad, flat on the floor: runner tracks down the middle, and the letter
 // hopper(s) standing on its end(s), drawn with everything else that stands up (drawPadHoppers).
 function drawPad(now) {
-  const o = pad, { x, y, w, h, cy } = o;
-  const L = x + 2 * T, R = twinOn() ? x + w - 2 * T : x + w;   // the runway between the hoppers
+  const o = pad, { x, y, w, h } = o, cy = y + h - T / 2;   // the runway is the front row
+  const L = x, R = x + w;
   roundRect(x, y, w, h, 14);
   ctx.fillStyle = '#9e3a3a40'; ctx.fill();
   ctx.setLineDash([10, 8]); ctx.strokeStyle = '#f3e6cf55'; ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
   ctx.strokeStyle = '#f3e6cf22'; ctx.lineWidth = 4; ctx.lineCap = 'round';   // runner marks
   for (const dy of [-13, 13]) { ctx.beginPath(); ctx.moveTo(L + 10, cy + dy); ctx.lineTo(R - 10, cy + dy); ctx.stroke(); }
   ctx.fillStyle = '#f3e6cf48'; ctx.font = '700 12px Andika, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(twinOn() ? '🛷 LANDING' : '🛷  SLEIGH LANDING', (L + R) / 2, cy + 1);
+  ctx.fillText('🛷  SLEIGH LANDING', (L + R) / 2 + 40, cy + 1);
 }
 const PAD_SEEDS = [[-14, -2, .3], [12, -3, 2.1], [0, 2, 1.2], [-24, 2, 4], [24, 1, 5.1], [-6, -4, 2.7], [6, 3, .9]];
 // A red post-box hopper on one end of the pad, its mouth full of envelopes.
@@ -2165,7 +2188,7 @@ function drawPadHoppers() {
   drawLetterHopper(pad, n);
   if (two) drawLetterHopper(padR, n);
   // how many letters are waiting (shared by both hoppers)
-  const bx = two ? pad.cx : pad.x + 4 * T, by = pad.cy + 1;
+  const bx = two ? pad.cx : pad.x + 3.5 * T, by = pad.y + T / 2 + 1;   // on the back row, beside the hopper(s)
   roundRect(bx - 24, by - 10, 48, 20, 10); ctx.fillStyle = n ? '#2b1d1add' : '#8a2a2add'; ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '800 12px Andika, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(`✉ ${n}`, bx, by);
@@ -2664,7 +2687,7 @@ function drawOpenerDecor(st, { topY, topH }) {
   else paperKnife(cx + 6, cy + 19, -0.06);
 }
 
-// Nice List: the long list itself across the back of the desk, a stamp, and two filing
+// Letter Reading: the long list itself across the back of the desk, a stamp, and two filing
 // drawers. Tap 1 stamps the letter NICE or NAUGHTY, tap 2 slides it to its drawer, tap 3
 // files it — and the child's wish floats up out of the drawer.
 function stampMark(x, y, naughty, sc) {
@@ -3297,7 +3320,7 @@ function draw(now) {
     if (santa.phase !== 'gone') list.push([santa.z > 4 ? 1e6 : santa.y + 10, () => drawSantaSleigh(santa, now)]);
   }
   if (isPlaced(cocoa)) list.push([cocoa.y + cocoa.h, drawCocoa]);
-  list.push([pad.y + pad.h, drawPadHoppers]);
+  list.push([pad.y + T, drawPadHoppers]);   // they stand on the back row
   if (isPlaced(bed)) {
     list.push([bed.y + bed.h, drawBed]);
     floorBedSpots().forEach((s, i) => { const e = bed.sleepers[i + 3]; if (e) list.push([s.y, () => drawSleepingBag(e, s)]); });
@@ -3381,7 +3404,7 @@ const sfx = {
 // ---------------------------------------------------------------------------
 const drags = new Map();   // pointerId -> { it, hist: [{x,y,t}], hover: container|null, touch }
 const draggingOver = c => { for (const d of drags.values()) if (d.hover === c) return d; return null; };
-const DEFAULT_HINT = 'Tap the Sleigh Landing for a letter, open it, check it on the Nice List · Tap hoppers for raw pieces · Drag pieces into stations · Tap stations to work them · Only wrapped gifts (and candy stockings) go in the Toy Bag · Naughty children get a box of raw material, wrapped · Drag machines to rearrange · Pull a yellow chute tab to lay a conveyor belt';
+const DEFAULT_HINT = 'Tap the Sleigh Landing for a letter, open it, read it at Letter Reading · Tap hoppers for raw pieces · Drag pieces into stations · Tap stations to work them · Only wrapped gifts (and candy stockings) go in the Toy Bag · Naughty children get a box of raw material, wrapped · Drag machines to rearrange · Pull a yellow chute tab to lay a conveyor belt';
 
 function toWorld(e) {
   const r = canvas.getBoundingClientRect();
@@ -3757,7 +3780,7 @@ document.getElementById('offBtn').onclick = () => {
     if (!e.station || e.station.kind !== 'station' || e.state === 'held') continue;
     dropCarry(e); releaseTarget(e);
     e.station = null; e.path = null;
-    if (e.state !== 'toCocoa' && e.state !== 'drink') e.state = 'idle';
+    if (e.state !== 'toCocoa' && e.state !== 'drink' && e.state !== 'sleep') e.state = 'idle';
   }
   sfx.place();
 };
@@ -3825,7 +3848,7 @@ const SANTA_T = { arrive: 2.8, gatherMax: 7, cheer: 1, depart: 3 };
 const smooth = p => p * p * (3 - 2 * p);
 
 function startSanta() {
-  const land = { x: LANDING.x + 150, y: LANDING.y + LANDING.h - 8 };   // runners on the pad's tracks, between its hoppers
+  const land = { x: LANDING.x + 100, y: LANDING.y + LANDING.h - 8 };   // runners on the runway, in front of the hoppers
   // Levels 1–9: Santa sends the empty sleigh with one reindeer. Christmas Eve (and
   // encores): the grand finale — Santa himself, the full team, and the whole season's
   // presents already piled on the back.
@@ -4127,7 +4150,7 @@ function nextRound() {
 // ---------------------------------------------------------------------------
 const LEVELS = [
   { title: 'Bouncing Balls', add: ['opener', 'nicelist', 'hopper:rubber', 'press', 'boxer', 'wrap'], quota: { ball: 3 },
-    intro: 'Letters to Santa are piled on the Sleigh Landing! Tap it for a letter, drop it in the Letter Opener and tap 3 times. Check the letter against the Nice List (3 taps) and the child’s wish floats over to the Toy Bag. To grant it: tap the Rubber hopper, drag the rubber into the Rubber Stamp and tap it 5 times. Box the ball, wrap it, and drop it in the Toy Bag.' },
+    intro: 'Letters to Santa are piled on the Sleigh Landing! Tap it for a letter, drop it in the Letter Opener and tap 3 times. Read it at the Letter Reading station (3 taps: Naughty or Nice?) and the child’s wish floats over to the Toy Bag. To grant it: tap the Rubber hopper, drag the rubber into the Rubber Stamp and tap it 5 times. Box the ball, wrap it, and drop it in the Toy Bag.' },
   { title: 'A Helping Hand', add: ['cocoa', 'bins', 'bed'], quota: { ball: 5 },
     intro: 'Your first elf! Drag it onto a machine and do the job once while it watches — then it takes over. Tired elves walk to the cocoa pot. Teach an elf a Trash Can and it tidies up. Elves with nothing to do nap in the bed — tap the bed to lift one out.' },
   { title: 'Naughty or Nice', add: [], quota: { ball: 24, naughty: 6 },
@@ -4253,6 +4276,7 @@ function startLevel(n, fresh) {
   if (fresh) { resetWorkshop(); for (let k = 1; k <= Math.min(n, MAX_LEVEL); k++) addLevelMachines(k, n >= CLOSET_LEVEL); }
   else if (n <= MAX_LEVEL) addLevelMachines(n);
   while (elves.length < elfCount(n)) addLevelElf();
+  morningBed();
   calmMusic();
   $('sideChip').style.display = players === 1 ? 'none' : '';
   Object.assign(round, { n, quota: levelQuota(n), made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null });
