@@ -1,0 +1,3288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Happy Paws Vet Clinic</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #141826; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #000;
+    box-shadow: 0 0 40px #000;
+    touch-action: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen" width="480" height="256"></canvas>
+<script>
+'use strict';
+
+// ---------------------------------------------------------------- constants
+const W = 480, H = 256, HUD = 16;
+// pop-up screens are laid out 384 wide and centred with this offset
+const MW = 384, OX = (W - MW) / 2;
+let uiOX = 0;
+const DAY_LEN = 180;              // seconds of opening hours (9 AM to 5 PM)
+const EXAM_PRICE = 10;
+const SAVE_KEY = 'happyPawsVetSave';
+
+const canvas = document.getElementById('screen');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+function fit() {
+  let s = Math.min(innerWidth / W, innerHeight / H);
+  if (s >= 1) s = Math.floor(s);
+  canvas.style.width = W * s + 'px';
+  canvas.style.height = H * s + 'px';
+}
+addEventListener('resize', fit);
+fit();
+
+const rnd = n => Math.floor(Math.random() * n);
+const pick = a => a[rnd(a.length)];
+const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
+function R(x, y, w, h, col, c = ctx) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const t = f < 0 ? 0 : 255, a = Math.abs(f);
+  r = Math.round(r + (t - r) * a); g = Math.round(g + (t - g) * a); b = Math.round(b + (t - b) * a);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+// blend two colours, t = 0 gives a, t = 1 gives b
+function mix(a, b, t) {
+  const p = parseInt(a.slice(1), 16), q = parseInt(b.slice(1), 16);
+  const ch = sh => Math.round(((p >> sh) & 255) + (((q >> sh) & 255) - ((p >> sh) & 255)) * t);
+  return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
+// chunky pixel ellipse
+function blob(cx, cy, rx, ry, col, step = 4, c = ctx) {
+  c.fillStyle = col;
+  for (let y = -ry; y < ry; y += step) {
+    const m = y + step / 2;
+    const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (m * m) / (ry * ry))) / step) * step;
+    if (hw > 0) c.fillRect(cx - hw, cy + y, hw * 2, step);
+  }
+}
+
+// --------------------------------------------------------------- pixel font
+const FONT = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110',
+  E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101',
+  I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111',
+  M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100',
+  Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010',
+  U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101',
+  Y: '101101010010010', Z: '111001010100111',
+  0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 3: '110001010001110',
+  4: '101101111001001', 5: '111100110001110', 6: '011100111101111', 7: '111001010010010',
+  8: '111101111101111', 9: '111101111001110',
+  '!': '010010010000010', ':': '000010000010000', '-': '000000111000000',
+  '.': '000000000000010', "'": '010010000000000', '/': '001001010100100', '>': '100010001010100',
+  '+': '000010111010000', '?': '110001010000010', ',': '000000000010100', '$': '011110010011110',
+  '(': '010100100100010', ')': '010001001001010', '=': '000111000111000'
+};
+function text(str, x, y, color, scale = 1, c = ctx) {
+  c.fillStyle = color;
+  for (const ch of String(str).toUpperCase()) {
+    const g = FONT[ch];
+    if (g) for (let i = 0; i < 15; i++) {
+      if (g[i] === '1') c.fillRect(x + (i % 3) * scale, y + ((i / 3) | 0) * scale, scale, scale);
+    }
+    x += 4 * scale;
+  }
+}
+const textW = (str, scale = 1) => (String(str).length * 4 - 1) * scale;
+function textC(str, cx, y, color, scale = 1, c = ctx) {
+  text(str, Math.round(cx - textW(str, scale) / 2), y, color, scale, c);
+}
+function shadowC(str, cx, y, color, scale = 1) {
+  textC(str, cx, y + scale, '#000', scale);
+  textC(str, cx, y, color, scale);
+}
+function heart(x, y, color) {
+  R(x, y, 2, 1, color); R(x + 3, y, 2, 1, color);
+  R(x, y + 1, 5, 2, color); R(x + 1, y + 3, 3, 1, color); R(x + 2, y + 4, 1, 1, color);
+}
+function star(x, y, color) {
+  R(x + 2, y, 1, 1, color); R(x, y + 1, 5, 1, color); R(x + 1, y + 2, 3, 1, color);
+  R(x + 1, y + 3, 1, 1, color); R(x + 3, y + 3, 1, 1, color); R(x, y + 4, 1, 1, color); R(x + 4, y + 4, 1, 1, color);
+}
+
+// ------------------------------------------------------------------ sprites
+const BASE_PAL = {
+  k: '#120e1a', w: '#f8f8fc', W: '#c8ccd8', n: '#f08098', e: '#58c050', r: '#d04848',
+  S: '#30384a', s: '#9aa2b2', y: '#ffd840', o: '#e0a020', b: '#9a6a3a', B: '#5a3416',
+  c: '#4a8ad8', g: '#40b040', p: '#f0a0b0'
+};
+function sprite(rows, over) {
+  const c = document.createElement('canvas');
+  c.width = rows[0].length; c.height = rows.length;
+  const x = c.getContext('2d');
+  const pal = Object.assign({}, BASE_PAL, over);
+  rows.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      const col = pal[row[i]];
+      if (col) { x.fillStyle = col; x.fillRect(i, j, 1, 1); }
+    }
+  });
+  return c;
+}
+
+const DOG = [
+  '................',
+  '................',
+  '................',
+  '..d.............',
+  '.ddff........d..',
+  '.dfkfff......d..',
+  'kffffff.....dd..',
+  '.fffffffffffff..',
+  '...ffffffffffd..',
+  '...fwwffffffff..',
+  '...fwwfffffffff.',
+  '...fffffffffff..',
+  '...ff.ff..ff.ff.',
+  '...ff.ff..ff.ff.',
+  '...kk.kk..kk.kk.',
+  '................'
+];
+const CAT = [
+  '................',
+  '................',
+  '.d.d............',
+  '.ddd..........d.',
+  '.ffff.........d.',
+  'fefef.........d.',
+  'fffff........d..',
+  '.fnf.........d..',
+  '..ffffffffffff..',
+  '..ffffffffffff..',
+  '..ffffffffffff..',
+  '...fffffffffff..',
+  '...f.f.....f.f..',
+  '...f.f.....f.f..',
+  '...k.k.....k.k..',
+  '................'
+];
+const RABBIT = [
+  '..dd.dd.........',
+  '..dn.nd.........',
+  '..dn.nd.........',
+  '..df.fd.........',
+  '...ffff.........',
+  '..ffffff........',
+  '.fkffffff.......',
+  'nfffffffffff....',
+  '.fffffffffffff..',
+  '...fffffffffffww',
+  '...fffffffffffww',
+  '....fffffffffff.',
+  '....ff...ffff...',
+  '....kk..kkkkk...',
+  '................',
+  '................'
+];
+const RAT = [
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '...dd...........',
+  '..dnd...........',
+  '.fkffffffff.....',
+  'nffffffffffff...',
+  '.ffffffffffffnn.',
+  '..ffffffffff..n.',
+  '..f.f...f.f...n.',
+  '..k.k...k.k..n..',
+  '............n...',
+  '................'
+];
+const snakeY = c => 9 + Math.round(2 * Math.sin((c - 5) / 1.8));
+const SNAKE = (() => {
+  const g = Array.from({ length: 16 }, () => Array(16).fill('.'));
+  for (let r = 7; r <= 10; r++) for (let c = 1; c <= 4; c++) g[r][c] = 'f';
+  g[7][1] = '.'; g[10][1] = '.'; g[8][2] = 'k'; g[9][0] = 'r';
+  for (let c = 5; c < 16; c++) {
+    const y = snakeY(c), thick = c >= 14 ? 1 : c >= 12 ? 2 : 3;
+    for (let t = 0; t < thick; t++) g[y - 1 + t][c] = t === thick - 1 && thick > 1 ? 'd' : 'f';
+    if (c % 3 === 0) g[y - 1][c] = 'd';
+  }
+  return g.map(r => r.join(''));
+})();
+// a tarantula seen from above, head on the left, 8 bendy legs
+const TARANTULA = [
+  '................',
+  '................',
+  '................',
+  '................',
+  '...kd.....k.....',
+  '.....d...d..dd..',
+  '.kddd.d..d.ff.dk',
+  '.....dd.dffffff.',
+  '..d..kffffffdff.',
+  '...dfffdfffdfdff',
+  '..d..kffffffdff.',
+  '.....dd.dffffff.',
+  '.kddd.d..d.ff.dk',
+  '.....d...d..dd..',
+  '...kd.....k.....',
+  '................'
+];
+
+const PERSON = [
+  '................',
+  '.....hhhhhh.....',
+  '....hhhhhhhh....',
+  '....hffffffh....',
+  '....fkffffkf....',
+  '....ffffffff....',
+  '.....ffrrff.....',
+  '......ffff......',
+  '....tttttttt....',
+  '...tttttttttt...',
+  '...tttttttttt...',
+  '...fttttttttf...',
+  '....pppppppp....',
+  '....ppp..ppp....',
+  '....ppp..ppp....',
+  '....kkk..kkk....'
+];
+const DOCTOR = [
+  '................',
+  '.....hhhhhh.....',
+  '....hhhhhhhh....',
+  '....hffffffh....',
+  '....fkffffkf....',
+  '....ffffffff....',
+  '.....ffrrff.....',
+  '......ffff......',
+  '....wwwccwww....',
+  '...wwwSccSwww...',
+  '...wwwwSSwwww...',
+  '...fwwwwSwwwf...',
+  '....wwwwwwww....',
+  '....ppp..ppp....',
+  '....ppp..ppp....',
+  '....kkk..kkk....'
+];
+const NURSE = [
+  '......wwww......',
+  '.....wwrrww.....',
+  '....hhhhhhhh....',
+  '....hffffffh....',
+  '....fkffffkf....',
+  '....ffffffff....',
+  '.....ffrrff.....',
+  '......ffff......',
+  '....tttttttt....',
+  '...tttttttttt...',
+  '...ttttwttttt...',
+  '...fttttttttf...',
+  '....pppppppp....',
+  '....ppp..ppp....',
+  '....ppp..ppp....',
+  '....kkk..kkk....'
+];
+
+const ICON_ROWS = {
+  thorn: ['........', '.......B', '......BB', '.....BB.', '....BB..', '...BB...', '.bBB....', 'bb......'],
+  sponge: ['........', '.yyyyyy.', 'yyoyyyoy', 'yyyyoyyy', 'yoyyyyoy', 'yyyoyyyy', '.yyyyyy.', '........'],
+  bandage: ['..wwww..', '.wwwwww.', 'wwwWWwww', 'wwW..Www', 'wwW..Www', 'wwwWWwww', '.wwwwwww', '..wwwwww'],
+  cast: ['..cccc..', '..cccc..', '..cccc..', '..cccc..', '..ccccc.', '..cccccc', '..cccccc', '........'],
+  saw: ['........', '........', 'sssssbbb', 'sssssbbb', 'sssssbb.', 'SkSkS...', '........', '........'],
+  mag: ['.SSS....', 'SwwwS...', 'SwwwS...', 'SwwwS...', '.SSSb...', '....bb..', '.....bb.', '......bb'],
+  clip: ['..SSSS..', '.bbSSbb.', '.bwwwwb.', '.bwkkwb.', '.bwwwwb.', '.bwkkwb.', '.bwwwwb.', '.bbbbbb.'],
+  steth: ['.S...S..', '.S...S..', '.S...S..', '..S.S...', '...S....', '...S.rr.', '....Srrr', '.....rr.'],
+  cal: ['.r....r.', 'rrrrrrrr', 'wwwwwwww', 'wkwkwkww', 'wwwwwwww', 'wkwkwkww', 'wwwwwwww', '........'],
+  coin: ['..oooo..', '.oyyyyo.', 'oyyoyyyo', 'oyyoyyyo', 'oyyoyyyo', 'oyyoyyyo', '.oyyyyo.', '..oooo..'],
+  lock: ['..SSSS..', '.S....S.', '.S....S.', 'yyyyyyyy', 'yyyBByyy', 'yyyBByyy', 'yyyyyyyy', '........'],
+  zap: ['....rr..', '...rr...', '..rr....', '.rrrrr..', '...rr...', '..rr....', '.rr.....', 'r.......'],
+  camera: ['........', '.SS.....', 'SSSSSSSS', 'SsswwssS', 'SswkkwsS', 'SswkkwsS', 'SsswwssS', 'SSSSSSSS'],
+  meds: ['...SS...', '..wwww..', '..rrrr..', '..rwwr..', '..rwwr..', '..rrrr..', '..rrrr..', '........'],
+  tick: ['........', '.B....B.', '..BBBB..', 'BBbbbbBB', '..bbbb..', 'BBbbbbBB', '..BBBB..', '.B....B.'],
+  comb: ['ssssssss', 'ssssssss', 's.s.s.s.', 's.s.s.s.', 's.s.s.s.', 's.s.s.s.', '........', '........'],
+  lotion: ['...ww...', '..wWWw..', '..cccc..', '..cwwc..', '..cwwc..', '..cccc..', '..cccc..', '........'],
+  poop: ['...B....', '..BbB...', '..BBBB..', '.BbbbbB.', '.BBBBBB.', 'BbbbbbbB', 'BBBBBBBB', '........'],
+  mop: ['......S.', '.....S..', '....S...', '...S....', '..S.....', '.cccc...', 'cccccc..', 'c.c.c.c.'],
+  swab: ['......ww', '.....www', '.....sw.', '....s...', '...s....', '.ws.....', 'www.....', 'ww......'],
+  drops: ['...kk...', '...ss...', '..cccc..', '..cwwc..', '..cwwc..', '..cccc..', '........', '...cc...'],
+  phone: ['........', '.rrrrrr.', 'rrkkkkrr', 'r.rrrr.r', '..rwwr..', '.rrrrrr.', '.rrrrrr.', '........']
+};
+
+// ----------------------------------------------------------------- species
+const SPECIES = {
+  dog: {
+    rows: DOG, leg: { x: 3, y: 11, w: 2, h: 3 }, mouth: [0, 6], tummy: [8, 9], tail: [13, 5], ear: [1, 4], dose: 4,
+    furs: [['#c8884a', '#8a5428'], ['#f0dcb0', '#c8a070'], ['#6a4428', '#3e2614'], ['#3a3a40', '#1c1c22'], ['#e8e8e8', '#a8a8b0'], ['#d8a040', '#9a6820']],
+    names: ['BISCUIT', 'MAX', 'BUDDY', 'DAISY', 'ROCKY', 'PEANUT', 'COOPER', 'LUCY', 'BEAR', 'ROSIE', 'WAFFLES', 'PICKLE', 'NACHO', 'MOOSE'],
+    problems: { thorn: 3, scrape: 3, broken: 2, poison: 2, swallow: 2, tick: 2, flea: 2, pregnant: 1, tail: 2, toes: 2, ear: 2 }
+  },
+  cat: {
+    rows: CAT, leg: { x: 3, y: 11, w: 1, h: 3 }, mouth: [1, 7], tummy: [8, 9], ear: [2, 3], dose: 3,
+    furs: [['#f09040', '#b85a18'], ['#8a909c', '#585e6a'], ['#34343c', '#18181e'], ['#f4f0e6', '#c8c0b0'], ['#c8a070', '#8a6840']],
+    names: ['LUNA', 'WHISKERS', 'MITTENS', 'OLIVER', 'CLEO', 'TIGER', 'PUMPKIN', 'SMOKEY', 'BEAN', 'NOODLE', 'SOCKS', 'PEPPER', 'MOCHI', 'ZIGGY'],
+    problems: { thorn: 3, scrape: 3, broken: 2, poison: 2, tick: 1, flea: 2, pregnant: 1, toes: 2, ear: 2 }
+  },
+  rabbit: {
+    rows: RABBIT, leg: { x: 4, y: 11, w: 2, h: 2 }, mouth: [0, 7], tummy: [8, 9], ear: [2, 1], dose: 2,
+    furs: [['#f4f0e8', '#c8c0b0'], ['#a07850', '#6a4a30'], ['#8a8a90', '#5a5a62'], ['#3a3034', '#1c1618'], ['#e0c8a0', '#b09070']],
+    names: ['CLOVER', 'HOPPY', 'BUNBUN', 'COCOA', 'NIBBLES', 'MARSHMALLOW', 'BUTTONS', 'HAZEL', 'POPPY', 'JUNIPER'],
+    problems: { thorn: 3, scrape: 3, broken: 2, poison: 2, tick: 1, flea: 2, pregnant: 1, toes: 2, ear: 2 }
+  },
+  rat: {
+    rows: RAT, leg: { x: 2, y: 12, w: 1, h: 1 }, mouth: [0, 9], tummy: [7, 10], ear: [3, 7], dose: 1,
+    furs: [['#d8d8dc', '#a0a0a8'], ['#8a7a6a', '#5a4a3a'], ['#f4f0e8', '#d0c8c0'], ['#5a5a60', '#3a3a40']],
+    names: ['SQUEAKY', 'CHEDDAR', 'PIP', 'GIZMO', 'SPROCKET', 'WHISKER', 'CRUMBS', 'TOFU', 'DOT'],
+    problems: { thorn: 2, scrape: 3, poison: 3, swallow: 2, flea: 2, pregnant: 1, toes: 1, ear: 1 }
+  },
+  snake: {
+    rows: SNAKE, leg: null, mouth: [0, 9], tummy: [9, snakeY(9)], dose: 2,
+    furs: [['#4ab050', '#2a7a30'], ['#e0a030', '#a06010'], ['#d84848', '#8a2020'], ['#5a7ad8', '#2a4a9a']],
+    names: ['SSSAM', 'ZIGZAG', 'MANGO', 'SPAGHETTI', 'WIGGLES', 'JADE', 'SLIDER', 'SASHA', 'KIWI'],
+    problems: { scrape: 3, poison: 3, swallow: 3 }
+  },
+  // no ears, no paws and no tail, so only scraped legs, poison and swallowed toys
+  tarantula: {
+    rows: TARANTULA, leg: { x: 2, y: 12, w: 2, h: 2 }, mouth: [2, 9], tummy: [11, 9], dose: 1,
+    furs: [['#8a5a3a', '#3a2418'], ['#30282a', '#e07030'], ['#3a5ad8', '#1a2a7a'], ['#d8a8b0', '#5a3a3a']],
+    names: ['FUZZY', 'TICKLES', 'BRISTLE', 'ITSY', 'WEBSTER', 'PEACHES', 'BOOTS', 'NIBS', 'COCO', 'EIGHTY'],
+    problems: { scrape: 3, poison: 3, swallow: 2 }
+  }
+};
+const KINDS = ['dog', 'cat', 'rabbit', 'rat', 'snake', 'tarantula'];
+const KIND_WEIGHT = { dog: 26, cat: 26, rabbit: 16, rat: 16, snake: 16, tarantula: 14 };
+// who gets scared of whom in the waiting room
+const ENEMIES = { dog: ['cat'], cat: ['dog'], rabbit: ['snake'], rat: ['snake'], snake: ['rabbit', 'rat'], tarantula: [] };
+const clash = (a, b) => ENEMIES[a].includes(b);
+function weighted(obj) {
+  let total = 0;
+  for (const k in obj) total += obj[k];
+  let r = Math.random() * total;
+  for (const k in obj) { r -= obj[k]; if (r < 0) return k; }
+  return Object.keys(obj)[0];
+}
+const KIND_NAME = { dog: 'DOG', cat: 'CAT', rabbit: 'BUNNY', rat: 'RAT', snake: 'SNAKE', tarantula: 'TARANTULA' };
+const PLURAL = { dog: 'DOGS', cat: 'CATS', rabbit: 'BUNNIES', rat: 'RATS', snake: 'SNAKES', tarantula: 'TARANTULAS' };
+const ICON = {};
+for (const k in ICON_ROWS) ICON[k] = sprite(ICON_ROWS[k]);
+
+const sprCache = {};
+function petSpr(kind, fur, dark) {
+  const key = kind + fur + dark;
+  return sprCache[key] || (sprCache[key] = sprite(SPECIES[kind].rows, { f: fur, d: dark }));
+}
+// an x-ray picture of a pet: see-through body with bones worked out from its shape
+function xraySpr(kind) {
+  const key = 'xray-' + kind;
+  if (sprCache[key]) return sprCache[key];
+  const rows = SPECIES[kind].rows, on = (c, r) => r >= 0 && r < 16 && c >= 0 && c < 16 && rows[r][c] !== '.';
+  const bone = Array.from({ length: 16 }, () => Array(16).fill(false));
+  for (let c = 0; c < 16; c++) {
+    let r = 0;
+    while (r < 16) {
+      if (!on(c, r)) { r++; continue; }
+      let e = r;
+      while (on(c, e)) e++;
+      const len = e - r, mid = r + (len >> 1);
+      if (len >= 3) {
+        bone[mid][c] = true;
+        if (len >= 5 && c % 2 === 0) { bone[mid - 1][c] = true; bone[mid + 1][c] = true; }
+      }
+      r = e;
+    }
+  }
+  for (let r = 12; r < 16; r++) {
+    for (let c = 0; c < 16; c++) if (on(c, r) && !on(c - 1, r)) bone[r][c] = true;
+  }
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 16;
+  const x = cv.getContext('2d');
+  for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) {
+    if (!on(c, r)) continue;
+    x.fillStyle = bone[r][c] ? '#e8f0ff' : '#2e5490';
+    x.fillRect(c, r, 1, 1);
+  }
+  return (sprCache[key] = cv);
+}
+function personSpr(pal, rows = PERSON) {
+  const key = rows[8] + pal.h + pal.f + pal.t + pal.p + pal.c;
+  return sprCache[key] || (sprCache[key] = sprite(rows, pal));
+}
+// draws a pet with its top-left at x,y; flips to face right
+function drawPet(pet, x, y, s = 1, flip = false) {
+  ctx.save();
+  ctx.translate(Math.round(x) + (flip ? 16 * s : 0), Math.round(y));
+  ctx.scale(flip ? -s : s, s);
+  ctx.drawImage(petSpr(pet.kind, pet.fur, pet.dark), 0, 0);
+  const leg = SPECIES[pet.kind].leg;
+  if (leg) {
+    if (pet.cast) R(leg.x, leg.y, leg.w, leg.h, pet.cast);
+    else if (pet.bandage) R(leg.x, leg.y + leg.h - 2, leg.w, 2, '#ffffff');
+  } else if (pet.bandage) R(7, snakeY(7) - 1, 2, 3, '#ffffff');
+  const tail = SPECIES[pet.kind].tail;
+  if (pet.tailWrap && tail) R(tail[0], tail[1] - 1, 1, 2, '#ffffff');
+  const ear = SPECIES[pet.kind].ear;
+  if (pet.ear && ear && (time * 3 | 0) % 2) R(ear[0], ear[1], 1, 1, '#ff2030');
+  // fleas hopping about in the fur
+  if (pet.fleas) for (let i = 0; i < 2; i++) R(5 + i * 5, 6 + Math.round(Math.abs(Math.sin(time * 7 + i * 2)) * -3), 1, 1, '#201008');
+  ctx.restore();
+}
+
+// ------------------------------------------------------------------- sound
+// theme song (in the resources folder): plays once through on the title screen, stops when a day starts
+const theme = new Audio('resources/say%20hello%20to%20the%20friends%20you%20know.mp3');
+theme.loop = false;
+let themeStarted = false;
+function playTheme() {
+  if (themeStarted || state !== 'title') return;
+  themeStarted = true;
+  theme.currentTime = 0;
+  const pr = theme.play();
+  // browsers block sound until the first tap or key press, so try again then
+  if (pr && pr.catch) pr.catch(() => { themeStarted = false; });
+}
+function stopTheme() { theme.pause(); theme.currentTime = 0; }
+
+let audio = null;
+function ensureAudio() {
+  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }
+  if (audio && audio.state === 'suspended') audio.resume();
+}
+function beep(freq, dur, type = 'square', slide = 0, vol = 0.05, delay = 0) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.linearRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t + dur);
+}
+const sfx = {
+  click: () => beep(660, 0.04),
+  pick: () => { beep(520, 0.05); beep(780, 0.06, 'square', 0, 0.05, 0.05); },
+  door: () => { beep(988, 0.12, 'triangle', 0, 0.08); beep(784, 0.2, 'triangle', 0, 0.08, 0.13); },
+  ding: () => { beep(1320, 0.08, 'triangle', 0, 0.07); beep(1760, 0.14, 'triangle', 0, 0.07, 0.08); },
+  done: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.12, 'square', 0, 0.05, i * 0.09)),
+  cash: () => { beep(1200, 0.05, 'square', 0, 0.05); beep(1600, 0.25, 'triangle', 0, 0.07, 0.06); },
+  bad: () => beep(220, 0.2, 'square', -80, 0.05),
+  sad: () => { beep(330, 0.15, 'triangle', -40, 0.06); beep(262, 0.25, 'triangle', -60, 0.06, 0.15); },
+  pop: () => beep(300, 0.12, 'square', 600, 0.06),
+  scrub: () => beep(180 + rnd(120), 0.03, 'sawtooth', 0, 0.02),
+  buzz: () => beep(90 + rnd(20), 0.05, 'sawtooth', 0, 0.03),
+  splat: () => beep(140 + rnd(60), 0.05, 'triangle', -40, 0.04),
+  toot: () => { beep(160, 0.12, 'square', -60, 0.06); beep(120, 0.18, 'square', -50, 0.06, 0.12); },
+  ring: () => { for (let i = 0; i < 6; i++) beep(i % 2 ? 1100 : 880, 0.05, 'square', 0, 0.04, i * 0.06); },
+  sparkle: () => [1320, 1568, 1760, 2093].forEach((f, i) => beep(f, 0.06, 'triangle', 0, 0.05, i * 0.05))
+};
+
+// ------------------------------------------------------------------- layout
+// rooms are 96 wide along the top: 3 exam rooms, the x-ray room, the staff room
+const AISLE = 207, HALL = 128, COL = 56, DOOR_X = 32, DESK_COL = 330, STAFF_DOOR = 432, XRAY_X = 288;
+const DIVIDER = 176;   // the fence down the middle of the waiting room
+const SEATS = [];
+for (const y of [182, 232]) {
+  for (const x of [80, 112, 144]) SEATS.push({ x, y, side: 0, taken: null });
+  for (const x of [208, 240, 272]) SEATS.push({ x, y, side: 1, taken: null });
+}
+const LINE = [[376, 198], [406, 198], [436, 198], [376, 228], [406, 228], [436, 228]];
+const lineTaken = LINE.map(() => null);
+const STAFF_SPOTS = [[406, 72], [432, 72], [458, 72], [406, 100], [432, 100], [458, 100]];
+const xray = { x: XRAY_X, patient: null, isXray: true };
+
+// ------------------------------------------------------------- game data
+const PROBLEMS = {
+  thorn: { name: 'THORN IN PAW', symptom: 'LIMPING - OUCH, MY PAW!', steps: ['thorn', 'clean', 'bandage'], view: 'pad' },
+  scrape: { name: 'SCRAPED LEG', symptom: 'HURT LEG - A LITTLE BLOOD', steps: ['clean', 'bandage'], view: 'leg' },
+  broken: { name: 'BROKEN LEG', symptom: "CAN'T WALK ON ONE LEG!", steps: ['xray', 'cast'], view: 'leg', urgent: true },
+  recheck: { name: 'CAST CHECK-UP', symptom: 'BACK TO SEE HOW THE LEG IS HEALING', steps: ['review', 'uncast'], view: 'leg' },
+  poison: { name: 'ATE POISON', symptom: 'ATE SOMETHING YUCKY - BIG TUMMY ACHE!', steps: ['medicine'], view: 'leg', urgent: true },
+  swallow: { name: 'SWALLOWED A TOY', symptom: "SWALLOWED SOMETHING AND WON'T EAT", steps: ['xray', 'medicine'], view: 'leg' },
+  tick: { name: 'TICK BITES', symptom: 'ITCHY BUMPS - LITTLE BUGS ARE BITING!', steps: ['tick', 'clean'], view: 'leg' },
+  flea: { name: 'FLEAS', symptom: 'SCRATCH SCRATCH SCRATCH - SO ITCHY!', steps: ['flea', 'medicine'], view: 'leg' },
+  pregnant: { name: 'GOING TO HAVE BABIES', symptom: 'HER TUMMY IS GETTING SO BIG!', steps: ['xray', 'listen'], view: 'leg' },
+  tail: { name: 'BROKEN TAIL', symptom: 'WAGGED TOO MUCH - NOW THE TAIL HURTS!', steps: ['xray', 'wrap'], view: 'tail' },
+  ear: { name: 'EAR INFECTION', symptom: 'SHAKING HEAD - MY EAR IS ITCHY AND SORE!', steps: ['earclean', 'drops'], view: 'ear' },
+  toes: { name: 'SORE TOES', symptom: 'RAN AND RAN ALL DAY - OUCH, MY TOES!', steps: ['rub', 'wrap'], view: 'pad' }
+};
+const STEPS = {
+  thorn: { label: 'REMOVE THORN', price: 10, icon: 'thorn', how: 'GRAB THE THORN AND PULL IT OUT!' },
+  clean: { label: 'CLEAN WOUND', price: 5, icon: 'sponge', how: 'HOLD AND RUB THE SPONGE ON THE DIRT' },
+  bandage: { label: 'BANDAGE WOUND', price: 5, icon: 'bandage', how: 'TAP THE YELLOW DOT TO WRAP THE BANDAGE' },
+  cast: { label: 'PUT ON CAST', price: 30, icon: 'cast', how: 'HOLD ON THE GLOWING PART TO WRAP THE CAST' },
+  review: { label: 'CHECK HEALING', price: 5, icon: 'mag', how: 'TAP EACH ? TO LOOK AT THE BONE' },
+  uncast: { label: 'REMOVE CAST', price: 10, icon: 'saw', how: 'HOLD AND SLIDE THE SAW DOWN THE LINE' },
+  xray: { label: 'TAKE AN X-RAY', price: 15, icon: 'camera', how: 'DRAG THE CAMERA OVER THE SORE SPOT', room: true },
+  medicine: { label: 'GIVE MEDICINE', price: 10, icon: 'meds', how: 'HOLD TO FILL TO THE RIGHT LINE, THEN LET GO' },
+  tick: { label: 'PULL OFF TICKS', price: 10, icon: 'tick', how: 'GRAB EACH TICK AND PULL IT OFF!' },
+  flea: { label: 'CATCH THE FLEAS', price: 10, icon: 'comb', how: 'TAP THE FLEAS BEFORE THEY HOP AWAY!' },
+  listen: { label: 'HEAR THE BABIES', price: 10, icon: 'steth', how: 'HOLD THE STETHOSCOPE ON EACH ? TO HEAR A HEARTBEAT' },
+  rub: { label: 'RUB SORE TOES', price: 10, icon: 'lotion', how: 'HOLD AND RUB THE CREAM ON EACH RED TOE' },
+  earclean: { label: 'CLEAN THE EAR', price: 10, icon: 'swab', how: 'HOLD AND RUB THE SWAB ON THE YUCKY GUNK' },
+  drops: { label: 'EAR DROPS', price: 10, icon: 'drops', how: 'TAP THE EAR HOLE TO SQUEEZE IN THE DROPS' },
+  wrap: { label: 'WRAP IT UP', price: 5, icon: 'bandage', how: 'TAP THE YELLOW DOT TO WRAP IT UP' }
+};
+// which part of the pet the x-ray looks at, and what it finds there
+const xrayPart = p => p.problem === 'swallow' || p.problem === 'pregnant' ? 'TUMMY' : p.problem === 'tail' ? 'TAIL' : 'SORE LEG';
+const xrayFound = p => ({ swallow: 'A TOY BALL IN THE TUMMY!', pregnant: 'BABIES ON THE WAY!', tail: 'A BROKEN TAIL!' })[p.problem] || 'A BROKEN BONE!';
+// where the babies sit around the tummy, in big-pet pixels
+const BABY_OFF = [[-26, -2], [26, -2], [0, 12], [-13, -14], [13, -14]];
+const HAIR = ['#2a1a10', '#6a3a1a', '#e0c060', '#a03018', '#101010', '#c0c0c8', '#5a2a6a'];
+const SKIN = ['#f4c8a0', '#d8a070', '#a06a40', '#6a4028', '#f0d0b8'];
+const SHIRT = ['#e04848', '#4878e0', '#48b048', '#e0a030', '#a050c0', '#e070a0', '#30a0a0'];
+const PANTS = ['#3a4a7a', '#4a3a2a', '#2a2a2a', '#6a6a7a', '#7a3a3a'];
+const DOC_NAMES = ['DR. SAM', 'DR. LEE', 'DR. ROSA', 'DR. OWEN'];
+const NURSE_NAMES = ['NURSE JO', 'NURSE ALI', 'NURSE KAI', 'NURSE BEA', 'NURSE TEO'];
+const CAST_COLORS = ['#4a8ad8', '#e85a9a', '#4ac060', '#9a5ad8', '#f0a030'];
+const HIRE = { nurse: 80, doctor: 150, room: 120, table: 60, rack: 40 };
+const MAX_STAFF = 6;
+
+// -------------------------------------------------------------- game state
+let state = 'title', modal = null, selected = null, time = 0;
+let money = 0, stars = 0, day = 1, clock = 0, closed = false, nextArrival = 3;
+let patients = [], staff = [], rooms = [], appointments = [], particles = [], messes = [];
+let roomOpen = [true, true, false], staffKinds = ['doctor', 'nurse'];
+// lobby things bought in the shop
+let upgrades = { table: false, rack: false };
+let today = { helped: 0, earned: 0, stars: 0, left: 0 };
+let hintMsg = '', hintT = 0;
+let bg = null;
+const pointer = { x: -99, y: -99, down: false };
+let buttons = [];
+
+function loadSave() {
+  try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (_) { return null; }
+}
+function writeSave() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      day, money, stars, staffKinds, roomOpen, upgrades, appts: appointments.map(a => a.data)
+    }));
+  } catch (_) {}
+}
+let saved = loadSave();
+
+function flash(msg) { hintMsg = msg; hintT = 3; }
+
+// ------------------------------------------------------------- background
+function buildBG() {
+  bg = document.createElement('canvas');
+  bg.width = W; bg.height = H;
+  const c = bg.getContext('2d');
+  const r = (x, y, w, h, col) => R(x, y, w, h, col, c);
+  r(0, 0, W, H, '#2a3048');
+
+  // exam room tiles, x-ray room tiles, staff room carpet
+  for (let i = 0; i < 5; i++) {
+    const x = i * 96;
+    if (i < 3) {
+      for (let yy = 20; yy < 108; yy += 8) for (let xx = x + 4; xx < x + 92; xx += 8)
+        r(xx, yy, 8, 8, ((xx / 8 + yy / 8) & 1) ? '#dfe9f0' : '#cbd9e4');
+    } else if (i === 3) {
+      for (let yy = 20; yy < 108; yy += 8) for (let xx = x + 4; xx < x + 92; xx += 8)
+        r(xx, yy, 8, 8, ((xx / 8 + yy / 8) & 1) ? '#b8bcc8' : '#a8acba');
+    } else {
+      r(x + 4, 20, 88, 88, '#6fa07c');
+      for (let yy = 22; yy < 108; yy += 4) for (let xx = x + 6 + (yy % 8 ? 2 : 0); xx < x + 92; xx += 4) r(xx, yy, 1, 1, '#5f9070');
+    }
+  }
+  // hallway
+  r(4, 112, W - 8, 32, '#efe4c8');
+  for (let xx = 4; xx < W - 4; xx += 16) r(xx, 112, 1, 32, '#e2d4b2');
+  r(4, 127, W - 8, 1, '#e2d4b2');
+  for (const [px, py] of [[70, 118], [84, 133], [150, 117], [164, 132], [230, 118], [244, 133], [330, 118], [344, 133]]) {
+    r(px, py + 2, 4, 3, '#d4c49c'); r(px - 1, py, 1, 1, '#d4c49c'); r(px + 1, py - 1, 1, 1, '#d4c49c');
+    r(px + 3, py - 1, 1, 1, '#d4c49c'); r(px + 5, py, 1, 1, '#d4c49c');
+  }
+  // lobby wood floor
+  r(4, 144, W - 8, 108, '#c8935a');
+  for (let yy = 144, k = 0; yy < 252; yy += 6, k++) {
+    r(4, yy, W - 8, 1, '#b07c48');
+    for (let xx = 4 + (k % 3) * 14; xx < W - 4; xx += 42) r(xx, yy, 1, 6, '#a8743f');
+  }
+  // two waiting-room rugs, one each side of the fence
+  for (const [x0, col, edge] of [[64, '#6a98d0', '#4a78b0'], [192, '#7ab86a', '#5a984a']]) {
+    r(x0, 164, 104, 76, edge); r(x0 + 2, 166, 100, 72, col);
+    for (let yy = 170; yy < 236; yy += 8) for (let xx = x0 + 6 + (yy % 16 ? 4 : 0); xx < x0 + 100; xx += 8) r(xx, yy, 2, 2, edge);
+  }
+  // the fence, with a gap at the aisle
+  for (const [y0, y1] of [[158, 200], [214, 246]]) {
+    r(DIVIDER - 3, y0, 6, y1 - y0, '#8a5a2a');
+    for (let yy = y0; yy < y1; yy += 6) r(DIVIDER - 4, yy, 8, 2, '#b07a40');
+    r(DIVIDER - 4, y0 - 2, 8, 3, '#d09858');
+  }
+  blob(DIVIDER, 156, 6, 5, '#3a9a4a', 2, c); blob(DIVIDER, 248, 6, 4, '#3a9a4a', 2, c);
+
+  // walls
+  const wall = '#56648a', hi = '#8896bc';
+  r(0, 16, W, 4, wall); r(0, 16, W, 1, hi);
+  r(0, 16, 4, 240, wall); r(W - 4, 16, 4, 240, wall);
+  for (const x of [94, 190, 286, 382]) { r(x, 16, 4, 96, wall); r(x, 16, 1, 96, hi); }
+  for (let i = 0; i < 5; i++) {
+    const x = i * 96;
+    r(x, 108, 36, 4, wall); r(x + 60, 108, 36, 4, wall);
+    r(x, 108, 36, 1, hi); r(x + 60, 108, 36, 1, hi);
+    r(x + 34, 106, 2, 6, '#3a4566'); r(x + 60, 106, 2, 6, '#3a4566');
+  }
+  r(0, 252, W, 4, wall); r(0, 252, W, 1, hi);
+  // front door
+  r(20, 252, 24, 4, '#9ad0f0'); r(31, 252, 2, 4, '#5a6a8a');
+  r(18, 238, 28, 12, '#b03a3a'); r(20, 240, 24, 8, '#c84a4a');
+  text('HI!', 26, 242, '#ffe0a0', 1, c);
+
+  // exam room furniture
+  for (let i = 0; i < 3; i++) {
+    const x = i * 96;
+    if (i === 1) {
+      r(x + 6, 20, 26, 15, '#3a4258'); r(x + 8, 21, 22, 12, '#dceeff');
+      r(x + 17, 22, 4, 10, '#ffffff'); r(x + 15, 22, 8, 2, '#ffffff'); r(x + 15, 30, 8, 2, '#ffffff');
+    } else {
+      r(x + 6, 20, 26, 16, '#f0f0f4'); r(x + 6, 34, 26, 2, '#b0b4c0'); r(x + 19, 20, 1, 14, '#c0c4d0');
+      r(x + 15, 25, 1, 5, '#606878'); r(x + 23, 25, 1, 5, '#606878');
+    }
+    r(x + 66, 20, 22, 14, '#d8dce4'); r(x + 69, 23, 16, 8, '#8ac8e8'); r(x + 76, 20, 2, 5, '#888c98');
+    r(x + 30, 66, 38, 3, '#9aa6b4');
+    r(x + 28, 44, 40, 22, '#8890a0'); r(x + 30, 45, 36, 19, '#d4dce8'); r(x + 40, 45, 16, 19, '#ffffff');
+    r(x + 30, 66, 3, 6, '#7a8090'); r(x + 63, 66, 3, 6, '#7a8090');
+    if (i === 0) { r(x + 8, 74, 14, 10, '#7a8090'); r(x + 10, 76, 10, 4, '#b8f0b8'); }
+    if (i === 2) { r(x + 80, 92, 8, 8, '#a0603a'); blob(x + 84, 88, 7, 6, '#3a9a4a', 2, c); }
+    text('EXAM ' + (i + 1), x + 6, 100, '#8a98b0', 1, c);
+  }
+  // x-ray room
+  {
+    const x = XRAY_X;
+    r(x + 6, 20, 24, 16, '#3a4258'); r(x + 8, 21, 20, 13, '#9ad0ff');
+    r(x + 16, 22, 4, 11, '#ffffff'); r(x + 12, 24, 12, 2, '#ffffff'); r(x + 12, 29, 12, 2, '#ffffff');
+    r(x + 28, 44, 40, 22, '#4a5062'); r(x + 30, 45, 36, 19, '#7a8296'); r(x + 32, 47, 32, 15, '#9aa2b6');
+    r(x + 30, 66, 3, 6, '#3a4052'); r(x + 63, 66, 3, 6, '#3a4052');
+    r(x + 66, 20, 4, 30, '#8a90a0');
+    r(x + 40, 26, 30, 8, '#c8ccd8'); r(x + 42, 34, 12, 6, '#d8dce6'); r(x + 44, 40, 8, 2, '#5ad0ff');
+    r(x + 72, 72, 16, 14, '#30384a'); r(x + 74, 74, 12, 5, '#4ad060'); r(x + 76, 81, 4, 3, '#e04848'); r(x + 82, 81, 3, 3, '#ffd840');
+    r(x + 6, 50, 10, 22, '#3a5a9a'); r(x + 8, 48, 6, 3, '#8a90a0');
+    blob(x + 82, 28, 5, 5, '#ffd840', 2, c); r(x + 81, 27, 2, 2, '#30384a');
+    text('X-RAY', x + 6, 100, '#5a6478', 1, c);
+  }
+  // staff room
+  {
+    const x = 384;
+    r(x + 8, 22, 40, 12, '#c05a4a'); r(x + 8, 22, 40, 4, '#a04a3a'); r(x + 8, 22, 3, 12, '#a04a3a'); r(x + 45, 22, 3, 12, '#a04a3a');
+    r(x + 54, 26, 18, 12, '#a07040'); r(x + 58, 28, 4, 4, '#ffffff'); r(x + 65, 29, 3, 3, '#e04848');
+    r(x + 78, 20, 12, 22, '#e8e8f0'); r(x + 78, 30, 12, 1, '#a8a8b8'); r(x + 87, 24, 1, 4, '#888');
+    text('STAFF', x + 6, 40, '#2a5a3a', 1, c);
+  }
+  // lobby: fish tank, plants, toy box
+  r(86, 145, 64, 16, '#3a4258'); r(88, 146, 60, 12, '#5ab8e8'); r(88, 155, 60, 3, '#e8d8a0');
+  for (const [fx, fy, fc] of [[98, 149, '#f08020'], [118, 151, '#ffd840'], [134, 148, '#f060a0']]) {
+    r(fx, fy, 4, 2, fc); r(fx + 4, fy - 1, 1, 4, fc); r(fx, fy, 1, 1, '#000');
+  }
+  r(104, 153, 1, 3, '#3a9a4a'); r(128, 152, 1, 4, '#3a9a4a');
+  text('WAITING', 206, 152, '#7a4a20', 1, c);
+  for (const [px, py] of [[8, 146], [304, 146]]) { r(px + 2, py + 10, 8, 7, '#a0603a'); blob(px + 6, py + 7, 7, 7, '#3a9a4a', 2, c); }
+  // the game table by the door: a rock, a piece of paper and some scissors
+  if (upgrades.table) {
+    const tx = GAME_TABLE.x, ty = GAME_TABLE.y;
+    r(tx + 2, ty + 17, 30, 2, '#9a6a3a');
+    r(tx + 3, ty + 6, 3, 12, '#6a3a1a'); r(tx + 28, ty + 6, 3, 12, '#6a3a1a');
+    r(tx, ty, 34, 7, '#7a4424'); r(tx + 1, ty, 32, 5, '#b07040'); r(tx + 1, ty, 32, 1, '#d09858');
+    // rock
+    r(tx + 3, ty - 4, 7, 5, '#6a6a74'); r(tx + 4, ty - 5, 5, 1, '#6a6a74'); r(tx + 4, ty - 4, 3, 2, '#a0a0aa');
+    // paper
+    r(tx + 13, ty - 2, 9, 3, '#f8f8fc'); r(tx + 13, ty + 1, 9, 1, '#c8ccd8'); r(tx + 14, ty - 1, 6, 1, '#c8ccd8');
+    // scissors
+    r(tx + 24, ty - 2, 3, 3, '#d04848'); r(tx + 25, ty - 1, 1, 1, '#b07040');
+    r(tx + 29, ty - 2, 3, 3, '#d04848'); r(tx + 30, ty - 1, 1, 1, '#b07040');
+    for (const [a, b] of [[27, -3], [28, -4], [29, -5], [30, -6], [28, -3], [27, -4], [26, -5], [25, -6]]) r(tx + a, ty + b, 1, 1, '#c8ccd8');
+    r(tx + 27, ty - 4, 2, 1, '#8a92a2');
+  }
+  // the magazine rack (the magazine itself is drawn on top, since it can be lent out)
+  if (upgrades.rack) {
+    const x = RACK.x, y = RACK.y;
+    r(x + 1, y + 20, 2, 4, '#5a3014'); r(x + 15, y + 20, 2, 4, '#5a3014');
+    r(x, y, 18, 21, '#6a3a1a'); r(x + 1, y + 1, 16, 19, '#a06a3a'); r(x + 1, y + 1, 16, 1, '#c88a50');
+    r(x, y + 9, 18, 3, '#6a3a1a'); r(x + 1, y + 9, 16, 1, '#c88a50');
+    r(x, y + 18, 18, 3, '#6a3a1a'); r(x + 1, y + 18, 16, 1, '#c88a50');
+    // a couple of old leaflets in the bottom pocket
+    r(x + 3, y + 14, 5, 4, '#e8e0c8'); r(x + 9, y + 15, 6, 3, '#c8d8a0');
+  }
+  for (const s of SEATS) {
+    r(s.x - 7, s.y - 14, 14, 4, '#2e5296');
+    r(s.x - 7, s.y - 10, 14, 8, '#4a78c0');
+    r(s.x - 7, s.y - 2, 2, 3, '#2e3a5a'); r(s.x + 5, s.y - 2, 2, 3, '#2e3a5a');
+  }
+  // reception desk
+  const dx = 350;
+  r(dx, 148, W - 4 - dx, 26, '#7a4a24'); r(dx, 148, W - 4 - dx, 5, '#d09858'); r(dx, 153, W - 4 - dx, 1, '#a06a38');
+  r(dx + 12, 140, 16, 11, '#30384a'); r(dx + 14, 141, 12, 7, '#7ad0f0'); r(dx + 18, 151, 4, 2, '#30384a');
+  r(dx + 62, 142, 22, 10, '#5a5a6a'); r(dx + 65, 143, 10, 4, '#4ad060'); r(dx + 78, 144, 4, 6, '#7a7a8a');
+  text('PAY HERE', dx + 34, 160, '#ffe0a0', 1, c);
+  r(dx + 28, 166, 48, 1, '#5a3418');
+}
+
+// ------------------------------------------------------------ entities
+function walk(e, pts, done) { e.path = pts.map(p => ({ x: p[0], y: p[1] })); e.onArrive = done; }
+function moveEnt(e, dt, speed) {
+  if (!e.path || !e.path.length) { e.walking = false; return; }
+  let budget = speed * dt;
+  while (budget > 0 && e.path.length) {
+    const t = e.path[0], dx = t.x - e.x, dy = t.y - e.y, d = Math.hypot(dx, dy);
+    if (Math.abs(dx) > 0.3) e.face = dx < 0 ? -1 : 1;
+    if (d <= budget) { e.x = t.x; e.y = t.y; budget -= d; e.path.shift(); }
+    else { e.x += dx / d * budget; e.y += dy / d * budget; budget = 0; }
+  }
+  e.walking = true;
+  if (!e.path.length) {
+    e.walking = false;
+    const f = e.onArrive; e.onArrive = null;
+    if (f) f();
+  }
+}
+
+function makeStaff(kind) {
+  const n = staff.filter(s => s.kind === kind).length;
+  const pal = { h: pick(HAIR), f: pick(SKIN) };
+  let spr;
+  if (kind === 'doctor') spr = personSpr(Object.assign(pal, { w: '#f4f4ff', c: '#5a8ad0', p: '#3a5aa0' }), DOCTOR);
+  else { const col = pick(['#3ab0a0', '#e07aa8', '#6a8ae0']); spr = personSpr(Object.assign(pal, { t: col, p: col }), NURSE); }
+  const names = kind === 'doctor' ? DOC_NAMES : NURSE_NAMES;
+  return { kind, name: names[n % names.length], spr, x: 0, y: 0, spot: 0, state: 'idle', room: null, face: 1 };
+}
+
+function newPetData() {
+  const kind = weighted(KIND_WEIGHT), sp = SPECIES[kind];
+  const [fur, dark] = pick(sp.furs);
+  const problem = weighted(sp.problems);
+  const taken = new Set(patients.map(p => p.pet.name));
+  const pool = sp.names.filter(n => !taken.has(n));
+  return {
+    kind, fur, dark, name: pick(pool.length ? pool : sp.names), problem,
+    owner: { h: pick(HAIR), f: pick(SKIN), t: pick(SHIRT), p: pick(PANTS) }
+  };
+}
+
+function spawnPatient(data) {
+  const seat = chooseSeat(data.kind);
+  if (!seat) return false;
+  const prob = PROBLEMS[data.problem];
+  const pet = {
+    kind: data.kind, fur: data.fur, dark: data.dark, name: data.name,
+    thorn: data.problem === 'thorn', wound: data.problem === 'scrape' ? 'dirty' : null,
+    bandage: false, cast: data.cast || null, broken: data.problem === 'broken' || data.problem === 'recheck',
+    fleas: data.problem === 'flea', ear: data.problem === 'ear' ? 'sore' : null, tailWrap: false, babies: data.problem === 'pregnant' ? 2 + rnd(4) : 0, bites: []
+  };
+  const p = {
+    data, pet, problem: data.problem, prob, steps: prob.steps, step: 0, urgent: !!prob.urgent,
+    returning: data.problem === 'recheck', state: 'enter', x: DOOR_X, y: 272, petX: DOOR_X + 10, petY: 284,
+    face: 1, petFace: 1, patience: 1, seat, room: null, line: -1, onTable: false, examBy: '',
+    spr: personSpr(data.owner)
+  };
+  seat.taken = p;
+  patients.push(p);
+  walk(p, [[DOOR_X, AISLE], [seat.x, AISLE], [seat.x, seat.y]], () => { p.state = 'wait'; });
+  sfx.door();
+  return true;
+}
+
+// waiting-room sides: owners sit on the side with the fewest animals their pet is scared of
+const sideKinds = side => SEATS.filter(s => s.side === side && s.taken).map(s => s.taken.pet.kind);
+const sideClashes = (kind, side) => sideKinds(side).filter(k => clash(kind, k)).length;
+function chooseSeat(kind) {
+  let best = null, bestScore = Infinity;
+  for (const side of [0, 1]) {
+    const free = SEATS.filter(s => s.side === side && !s.taken);
+    if (!free.length) continue;
+    const score = sideClashes(kind, side) * 100 - free.length + Math.random();
+    if (score < bestScore) { bestScore = score; best = pick(free); }
+  }
+  return best;
+}
+// fear only starts once both pets are sitting down, not while one is still walking in
+const seated = p => p.state === 'wait' && !p.walking && !!p.seat;
+const scarySeat = p => SEATS.find(s => s.side === p.seat.side && s.taken && s.taken !== p && seated(s.taken) && clash(p.pet.kind, s.taken.pet.kind));
+function isScared(p) {
+  return seated(p) && !!scarySeat(p);
+}
+function scaredOf(p) {
+  const s = scarySeat(p);
+  return s ? s.taken.pet : null;
+}
+function moveToSide(p, side) {
+  if (p.seat.side === side) { flash(p.pet.name + ' IS ALREADY ON THIS SIDE'); return false; }
+  const free = SEATS.filter(s => s.side === side && !s.taken);
+  if (!free.length) { flash('NO EMPTY SEATS ON THAT SIDE'); sfx.bad(); return false; }
+  const seat = free.sort((a, b) => Math.abs(a.y - p.seat.y) - Math.abs(b.y - p.seat.y))[0];
+  p.seat.taken = null; p.seat = seat; seat.taken = p; p.state = 'enter';
+  walk(p, [[p.x, AISLE], [seat.x, AISLE], [seat.x, seat.y]], () => { p.state = 'wait'; });
+  sfx.pick();
+  return true;
+}
+
+// x-ray room: the pet goes over with its owner, then back to its exam room
+function goXray(p) {
+  xray.patient = p; p.state = 'toXray'; p.onTable = false;
+  const dx = p.room.x + 48, xd = XRAY_X + 48;
+  walk(p, [[dx, 100], [dx, HALL], [xd, HALL], [xd, 100], [XRAY_X + 24, 88]], () => {
+    p.state = 'atXray'; p.table = xray; p.onTable = true;
+    flash(p.pet.name + ' IS AT THE X-RAY ROOM. TAP IT TO TAKE THE X-RAY!');
+  });
+  sfx.pick();
+}
+function backFromXray(p) {
+  xray.patient = null; p.state = 'fromXray'; p.onTable = false;
+  const dx = p.room.x + 48, xd = XRAY_X + 48;
+  walk(p, [[xd, 100], [xd, HALL], [dx, HALL], [dx, 100], [p.room.x + 24, 88]], () => {
+    p.state = 'treat'; p.table = p.room; p.onTable = true;
+    flash(p.pet.name + ' IS BACK IN EXAM ' + (p.room.i + 1) + '. TAP THE ROOM FOR THE NEXT STEP.');
+  });
+}
+
+function assignRoom(p, room) {
+  p.seat.taken = null; p.seat = null;
+  p.room = room; room.patient = p; p.state = 'toRoom';
+  const dx = room.x + 48;
+  walk(p, [[p.x, AISLE], [COL, AISLE], [COL, HALL], [dx, HALL], [dx, 100], [room.x + 24, 88]], () => {
+    p.state = 'needStaff'; p.onTable = true; p.table = room;
+  });
+  sfx.pick();
+}
+
+function assignStaff(s, room) {
+  s.state = 'toRoom'; s.room = room; room.staff = s;
+  const dx = room.x + 48;
+  walk(s, [[STAFF_DOOR, s.y], [STAFF_DOOR, HALL], [dx, HALL], [dx, 100], [room.x + 72, 88]], () => { s.state = 'atRoom'; });
+  sfx.pick();
+}
+
+// a nurse can do the next treatment step instead of you; it takes a while
+const NURSE_TASK_TIME = 10;
+const freeNurse = () => staff.find(s => s.kind === 'nurse' && s.state === 'idle' && !s.walking) || null;
+function handToNurse(p) {
+  const s = freeNurse();
+  if (!s) { flash('NO NURSE IS FREE RIGHT NOW'); sfx.bad(); return; }
+  const room = p.room, step = p.steps[p.step];
+  modal = null;
+  p.state = 'nurseTreat';
+  room.staff = s; room.taskT = 0;
+  s.state = 'toTreat'; s.room = room; s.task = step;
+  const dx = room.x + 48;
+  walk(s, [[STAFF_DOOR, s.y], [STAFF_DOOR, HALL], [dx, HALL], [dx, 100], [room.x + 72, 88]], () => { s.state = 'treating'; });
+  flash(s.name + ' WILL ' + STEPS[step].label + ' FOR ' + p.pet.name + '!');
+  sfx.pick();
+}
+function updateNurseTask(room, dt) {
+  const p = room.patient, s = room.staff;
+  if (!p || p.state !== 'nurseTreat' || !s || s.state !== 'treating') return;
+  room.taskT += dt;
+  if ((room.taskT * 3 | 0) !== ((room.taskT - dt) * 3 | 0)) beep(500 + rnd(200), 0.03, 'triangle', 0, 0.025);
+  if (room.taskT < NURSE_TASK_TIME) return;
+  const step = p.steps[p.step];
+  applyStep(p, step, null);
+  p.step++;
+  s.task = null; room.staff = null;
+  sendBack(s);
+  sfx.ding();
+  if (p.step >= p.steps.length) {
+    sendToDesk(p);
+    flash(s.name + ' FINISHED! ' + p.pet.name + ' IS ALL FIXED - TAP THEM AT THE FRONT DESK TO PAY.');
+  } else {
+    p.state = 'treat';
+    flash(s.name + ' FINISHED ' + STEPS[step].label + '. TAP EXAM ' + (room.i + 1) + ' FOR THE NEXT STEP.');
+  }
+}
+
+function sendBack(s) {
+  const pts = [];
+  if (s.y < 110) { const d = Math.floor(s.x / 96) * 96 + 48; pts.push([d, 100], [d, HALL]); }
+  else pts.push([s.x, HALL]);
+  const sp = STAFF_SPOTS[s.spot];
+  pts.push([STAFF_DOOR, HALL], [STAFF_DOOR, sp[1]], [sp[0], sp[1]]);
+  s.state = 'back'; s.room = null;
+  walk(s, pts, () => { s.state = 'idle'; });
+}
+
+function sendToDesk(p) {
+  const i = lineTaken.indexOf(null);
+  if (i < 0) { p.state = 'doneWait'; return; }
+  const room = p.room;
+  room.patient = null; p.room = null; p.onTable = false;
+  p.line = i; lineTaken[i] = p; p.state = 'toDesk';
+  const dx = room.x + 48, [lx, ly] = LINE[i];
+  walk(p, [[dx, 100], [dx, HALL], [DESK_COL, HALL], [DESK_COL, ly], [lx, ly]], () => { p.state = 'line'; });
+}
+
+function exitPathFrom(p) {
+  return [[DESK_COL, p.y], [DESK_COL, 247], [DOOR_X, 247], [DOOR_X, 274]];
+}
+
+function discharge(p) {
+  lineTaken[p.line] = null; p.line = -1;
+  p.state = 'leaving';
+  const earned = 1 + (p.patience > 0.3 ? 1 : 0) + (p.patience > 0.6 ? 1 : 0);
+  stars += earned; today.stars += earned; today.helped++;
+  for (let i = 0; i < 6; i++) particles.push({ kind: 'heart', x: p.x - 6 + rnd(12), y: p.y - 18 - rnd(6), vy: -14 - rnd(10), life: 1.6 });
+  particles.push({ kind: 'text', text: '+' + earned, star: true, x: p.x, y: p.y - 26, vy: -10, life: 1.8, color: '#ffd840' });
+  if (p.problem === 'broken') {
+    appointments.push({ data: Object.assign({}, p.data, { problem: 'recheck', cast: p.pet.cast }), at: clock + 55 + rnd(30), called: false });
+  }
+  walk(p, exitPathFrom(p), () => { p.state = 'gone'; });
+}
+
+function leaveAngry(p) {
+  if (selected && selected.p === p) selected = null;
+  if (p.state === 'wait') {
+    p.seat.taken = null; p.seat = null;
+    walk(p, [[p.x, AISLE], [DOOR_X, AISLE], [DOOR_X, 274]], () => { p.state = 'gone'; });
+  } else {
+    const room = p.room, d = room.x + 48;
+    room.patient = null; p.room = null; p.onTable = false;
+    if (room.staff) { sendBack(room.staff); room.staff = null; }
+    walk(p, [[d, 100], [d, HALL], [COL, HALL], [COL, AISLE], [DOOR_X, AISLE], [DOOR_X, 274]], () => { p.state = 'gone'; });
+  }
+  p.state = 'leaving'; p.angry = true; today.left++;
+  particles.push({ kind: 'text', text: 'HMPH!', x: p.x, y: p.y - 24, vy: -8, life: 1.8, color: '#ff8080' });
+  flash(p.pet.name + ' GOT TIRED OF WAITING AND WENT HOME');
+  sfx.sad();
+}
+
+// -------------------------------------------------------------- accidents
+// pets who wait too long in the lobby may poop on the floor, and sometimes a pet
+// poops in the exam room. A nurse has to mop it up. A dirty exam room can't take new pets.
+const CLEAN_TIME = 3;
+const roomMess = room => messes.find(m => m.room === room);
+function makeMess(p, room) {
+  const m = room
+    ? { x: room.x + 70, y: 100, room, side: -1, cleaner: null, t: 0 }
+    : { x: p.seat.x + 10, y: p.seat.y + 8, room: null, side: p.seat.side, cleaner: null, t: 0 };
+  messes.push(m);
+  p.pooped = true;
+  particles.push({ kind: 'text', text: 'OOPS!', x: p.petX, y: p.petY - 18, vy: -8, life: 1.8, color: '#ffb040' });
+  flash('UH OH! ' + p.pet.name + ' HAD A POOP ACCIDENT' + (room ? ' IN EXAM ' + (room.i + 1) : '') + '! TAP THE MESS TO SEND A NURSE.');
+  sfx.toot();
+}
+function messAt(x, y) {
+  return messes.find(m => x >= m.x - 7 && x < m.x + 7 && y >= m.y - 10 && y < m.y + 3) || null;
+}
+// prefer nurses for mopping; doctors only help when there's no nurse at all
+function tryClean(s, m) {
+  if (m.cleaner) { flash(m.cleaner.name + ' IS ALREADY CLEANING THAT UP'); return false; }
+  if (s.kind === 'doctor' && staff.some(n => n.kind === 'nurse')) {
+    flash('DOCTORS ARE TOO BUSY TO MOP - PICK A NURSE TO CLEAN UP'); sfx.bad(); return false;
+  }
+  s.state = 'toClean'; s.mess = m; m.cleaner = s;
+  const pts = [[STAFF_DOOR, s.y], [STAFF_DOOR, HALL]];
+  if (m.room) { const d = m.room.x + 48; pts.push([d, HALL], [d, 100], [m.x - 10, m.y + 1]); }
+  else pts.push([m.x - 9, HALL], [m.x - 9, m.y + 1]);
+  walk(s, pts, () => { s.state = 'clean'; });
+  flash(s.name + ' IS GRABBING THE MOP!');
+  sfx.pick();
+  selected = null;
+  return true;
+}
+function clickMess(m) {
+  if (m.cleaner) { flash(m.cleaner.name + ' IS CLEANING IT UP'); return; }
+  if (selected && selected.type === 'staff') { tryClean(selected.s, m); return; }
+  // tapping the mess sends a free nurse straight over
+  const nurses = staff.filter(s => s.kind === 'nurse');
+  const free = (nurses.length ? nurses : staff).filter(s => s.state === 'idle');
+  if (!free.length) {
+    flash('NO NURSE IS AVAILABLE RIGHT NOW. TAP THE MESS AGAIN WHEN ONE IS FREE.');
+    sfx.bad(); selected = null; return;
+  }
+  tryClean(free[0], m);
+}
+function updateMesses(dt) {
+  for (const m of messes.slice()) {
+    const s = m.cleaner;
+    if (!s || s.state !== 'clean') continue;
+    const before = m.t;
+    m.t += dt;
+    if ((before * 6 | 0) !== (m.t * 6 | 0)) sfx.scrub();
+    if (m.t < CLEAN_TIME) continue;
+    messes.splice(messes.indexOf(m), 1);
+    s.mess = null;
+    for (let i = 0; i < 4; i++) particles.push({ kind: 'text', text: '*', x: m.x - 6 + rnd(12), y: m.y - 6 - rnd(6), vy: -12, life: 1.2, color: '#ffffff' });
+    flash('SPARKLY CLEAN! THANK YOU ' + s.name + (m.room ? '. EXAM ' + (m.room.i + 1) + ' IS READY AGAIN.' : '!'));
+    sfx.sparkle();
+    if (m.room) sendBack(s);
+    else {
+      const sp = STAFF_SPOTS[s.spot];
+      s.state = 'back';
+      walk(s, [[s.x, HALL], [STAFF_DOOR, HALL], [STAFF_DOOR, sp[1]], [sp[0], sp[1]]], () => { s.state = 'idle'; });
+    }
+  }
+}
+
+// ---------------------------------------------------------- reminder calls
+// before a follow-up pet comes back, the front desk calls the family to remind them
+const PHONE = { x: 392, y: 140 };
+function dueCall() {
+  if (closed) return null;
+  return appointments.find(a => !a.called && clock >= a.at - 15) || null;
+}
+function clickPhone() {
+  selected = null;
+  const a = dueCall();
+  if (!a) { flash('THE PHONE LIGHTS UP WHEN A PET NEEDS A REMINDER CALL'); return; }
+  modal = { type: 'call', a, phase: 'dial', t: 0 };
+  sfx.click();
+}
+function updateCall(dt) {
+  const m = modal;
+  m.t += dt;
+  if (m.phase === 'ring') {
+    if ((m.t - dt) % 0.8 > m.t % 0.8) sfx.ring();
+    if (m.t >= 2) {
+      m.phase = 'talk'; m.t = 0;
+      m.a.called = true;
+      m.a.at = Math.max(m.a.at, clock + 8);
+      sfx.ding();
+    }
+  }
+}
+function drawCall() {
+  const m = modal, d = m.a.data;
+  dim();
+  panel(72, 40, 240, 176);
+  R(74, 42, 236, 18, '#3a8ad0');
+  textC('REMINDER CALL', 192, 47, '#ffffff');
+  const shake = m.phase === 'ring' ? Math.round(Math.sin(time * 40)) : 0;
+  ctx.save(); ctx.translate(112 + shake, 74); ctx.scale(3, 3); ctx.drawImage(ICON.phone, 0, 0); ctx.restore();
+  drawPet({ kind: d.kind, fur: d.fur, dark: d.dark, cast: d.cast }, 220, 70, 3, false);
+  textC(d.name + ' THE ' + KIND_NAME[d.kind] + ' HAS A FOLLOW-UP:', 192, 128, '#30384a');
+  textC(PROBLEMS[d.problem].name, 192, 138, '#c03040');
+  if (m.phase === 'dial') {
+    textC("CALL " + d.name + "'S FAMILY TO REMIND THEM!", 192, 152, '#7a8090');
+    button(100, 172, 90, 22, 'CALL THEM', () => { m.phase = 'ring'; m.t = 0; sfx.ring(); }, { color: '#2a9a4a' });
+    button(200, 172, 84, 22, 'LATER', () => { modal = null; }, { color: '#7a8090' });
+  } else if (m.phase === 'ring') {
+    textC((m.t * 2 | 0) % 2 ? 'RING... RING...' : 'RING...', 192, 160, '#3a8ad0', 2);
+  } else {
+    R(96, 150, 192, 18, '#ffffff'); frame(96, 150, 192, 18, '#30384a', 1);
+    textC('"THANKS! WE WILL BE RIGHT OVER!"', 192, 157, '#30384a');
+    button(142, 176, 100, 22, 'BYE-BYE!', () => { modal = null; flash(d.name + ' IS ON THE WAY FOR THEIR FOLLOW-UP!'); }, { color: '#3a8ad0' });
+  }
+}
+
+// ----------------------------------------------------------------- day flow
+function newGame() {
+  money = 50; stars = 0; day = 1;
+  staffKinds = ['doctor', 'nurse']; roomOpen = [true, true, false];
+  upgrades = { table: false, rack: false };
+  appointments = [];
+  startDay();
+}
+function continueGame(s) {
+  day = s.day; money = s.money; stars = s.stars;
+  staffKinds = s.staffKinds; roomOpen = s.roomOpen;
+  upgrades = Object.assign({ table: false, rack: false }, s.upgrades);
+  appointments = (s.appts || []).map((d, i) => ({ data: d, at: 4 + i * 12, called: false }));
+  startDay();
+}
+function startDay() {
+  clock = 0; closed = false; nextArrival = 3; fishLunch = false;
+  patients = []; particles = []; messes = []; selected = null; modal = null;
+  today = { helped: 0, earned: 0, stars: 0, left: 0 };
+  for (const s of SEATS) s.taken = null;
+  lineTaken.fill(null);
+  xray.patient = null;
+  magReader = null;
+  buildBG();
+  rooms = roomOpen.map((o, i) => ({ i, x: i * 96, open: o, patient: null, staff: null, examT: 0, examDur: 1 }));
+  const old = staff;
+  staff = [];
+  staffKinds.forEach((k, i) => {
+    const s = old[i] && old[i].kind === k ? old[i] : makeStaff(k);
+    s.spot = i; s.x = STAFF_SPOTS[i][0]; s.y = STAFF_SPOTS[i][1];
+    s.state = 'idle'; s.room = null; s.mess = null; s.path = null; s.onArrive = null;
+    staff.push(s);
+  });
+  stopTheme();
+  paused = false;
+  state = 'play';
+  flash('GOOD MORNING! THE CLINIC IS OPEN. PETS WILL ARRIVE SOON.');
+}
+function endDay() {
+  state = 'dayEnd';
+  day++;
+  writeSave();
+  saved = loadSave();
+  sfx.done();
+}
+
+function arrivalGap() {
+  const a = Math.max(9, 20 - day * 2);
+  return a + Math.random() * 10;
+}
+
+// ------------------------------------------------------------------ update
+function update(dt) {
+  if (state !== 'play') return;
+  clock += dt;
+  if (!closed && clock >= DAY_LEN) {
+    closed = true;
+    appointments.forEach((a, i) => { a.at = 4 + i * 12; a.called = false; a.rang = false; });
+    flash("IT'S 5 O'CLOCK - THE CLINIC IS CLOSED. HELP THE PETS STILL HERE!");
+    sfx.ding();
+  }
+  if (!closed) {
+    nextArrival -= dt;
+    if (nextArrival <= 0) {
+      if (spawnPatient(newPetData())) nextArrival = arrivalGap();
+      else nextArrival = 3;
+    }
+    const call = dueCall();
+    if (call && !call.rang) {
+      call.rang = true;
+      flash('THE FRONT DESK PHONE IS LIT UP! TAP IT TO REMIND ' + call.data.name + "'S FAMILY ABOUT THEIR FOLLOW-UP.");
+      sfx.ring();
+    }
+    for (let i = appointments.length - 1; i >= 0; i--) {
+      if (appointments[i].called && clock >= appointments[i].at) {
+        if (spawnPatient(appointments[i].data)) appointments.splice(i, 1);
+        else appointments[i].at = clock + 3;
+      }
+    }
+  }
+
+  for (const p of patients) updatePatient(p, dt);
+  patients = patients.filter(p => p.state !== 'gone');
+  for (const s of staff) moveEnt(s, dt, 50);
+
+  for (const room of rooms) {
+    const p = room.patient, s = room.staff;
+    if (p && s && p.state === 'needStaff' && s.state === 'atRoom') {
+      p.state = 'exam'; s.state = 'exam';
+      room.examT = 0; room.examDur = s.kind === 'doctor' ? 5 : 8;
+      sfx.click();
+    }
+    if (p && p.state === 'exam') {
+      room.examT += dt;
+      if (room.examT >= room.examDur) {
+        p.state = 'report'; p.examBy = s.name;
+        sendBack(s); room.staff = null;
+        flash(s.name + ' FINISHED THE CHECK-UP. TAP THE CLIPBOARD!');
+        sfx.ding();
+      }
+    }
+    updateNurseTask(room, dt);
+    if (p && p.state === 'doneWait') sendToDesk(p);
+  }
+
+  updateMesses(dt);
+  updateMagazine();
+  updateFish(dt);
+  for (const q of particles) { q.y += q.vy * dt; q.life -= dt; }
+  particles = particles.filter(q => q.life > 0);
+  if (hintT > 0) hintT -= dt;
+
+  if (closed && patients.length === 0 && !modal) endDay();
+}
+
+function updatePatient(p, dt) {
+  moveEnt(p, dt, 42);
+  let tx, ty;
+  if (p.onTable) { tx = p.table.x + 48; ty = 60; }
+  else if (p.state === 'wait' && !p.walking) { tx = p.seat.x + 15; ty = p.seat.y + 1; }
+  else { tx = p.x - p.face * 11; ty = p.y + 1; }
+  const dx = tx - p.petX, dy = ty - p.petY, d = Math.hypot(dx, dy), sp = 75 * dt;
+  if (d > 0.5) {
+    if (d <= sp) { p.petX = tx; p.petY = ty; } else { p.petX += dx / d * sp; p.petY += dy / d * sp; }
+    if (Math.abs(dx) > 0.5) p.petFace = dx < 0 ? -1 : 1;
+    p.petWalk = true;
+  } else p.petWalk = false;
+
+  const slow = 1 / 240;
+  const rates = { wait: p.urgent ? 1 / 55 : 1 / 80, needStaff: 1 / 110, report: slow, treat: slow, nurseTreat: slow, toXray: slow, atXray: slow, fromXray: slow, line: 1 / 170 };
+  p.scared = isScared(p);
+  // a poop mess on your side of the lobby is stinky, so waiting there is less fun
+  p.stinky = p.state === 'wait' && !!p.seat && messes.some(m => !m.room && m.side === p.seat.side);
+  // no comfy seat away from scary animals: patience drains three times as fast
+  const rate = magReader === p ? 0 : (rates[p.state] || 0) * (p.scared ? 3 : 1) * (p.stinky ? 1.5 : 1);
+  p.patience = Math.max(0, p.patience - rate * dt);
+
+  // accidents: a long wait in the lobby, or now and then up on the exam table
+  if (!p.pooped) {
+    if (p.state === 'wait' && !p.walking && p.patience < 0.45) {
+      if (p.lobbyPoop === undefined) p.lobbyPoop = Math.random() < 0.2;
+      if (p.lobbyPoop) makeMess(p, null);
+    } else if (p.room && p.onTable && p.table === p.room && ['needStaff', 'exam', 'report', 'treat', 'nurseTreat'].includes(p.state)) {
+      if (p.roomPoopAt === undefined) p.roomPoopAt = Math.random() < 0.07 ? 4 + Math.random() * 16 : -1;
+      p.roomT = (p.roomT || 0) + dt;
+      if (p.roomPoopAt >= 0 && p.roomT >= p.roomPoopAt && !roomMess(p.room)) makeMess(p, p.room);
+    }
+  }
+  if (p.patience <= 0 && (p.state === 'wait' || p.state === 'needStaff')) leaveAngry(p);
+}
+
+// ------------------------------------------------------------- hit testing
+function patientAt(x, y) {
+  for (let i = patients.length - 1; i >= 0; i--) {
+    const p = patients[i];
+    if (p.state === 'leaving') continue;
+    if (x >= p.x - 8 && x < p.x + 8 && y >= p.y - 16 && y < p.y + 1) return p;
+    if (x >= p.petX - 8 && x < p.petX + 8 && y >= p.petY - 10 && y < p.petY + 2) return p;
+  }
+  return null;
+}
+function staffAt(x, y) {
+  for (const s of staff) if (x >= s.x - 8 && x < s.x + 8 && y >= s.y - 16 && y < s.y + 1) return s;
+  return null;
+}
+function roomAt(x, y) {
+  for (const r of rooms) if (x >= r.x + 4 && x < r.x + 92 && y >= 20 && y < 112) return r;
+  return null;
+}
+const canTakeStaff = room => room.patient && !room.staff && (room.patient.state === 'toRoom' || room.patient.state === 'needStaff');
+const canTakePatient = room => room.open && !room.patient && !roomMess(room);
+
+// returns true when tapping this patient did something
+function clickPatient(p) {
+  if (p.state === 'wait' || p.state === 'enter') {
+    if (selected && selected.type === 'room' && canTakePatient(selected.room) && p.state === 'wait') {
+      assignRoom(p, selected.room); selected = null; return true;
+    }
+    if (p.state === 'enter') { flash(p.pet.name + ' IS STILL FINDING A SEAT'); return true; }
+    selected = { type: 'patient', p }; sfx.click();
+    flash('TAP AN EMPTY EXAM ROOM FOR ' + p.pet.name + ' - OR THE OTHER SIDE OF THE FENCE TO MOVE SEATS');
+    return true;
+  }
+  if (p.state === 'line') { openPay(p); return true; }
+  if (p.state === 'toDesk') { flash(p.pet.name + ' IS WALKING TO THE DESK'); return true; }
+  if (p.state === 'atXray') { openXray(); return true; }
+  return false;
+}
+function clickXrayRoom() {
+  if (xray.patient && xray.patient.state === 'atXray') openXray();
+  else if (xray.patient) flash(xray.patient.pet.name + ' IS ON THE WAY TO THE X-RAY ROOM');
+  else flash('THE X-RAY ROOM TAKES PICTURES OF BONES AND TUMMIES. THE VET REPORT SAYS WHEN TO COME HERE.');
+  selected = null;
+}
+function clickStaff(s) {
+  if (s.state !== 'idle') { flash(s.name + ' IS BUSY RIGHT NOW'); return; }
+  if (selected && selected.type === 'room' && canTakeStaff(selected.room)) {
+    assignStaff(s, selected.room); selected = null; return;
+  }
+  selected = { type: 'staff', s }; sfx.click();
+  flash(messes.some(m => !m.cleaner) && s.kind === 'nurse'
+    ? 'NOW TAP A MESS TO CLEAN, OR A ROOM WHERE A PET NEEDS A CHECK-UP'
+    : 'NOW TAP A ROOM WHERE A PET NEEDS A CHECK-UP');
+}
+const inTank = (x, y) => x >= TANK.x0 - 3 && x < TANK.x1 + 3 && y >= TANK.y0 - 2 && y < TANK.y1 + 5;
+
+function clickWorld(x, y) {
+  const p = patientAt(x, y);
+  if (p && clickPatient(p)) return;
+  const m = messAt(x, y);
+  if (m) { clickMess(m); return; }
+  if (x >= PHONE.x - 6 && x < PHONE.x + 14 && y >= 120 && y < 152) { clickPhone(); return; }
+  if (x >= XRAY_X + 4 && x < XRAY_X + 92 && y >= 20 && y < 112) { clickXrayRoom(); return; }
+  if (inTank(x, y) && (fishHungry || !selected)) { clickTank(); return; }
+  if (inGameTable(x, y)) { clickGameTable(); return; }
+  if (inRack(x, y)) { clickRack(); return; }
+  // tapping the waiting room with a pet picked moves them to that side of the fence
+  if (selected && selected.type === 'patient' && y >= 150 && x > 60 && x < 300) {
+    if (moveToSide(selected.p, x < DIVIDER ? 0 : 1)) selected = null;
+    return;
+  }
+  const s = staffAt(x, y);
+  if (s) { clickStaff(s); return; }
+  const room = roomAt(x, y);
+  if (room) { roomClick(room); return; }
+  selected = null;
+}
+
+// ------------------------------------------------- rock, paper, scissors
+// Tap the game table in the lobby to play with a random waiting pet. Every kind of pet
+// always plays the same thing, so a player who knows can let the pet win on purpose.
+// When the pet wins it is happier and gets more patience; when you win nothing changes.
+const GAME_TABLE = { x: 12, y: 180 };
+const inGameTable = (x, y) => upgrades.table && x >= GAME_TABLE.x - 2 && x < GAME_TABLE.x + 36 && y >= GAME_TABLE.y - 8 && y < GAME_TABLE.y + 19;
+const RPS_BEATS = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
+const RPS_WIN_PATIENCE = 0.3;
+// snakes snip with their forked tongue, dogs make a fist with a paw, cats spread their
+// toes and claws out flat, and everyone else curls up into a ball
+const petThrow = kind => ({ snake: 'scissors', dog: 'rock', cat: 'paper' })[kind] || 'rock';
+const RPS_ROWS = {
+  handRock: ['................', '................', '................', '................', '....ddddddd.....', '...dffdffdfdd...', '...dffdffdffdd..', '..ddffdffdffdfd.',
+    '.dffddddddddffd.', '.dfffffffffdffd.', '.ddddddddfffffd.', '..dffffffffffd..', '...dfffffffffd..', '....dffffffffd..', '....dffffffffd..', '................'],
+  handPaper: ['................', '.......dd.......', '....dddffddd....', '...dffdffdffddd.', '...dffdffdffdffd', '...dffdffdffdffd', '...dffdffdffdffd', '...dffdffdffdffd',
+    '.dddffffffffffd.', 'dffdfffffffffffd', 'dffffffffffffffd', '.ddfffffffffffd.', '...dfffffffffd..', '....dffffffffd..', '....dffffffffd..', '................'],
+  handScissors: ['..dd.......dd...', '.dffd.....dffd..', '.dffd....dffd...', '..dffd...dffd...', '..dffd..dffd....', '...dffddffd.....', '...dffdffd......', '...dffdffdddd...',
+    '..ddffffffdffd..', '.dffddddddffffd.', '.dfffffffdfffd..', '..ddddddddfffd..', '...dfffffffffd..', '....dffffffffd..', '....dffffffffd..', '................'],
+  dog: ['................', '................', '................', '...dd..dd..dd...', '..dffddffddffd..', '..dffddffddffd..', '.dddffffffffddd.', '.dffffffffffffd.',
+    'dffffffffffffffd', 'dffffffffffffffd', 'dffffffffffffffd', '.dffffffffffffd.', '..dffffffffffd..', '...dffffffffd...', '....dffffffd....', '....dffffffd....'],
+  cat: ['.....w....w.....', '.w...w....w...w.', '.w..ddd..ddd..w.', 'ddd.dpd..dpd.ddd', 'dpd.dfd..dfd.dpd', 'dfd.dfd..dfd.dfd', 'dfddffddddffddfd', '.dffffffffffffd.',
+    '.dfffppppppfffd.', '.dffppppppppffd.', '.dffppppppppffd.', '..dffppppppffd..', '...dffffffffd...', '....dffffffd....', '....dffffffd....', '................'],
+  snake: ['...r........r...', '....r......r....', '.....r....r.....', '......r..r......', '.......rr.......', '.......rr.......', '....dddddddd....', '...dffffffffd...',
+    '..dfkffffffkfd..', '..dffffffffffd..', '..dffffffffffd..', '...dffffffffd...', '....dffffffd....', '.....dffffd.....', '.....dffffd.....', '.....dffffd.....'],
+  ball: ['................', '................', '.....dddddd.....', '...ddffffffdd...', '..dffffffffffd..', '.dffffddddffffd.', '.dfffdffffdfffd.', 'dfffdffddffdfffd',
+    'dfffdfdffdfdfffd', 'dfffdffdffdffffd', 'dffffdffffdffffd', '.dffffddddffffd.', '.dffffffffffffd.', '..dffffffffffd..', '...ddffffffdd...', '.....dddddd.....']
+};
+// little extras so you can tell who curled up into the ball
+const BALL_EXTRA = {
+  rabbit: [[2, 0, 'd'], [3, 0, 'd'], [4, 0, 'd'], [6, 0, 'd'], [7, 0, 'd'], [8, 0, 'd'], [1, 1, 'd'], [2, 1, 'n'], [3, 1, 'n'], [4, 1, 'f'], [5, 1, 'd'],
+    [6, 1, 'n'], [7, 1, 'n'], [8, 1, 'f'], [9, 1, 'd'], [2, 2, 'd'], [3, 2, 'd'], [4, 2, 'd']],
+  rat: [[6, 1, 'n'], [7, 1, 'n'], [11, 15, 'n'], [12, 15, 'n'], [13, 15, 'n'], [14, 14, 'n'], [15, 13, 'n'], [15, 12, 'n']],
+  tarantula: [[1, 3, 'd'], [2, 2, 'd'], [14, 3, 'd'], [13, 2, 'd'], [1, 13, 'd'], [2, 14, 'd'], [14, 13, 'd'], [13, 14, 'd'],
+    [0, 4, 'k'], [3, 1, 'k'], [15, 4, 'k'], [12, 1, 'k'], [0, 12, 'k'], [3, 15, 'k'], [15, 12, 'k'], [12, 15, 'k']]
+};
+const HAND = { f: '#f4c8a0', d: '#a8704a' };
+function rpsSpr(name, pal, extra) {
+  const key = 'rps-' + name + pal.f + pal.d;
+  if (sprCache[key]) return sprCache[key];
+  let rows = RPS_ROWS[name];
+  if (extra) {
+    rows = rows.map(r => r.split(''));
+    for (const [x, y, ch] of extra) rows[y][x] = ch;
+    rows = rows.map(r => r.join(''));
+  }
+  return (sprCache[key] = sprite(rows, Object.assign({ p: '#f0a0b0' }, pal)));
+}
+function petThrowSpr(pet) {
+  const name = pet.kind === 'dog' || pet.kind === 'cat' || pet.kind === 'snake' ? pet.kind : 'ball';
+  return rpsSpr(name === 'ball' ? 'ball-' + pet.kind : name, { f: pet.fur, d: pet.dark }, BALL_EXTRA[pet.kind]);
+}
+// 'ball-rabbit' etc. all use the ball rows
+for (const k of ['rabbit', 'rat', 'tarantula']) RPS_ROWS['ball-' + k] = RPS_ROWS.ball;
+const handSpr = t => rpsSpr('hand' + t[0].toUpperCase() + t.slice(1), HAND);
+const RPS_WORD = { rock: 'ROCK', paper: 'PAPER', scissors: 'SCISSORS' };
+
+function clickGameTable() {
+  selected = null;
+  const waiting = patients.filter(p => p.state === 'wait' && !p.walking);
+  if (!waiting.length) { flash('NOBODY IS WAITING. ROCK, PAPER, SCISSORS NEEDS A PET IN THE WAITING ROOM!'); return; }
+  modal = { type: 'rps', p: pick(waiting), phase: 'pick', t: 0, me: null, shown: 0 };
+  modal.shown = modal.p.patience;
+  sfx.pick();
+}
+function rpsChoose(me) {
+  const m = modal;
+  m.me = me; m.phase = 'shake'; m.t = 0;
+  beep(440, 0.08);
+}
+function updateRps(dt) {
+  const m = modal, p = m.p;
+  m.t += dt;
+  m.shown += (p.patience - m.shown) * Math.min(1, dt * 3);
+  if (m.phase === 'shake') {
+    // ROCK... PAPER... SCISSORS... SHOOT!
+    if (Math.floor(m.t / 0.45) !== Math.floor((m.t - dt) / 0.45) && m.t < 1.8) beep(440 + Math.floor(m.t / 0.45) * 110, 0.08);
+    if (m.t >= 1.8) {
+      m.phase = 'show'; m.t = 0;
+      m.pet = petThrow(p.pet.kind);
+      m.result = m.me === m.pet ? 'tie' : RPS_BEATS[m.pet] === m.me ? 'pet' : 'you';
+      if (m.result === 'pet') {
+        p.patience = Math.min(1, p.patience + RPS_WIN_PATIENCE);
+        for (let i = 0; i < 3; i++) particles.push({ kind: 'heart', x: p.petX - 6 + i * 5, y: p.petY - 14, vy: -12 - i * 3, life: 1.6 });
+        sfx.done();
+      } else if (m.result === 'you') sfx.ding();
+      else beep(330, 0.12, 'triangle');
+    }
+  } else if (m.phase === 'show' && m.result === 'tie' && m.t >= 1.6) {
+    m.phase = 'pick'; m.t = 0; m.me = null;
+  }
+}
+function rpsLine(p) {
+  const n = p.pet.name;
+  if (p.pet.kind === 'snake') return n + ' STICKS OUT A FORKED TONGUE - SCISSORS!';
+  if (p.pet.kind === 'dog') return n + ' MAKES A FIST WITH A PAW - ROCK!';
+  if (p.pet.kind === 'cat') return n + ' SPREADS OUT TOES AND CLAWS - PAPER!';
+  return n + ' CURLS UP INTO A BALL - ROCK!';
+}
+function rpsCard(x, y, spr, bob) {
+  R(x + 2, y + 2, 60, 60, '#00000066');
+  R(x, y, 60, 60, '#1a1a2a'); R(x + 1, y + 1, 58, 58, '#3a4466'); R(x + 1, y + 1, 58, 1, '#5a6688');
+  if (spr) ctx.drawImage(spr, x + 6, y + 6 + bob, 48, 48);
+  else shadowC('?', x + 30, y + 18 + bob, '#ffd840', 4);
+}
+function drawRps() {
+  const m = modal, p = m.p;
+  dim();
+  panel(40, 20, 304, 216);
+  R(42, 22, 300, 18, '#3a8ad0');
+  textC('ROCK, PAPER, SCISSORS!', 192, 28, '#ffffff');
+  // the pet and how patient they are
+  const happy = m.phase === 'show' && m.result === 'pet';
+  drawPet(p.pet, 88, 44 - (happy ? Math.round(Math.abs(Math.sin(time * 8)) * 4) : 0), 3, true);
+  textC(p.pet.name, 112, 94, '#30384a');
+  R(80, 103, 64, 7, '#1a1a2a');
+  const v = Math.max(0, Math.min(1, m.shown)), col = v > 0.6 ? '#4ad060' : v > 0.3 ? '#f0c030' : '#e04040';
+  R(81, 104, Math.max(1, Math.round(62 * v)), 5, col);
+  if (happy) for (let i = 0; i < 4; i++) heart(i % 2 ? 144 : 74, 86 - Math.round(m.t * 16 + i * 9) % 40, '#ff4a7a');
+  shadowC('VS', 192, 62, '#c03040', 3);
+  shadowC('YOU', 272, 58, '#3a8ad0', 3);
+  // the two hands
+  const shaking = m.phase === 'shake', bob = shaking ? Math.round(Math.abs(Math.sin(m.t * Math.PI / 0.45)) * -8) : 0;
+  const showing = m.phase === 'show';
+  rpsCard(82, 116, showing ? petThrowSpr(p.pet) : null, bob);
+  rpsCard(242, 116, showing ? handSpr(m.me) : shaking ? handSpr('rock') : null, bob);
+  if (m.phase === 'pick') {
+    textC('PICK ONE!', 192, 136, '#30384a');
+    ['rock', 'paper', 'scissors'].forEach((t, i) => {
+      const bx = 62 + i * 90, by = 196;
+      button(bx, by, 80, 26, '', () => rpsChoose(t), { color: '#2a9a4a' });
+      ctx.drawImage(handSpr(t), bx + 4, by + 5);
+      text(RPS_WORD[t], bx + 23, by + 10, '#ffffff');
+    });
+    button(306, 24, 32, 14, 'BYE', () => { modal = null; }, { color: '#7a8090' });
+  } else if (shaking) {
+    const word = ['ROCK...', 'PAPER...', 'SCISSORS...', 'SHOOT!'][Math.min(3, Math.floor(m.t / 0.45))];
+    shadowC(word, 192, 196, '#ffd840', 2);
+  } else {
+    textC(rpsLine(p), 192, 184, '#30384a');
+    const res = m.result === 'tie' ? 'THE SAME! GO AGAIN!'
+      : m.result === 'pet' ? p.pet.name + ' WINS! SO HAPPY - MORE PATIENCE!'
+      : 'YOU WIN! ' + p.pet.name + ' IS NOT ANY HAPPIER...';
+    textC(res, 192, 196, m.result === 'pet' ? '#2a9a3a' : m.result === 'you' ? '#c03040' : '#7a8090');
+    if (m.result !== 'tie') {
+      button(92, 208, 96, 20, 'PLAY AGAIN', clickGameTable, { color: '#2a9a4a' });
+      button(196, 208, 96, 20, 'ALL DONE', () => { modal = null; }, { color: '#7a8090' });
+    }
+  }
+}
+
+// ------------------------------------------------------------ magazine rack
+// One magazine. Tap the rack and the family who has waited the longest (lowest patience)
+// gets it; while they read, their patience doesn't go down. It comes back to the rack
+// when they leave the waiting room.
+const RACK = { x: 8, y: 204 };
+const inRack = (x, y) => upgrades.rack && x >= RACK.x - 2 && x < RACK.x + 20 && y >= RACK.y - 4 && y < RACK.y + 25;
+let magReader = null;
+function clickRack() {
+  selected = null;
+  if (magReader) { flash(magReader.pet.name + "'S FAMILY IS READING THE MAGAZINE. IT COMES BACK WHEN THEY GO IN."); sfx.bad(); return; }
+  const waiting = patients.filter(seated);
+  if (!waiting.length) { flash('NOBODY IS WAITING TO READ THE MAGAZINE RIGHT NOW'); return; }
+  const p = waiting.reduce((a, b) => (b.patience < a.patience ? b : a));
+  magReader = p;
+  particles.push({ kind: 'text', text: 'OOH!', x: p.x, y: p.y - 24, vy: -8, life: 1.6, color: '#ffffff' });
+  flash(p.pet.name + "'S FAMILY IS READING THE MAGAZINE. THEY WILL WAIT HAPPILY!");
+  beep(700, 0.05, 'triangle'); beep(900, 0.08, 'triangle', 0, 0.05, 0.06);
+}
+function updateMagazine() {
+  if (!magReader || magReader.state === 'wait' || magReader.state === 'enter') return;
+  const p = magReader;
+  magReader = null;
+  if (p.state !== 'leaving' && p.state !== 'gone') flash(p.pet.name + "'S FAMILY PUT THE MAGAZINE BACK ON THE RACK");
+}
+function drawMagazine(x, y, open) {
+  if (open) {
+    // held open, pages flipping now and then
+    R(x, y, 12, 7, '#1a1a2a'); R(x + 1, y + 1, 5, 5, '#f8f8fc'); R(x + 6, y + 1, 5, 5, (time * 0.7 | 0) % 2 ? '#f8f8fc' : '#e8e8f0');
+    R(x + 2, y + 2, 3, 1, '#e04878'); R(x + 2, y + 4, 3, 1, '#9aa2b2'); R(x + 7, y + 2, 3, 2, '#4878e0'); R(x + 7, y + 5, 3, 1, '#9aa2b2');
+  } else {
+    R(x, y, 10, 8, '#1a1a2a'); R(x + 1, y + 1, 8, 6, '#e04878'); R(x + 2, y + 2, 6, 1, '#ffffff'); blob(x + 5, y + 5, 2, 1, '#ffd840', 1);
+  }
+}
+
+// ------------------------------------------------------------- fish tank
+// when the clinic is quiet the fish sometimes ask for food, and they always want lunch at midday
+const TANK = { x0: 89, x1: 147, y0: 147, y1: 155 };
+const fish = [
+  { x: 98, y: 149, c: '#f08020', vx: 7, ph: 0 },
+  { x: 118, y: 151, c: '#ffd840', vx: -5, ph: 2 },
+  { x: 134, y: 148, c: '#f060a0', vx: 6, ph: 4 },
+];
+let flakes = [], fishHungry = false, fishCalm = 15, fishLunch = false;
+
+function clickTank() {
+  if (!fishHungry) { flash(flakes.length ? 'MUNCH MUNCH!' : 'THE FISH ARE HAPPY AND FULL'); return; }
+  fishHungry = false;
+  for (let i = 0; i < 6; i++) flakes.push({ x: TANK.x0 + 4 + rnd(TANK.x1 - TANK.x0 - 8), y: TANK.y0 - i * 0.8, c: i % 2 ? '#e8a040' : '#c86a30' });
+  beep(900, 0.04); beep(1100, 0.04, 'square', 0, 0.05, 0.06); beep(1000, 0.04, 'square', 0, 0.05, 0.12);
+  flash('SPRINKLE SPRINKLE! DINNER TIME FOR THE FISH');
+  selected = null;
+}
+
+function updateFish(dt) {
+  // lunch time in the middle of every day, busy or not
+  if (!fishLunch && !closed && clock >= DAY_LEN / 2) {
+    fishLunch = true;
+    if (!fishHungry && !flakes.length) {
+      fishHungry = true;
+      flash("IT'S LUNCH TIME FOR THE FISH! TAP THE FISH TANK TO FEED THEM");
+      beep(700, 0.05, 'sine', 300); beep(800, 0.05, 'sine', 300, 0.07, 0.1);
+    }
+  }
+  if (!fishHungry && !flakes.length) {
+    fishCalm -= dt;
+    // only when there are no customers around at all
+    if (fishCalm <= 0 && patients.length === 0 && !closed && Math.random() < dt / 5) {
+      fishHungry = true;
+      flash('THE FISH ARE HUNGRY! TAP THE FISH TANK TO FEED THEM');
+      beep(700, 0.05, 'sine', 300); beep(800, 0.05, 'sine', 300, 0.07, 0.1);
+    }
+  }
+  for (const f of flakes) if (f.y < TANK.y1 - 1) f.y += 5 * dt;
+  for (const f of fish) {
+    f.ph += dt;
+    let food = null, bd = 1e9;
+    for (const q of flakes) { const d = dist(f.x, f.y, q.x, q.y); if (d < bd) { bd = d; food = q; } }
+    if (food) {
+      const sp = Math.min(1, 8 * dt / Math.max(bd, 0.1));
+      if (Math.abs(food.x - f.x) > 0.5) f.vx = food.x < f.x ? -Math.abs(f.vx) : Math.abs(f.vx);
+      f.x += (food.x - f.x) * sp; f.y += (food.y - f.y) * sp;
+      if (bd < 2) {
+        flakes.splice(flakes.indexOf(food), 1);
+        beep(500 + rnd(300), 0.04, 'sine');
+        if (!flakes.length) {
+          fishCalm = 45 + rnd(45);
+          for (let i = 0; i < 3; i++) particles.push({ kind: 'heart', x: TANK.x0 + 12 + i * 16, y: TANK.y0 - 4, vy: -12 - i * 3, life: 1.6 });
+          flash('YUM! THE FISH SAY THANK YOU!');
+          sfx.ding();
+        }
+      }
+    } else {
+      // hungry fish crowd the top of the water, happy fish wander
+      const wantY = fishHungry ? TANK.y0 + 0.5 : TANK.y0 + 3 + Math.sin(f.ph * 1.3) * 2.5;
+      f.x += f.vx * dt * (fishHungry ? 1.6 : 1);
+      f.y += (wantY - f.y) * Math.min(1, dt * 2);
+      if (f.x < TANK.x0 + 2) { f.x = TANK.x0 + 2; f.vx = Math.abs(f.vx); }
+      if (f.x > TANK.x1 - 6) { f.x = TANK.x1 - 6; f.vx = -Math.abs(f.vx); }
+    }
+  }
+}
+
+function drawTank() {
+  R(88, 146, 60, 9, '#5ab8e8');
+  R(104, 153, 1, 2, '#3a9a4a'); R(128, 152, 1, 3, '#3a9a4a');
+  for (const q of flakes) R(Math.round(q.x), Math.round(q.y), 1, 1, q.c);
+  for (const f of fish) {
+    const x = Math.round(f.x), y = Math.round(f.y), left = f.vx < 0;
+    const mouth = fishHungry && (time * 6 | 0) % 2;
+    R(x, y, 4, 2, f.c);
+    R(left ? x + 4 : x - 1, y - 1, 1, 4, f.c);
+    R(left ? x : x + 3, y, 1, 1, '#000');
+    if (mouth) R(left ? x - 1 : x + 4, y + 1, 1, 1, '#ffffff');
+  }
+  if (fishHungry) {
+    // a speech bubble with fish food in it
+    const cx = 118, y = 131 + Math.round(Math.sin(time * 4 + cx));
+    const col = (time * 3 | 0) % 2 ? '#ffd840' : '#ffffff';
+    R(cx - 7, y, 14, 12, '#1a1a2a'); R(cx - 6, y + 1, 12, 10, col);
+    R(cx - 1, y + 12, 3, 1, '#1a1a2a'); R(cx, y + 13, 1, 1, '#1a1a2a');
+    R(cx - 3, y + 3, 6, 6, '#4878e0'); R(cx - 3, y + 3, 6, 2, '#ffffff');
+    R(cx - 1, y + 6, 1, 1, '#e8a040'); R(cx + 1, y + 7, 1, 1, '#c86a30');
+  }
+}
+
+function roomClick(room) {
+  if (!room.open) { flash('THIS ROOM IS LOCKED. YOU CAN OPEN IT AT THE END OF THE DAY.'); sfx.bad(); return; }
+  const p = room.patient, mess = roomMess(room);
+  if (selected && selected.type === 'patient') {
+    if (!p && mess) { flash('EXAM ' + (room.i + 1) + ' HAS A MESS! A NURSE HAS TO CLEAN IT FIRST'); sfx.bad(); }
+    else if (!p) { assignRoom(selected.p, room); selected = null; }
+    else { flash('THAT ROOM IS BUSY - PICK AN EMPTY ONE'); sfx.bad(); }
+    return;
+  }
+  if (selected && selected.type === 'staff') {
+    if (canTakeStaff(room)) { assignStaff(selected.s, room); selected = null; }
+    else if (mess && !mess.cleaner) tryClean(selected.s, mess);
+    else { flash(p ? 'SOMEONE IS ALREADY HELPING HERE' : 'NO PET IN THIS ROOM YET'); sfx.bad(); }
+    return;
+  }
+  if (p && (p.state === 'report' || p.state === 'treat')) { openReport(room); return; }
+  if (mess && !canTakeStaff(room)) {
+    if (mess.cleaner) flash(mess.cleaner.name + ' IS CLEANING EXAM ' + (room.i + 1));
+    else clickMess(mess);
+    return;
+  }
+  if (canTakeStaff(room)) {
+    selected = { type: 'room', room }; sfx.click();
+    flash('NOW TAP A DOCTOR OR NURSE IN THE STAFF ROOM'); return;
+  }
+  if (p && p.state === 'exam') { flash(room.staff.name + ' IS CHECKING ' + p.pet.name); return; }
+  if (p && p.state === 'nurseTreat') { flash(room.staff.name + ' IS TAKING CARE OF ' + p.pet.name); return; }
+  if (p && (p.state === 'toXray' || p.state === 'atXray' || p.state === 'fromXray')) {
+    flash(p.pet.name + ' IS GETTING AN X-RAY'); return;
+  }
+  if (!p) {
+    selected = { type: 'room', room }; sfx.click();
+    flash('NOW TAP A WAITING PET TO BRING IN'); return;
+  }
+}
+
+// ------------------------------------------------------------------ modals
+function openReport(room) {
+  room.patient.state = room.patient.state === 'report' ? 'treat' : room.patient.state;
+  modal = { type: 'report', room };
+  selected = null;
+  sfx.click();
+}
+function openXray() {
+  const p = xray.patient;
+  modal = { type: 'mini', g: makeMini('xray', p) };
+  selected = null;
+  sfx.pick();
+}
+function openPay(p) {
+  modal = { type: 'pay', p, entered: 0, phase: 'pay', msg: '', msgT: 0, stampT: -1 };
+  selected = null;
+  sfx.click();
+}
+function bill(p) {
+  return [['CHECK-UP', EXAM_PRICE]].concat(p.steps.map(s => [STEPS[s].label, STEPS[s].price]));
+}
+const billTotal = p => bill(p).reduce((a, b) => a + b[1], 0);
+
+// --------------------------------------------------------------- mini games
+// close-up geometry: 'leg' is a front leg and paw, 'pad' is the underside of a paw,
+// 'body' is a stretch of snake, 'tleg' is a hairy tarantula leg, 'ear' is a big ear
+const EAR_X = 192, EAR_Y = 186;   // the ear hole in the ear close-up
+function limbX(view, y) {
+  if (view === 'body') return [164, 220];
+  if (view === 'tleg') {
+    const hw = Math.round(16 - Math.max(0, y - 150) * 0.08);
+    return [192 - hw, 192 + hw];
+  }
+  if (view === 'ear') {
+    const t = Math.min(1, Math.max(0, (y - 36) / 170)), hw = Math.round(66 * Math.pow(t, 0.75));
+    return [192 - hw, 192 + hw];
+  }
+  if (view === 'tail') {
+    const hw = Math.round(16 - Math.max(0, y - 28) * 0.05);
+    return [192 - hw, 192 + hw];
+  }
+  if (view === 'pad') {
+    const t = (y - 140) / 60, hw = 72 * Math.sqrt(Math.max(0, 1 - t * t));
+    return [192 - hw, 192 + hw];
+  }
+  if (y < 152) return [164, 220];
+  const t = (y - 182) / 32;
+  const hw = Math.max(y < 182 ? 28 : 0, 46 * Math.sqrt(Math.max(0, 1 - t * t)));
+  return [192 - hw, 192 + hw];
+}
+const CAST_TOP = 60, CAST_BOT = 172, CAST_SEGS = 5, CAST_H = (CAST_BOT - CAST_TOP) / CAST_SEGS;
+const XP = 112, XY = 36;     // big pet in the x-ray game (drawn 10x)
+const MP_X = 40, MP_Y = 50;  // big pet in the medicine game (drawn 8x)
+const mpx = () => pointer.x - OX;   // pointer x inside the 384-wide pop-up screens
+
+// a random spot on the close-up leg, for ticks and fleas
+function limbPoint(g, y0 = 44, y1 = 196) {
+  const y = y0 + rnd(y1 - y0), [x0, x1] = limbX(g.view, y);
+  return { x: x0 + 10 + rnd(Math.max(1, x1 - x0 - 20)), y };
+}
+
+function makeMini(stepKey, p) {
+  // wrapping a tail or sore toes plays just like bandaging
+  // cleaning an ear plays just like cleaning a wound, with a cotton swab
+  const kind = stepKey === 'wrap' ? 'bandage' : stepKey === 'earclean' ? 'clean' : stepKey;
+  const view = p.prob.view === 'ear' ? 'ear' : p.pet.kind === 'snake' ? 'body' : p.pet.kind === 'tarantula' ? 'tleg' : p.prob.view;
+  const g = { kind, stepKey, p, pet: p.pet, view, t: 0, done: false, doneT: 0, wy: view === 'pad' ? 158 : view === 'ear' ? 180 : 112, sound: 0, wiggle: 0 };
+  const sp = SPECIES[p.pet.kind];
+  if (kind === 'tick') {
+    g.ticks = []; g.grab = null; g.flies = [];
+    for (let i = 0; i < 4; i++) {
+      const pt = limbPoint(g, 48 + i * 28, 66 + i * 28);
+      g.ticks.push({ x: pt.x, y: pt.y, pull: 0, ang: 0, off: false });
+    }
+  } else if (kind === 'flea') {
+    g.fleas = [];
+    for (let i = 0; i < 6; i++) {
+      const pt = limbPoint(g);
+      g.fleas.push({ x: pt.x, y: pt.y, sit: 0.5 + Math.random() * 1.5, hop: 0, got: false, pop: 0 });
+    }
+  } else if (kind === 'rub') {
+    g.toes = [[140, 116], [170, 96], [214, 96], [244, 116]].map(([x, y]) => ({ x, y, a: 1 }));
+    g.dabs = [];
+  } else if (kind === 'listen') {
+    // the big pet lies on the table drawn 10x at XP,XY, a heartbeat for each baby
+    const cx = XP + sp.tummy[0] * 10 + 5, cy = XY + sp.tummy[1] * 10 + 5;
+    g.spots = BABY_OFF.slice(0, p.pet.babies).map(([ox, oy]) => ({ x: cx + ox, y: cy + oy, t: 0, ok: false }));
+    g.beat = 0;
+  } else if (kind === 'xray') {
+    // the big pet is drawn 10x at XP,XY; aim the camera at the sore spot
+    const spot = p.problem === 'swallow' || p.problem === 'pregnant' ? sp.tummy
+      : p.problem === 'tail' ? sp.tail : [sp.leg.x, sp.leg.y + 1];
+    g.phase = 'aim'; g.cam = { x: 56, y: 160 }; g.drag = false; g.flashT = 0; g.miss = 0;
+    g.spot = spot; g.tx = XP + spot[0] * 10 + 5; g.ty = XY + spot[1] * 10 + 5;
+  } else if (kind === 'medicine') {
+    g.phase = 'fill'; g.level = 0; g.dose = sp.dose; g.filling = false; g.msg = ''; g.msgT = 0;
+    g.sx = 300; g.sy = 120; g.grab = false; g.gulp = 0;
+    const m = sp.mouth;
+    g.mouthX = MP_X + (15 - m[0]) * 8 + 4; g.mouthY = MP_Y + m[1] * 8 + 4;
+  } else if (kind === 'thorn') {
+    g.bx = 186 + rnd(13); g.by = 160; g.dx = 0.55; g.dy = -0.83; g.off = 0; g.grab = null; g.fly = null;
+  } else if (kind === 'clean' && view === 'ear') {
+    // yucky gunk around the ear hole
+    g.dirt = [];
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2, r = 12 + rnd(22);
+      g.dirt.push({ x: EAR_X + Math.round(Math.cos(a) * r * 0.8), y: EAR_Y - 6 + Math.round(Math.sin(a) * r * 0.8), r: 5 + rnd(4), a: 1 });
+    }
+    g.bubbles = [];
+  } else if (kind === 'drops') {
+    g.need = 3; g.got = 0; g.drips = []; g.missT = 0;
+  } else if (kind === 'clean') {
+    g.dirt = [];
+    for (let i = 0; i < 12; i++) {
+      const y = g.wy - 26 + rnd(52), [x0, x1] = limbX(view, y);
+      g.dirt.push({ x: x0 + 10 + rnd(Math.max(1, x1 - x0 - 20)), y, r: 5 + rnd(4), a: 1 });
+    }
+    g.bubbles = [];
+  } else if (kind === 'bandage') {
+    g.pts = [];
+    for (let i = 0; i < 6; i++) {
+      const y = g.wy - 30 + i * 12 + 6, [x0, x1] = limbX(view, y);
+      g.pts.push({ x: i % 2 ? x1 + 9 : x0 - 9, y });
+    }
+    g.n = 0;
+  } else if (kind === 'cast') {
+    g.phase = 'color'; g.color = null; g.seg = 0; g.fill = 0;
+  } else if (kind === 'uncast') {
+    g.cutY = CAST_TOP; g.split = 0; g.splitting = false;
+  } else if (kind === 'review') {
+    g.spots = [70, 112, 150].map(y => ({ y, ok: false }));
+  }
+  return g;
+}
+
+function miniComplete(g) {
+  if (g.done) return;
+  g.done = true; g.doneT = 0;
+  sfx.done();
+}
+
+function miniDown(g, x, y) {
+  if (g.done) return;
+  if (g.kind === 'xray') {
+    if (g.phase === 'aim') { g.drag = true; g.cam = { x, y }; }
+    else if (g.phase === 'find' && g.flashT <= 0) {
+      if (dist(x, y, g.tx, g.ty) < 20) { g.found = true; sfx.ding(); miniComplete(g); }
+      else { g.miss = 1.5; sfx.bad(); }
+    }
+  } else if (g.kind === 'medicine') {
+    if (g.phase === 'fill' && x > 262 && x < 372 && y > 30 && y < 200) g.filling = true;
+    else if (g.phase === 'feed' && dist(x, y, g.sx, g.sy) < 34) { g.grab = true; sfx.click(); }
+  } else if (g.kind === 'thorn') {
+    const mx = g.bx + g.dx * 11, my = g.by + g.dy * 11;
+    if (dist(x, y, mx, my) < 22 && !g.fly) { g.grab = { x, y }; sfx.click(); }
+  } else if (g.kind === 'bandage') {
+    const t = g.pts[g.n];
+    if (dist(x, y, t.x, t.y) < 18) {
+      g.n++;
+      beep(400 + g.n * 80, 0.08);
+      if (g.n >= g.pts.length) miniComplete(g);
+    }
+  } else if (g.kind === 'tick') {
+    for (const t of g.ticks) {
+      if (!t.off && dist(x, y, t.x, t.y) < 16) { g.grab = { t, x, y }; sfx.click(); return; }
+    }
+  } else if (g.kind === 'flea') {
+    for (const f of g.fleas) {
+      if (!f.got && dist(x, y, f.x, f.y) < 14) {
+        f.got = true; f.pop = 0.6;
+        const n = g.fleas.filter(q => q.got).length;
+        beep(700 + n * 90, 0.06); beep(1000 + n * 90, 0.06, 'square', 0, 0.05, 0.05);
+        if (n >= g.fleas.length) miniComplete(g);
+        return;
+      }
+    }
+  } else if (g.kind === 'drops') {
+    // one drop at a time; it falls from the dropper tip to where you tapped
+    if (g.drips.some(d => d.hit && !d.life)) return;
+    const hit = dist(x, y, EAR_X, EAR_Y) < 26;
+    const tx = hit ? EAR_X : x, ty = hit ? EAR_Y : y;
+    g.drips.push({ x: tx, y: ty - 30, ty, v: 0, hit, life: 0 });
+    beep(900, 0.05, 'sine', -400, 0.06);
+  } else if (g.kind === 'review') {
+    for (const s of g.spots) {
+      if (!s.ok && dist(x, y, 192, s.y) < 18) {
+        s.ok = true; sfx.ding();
+        if (g.spots.every(q => q.ok)) miniComplete(g);
+        return;
+      }
+    }
+  }
+}
+
+function miniMove(g, x, y, mdx, mdy) {
+  if (g.done) return;
+  if (g.kind === 'thorn' && g.grab) {
+    const d = dist(x, y, g.grab.x, g.grab.y);
+    g.off = Math.min(d * 0.35, 16);
+    g.wiggle = 0.3;
+    if (d > 55) {
+      const tipX = g.bx + g.dx * g.off, tipY = g.by + g.dy * g.off;
+      g.fly = { x: tipX, y: tipY, vx: (x - g.grab.x) * 3, vy: (y - g.grab.y) * 3 - 60, rot: 0 };
+      g.grab = null;
+      sfx.pop();
+      miniComplete(g);
+    }
+  } else if (g.kind === 'tick' && g.grab) {
+    const t = g.grab.t, d = dist(x, y, g.grab.x, g.grab.y);
+    t.pull = Math.min(d * 0.3, 10); t.ang = Math.atan2(y - g.grab.y, x - g.grab.x);
+    g.wiggle = 0.3;
+    if (d > 45) {
+      t.off = true;
+      g.flies.push({ x: t.x + Math.cos(t.ang) * t.pull, y: t.y + Math.sin(t.ang) * t.pull, vx: (x - g.grab.x) * 3, vy: (y - g.grab.y) * 3 - 60 });
+      g.grab = null;
+      sfx.pop();
+      if (g.ticks.every(q => q.off)) miniComplete(g);
+    }
+  } else if (g.kind === 'rub' && pointer.down) {
+    const amt = Math.hypot(mdx, mdy);
+    if (amt <= 0) return;
+    let hit = false;
+    for (const t of g.toes) {
+      if (t.a > 0 && dist(x, y, t.x, t.y) < 22) {
+        t.a -= amt * 0.02; hit = true;
+        if (t.a <= 0) sfx.ding();
+      }
+    }
+    if (hit) {
+      if (Math.random() < 0.4) g.dabs.push({ x: x - 6 + rnd(12), y: y - 6 + rnd(12), life: 0.9 });
+      if (g.t - g.sound > 0.09) { beep(500 + rnd(100), 0.03, 'triangle', 0, 0.03); g.sound = g.t; }
+    }
+    if (g.toes.every(t => t.a <= 0)) miniComplete(g);
+  } else if (g.kind === 'xray' && g.drag && g.phase === 'aim') {
+    g.cam = { x, y };
+  } else if (g.kind === 'medicine' && g.grab) {
+    g.sx = x; g.sy = y;
+    if (dist(x - 34, y, g.mouthX, g.mouthY) < 16) {
+      g.grab = false; g.gulp = 1; g.level = 0;
+      beep(200, 0.1, 'triangle', 200, 0.07); beep(420, 0.12, 'triangle', 200, 0.07, 0.12);
+      miniComplete(g);
+    }
+  } else if (g.kind === 'clean' && pointer.down) {
+    const amt = Math.hypot(mdx, mdy);
+    if (amt <= 0) return;
+    let hit = false;
+    for (const d of g.dirt) {
+      if (d.a > 0 && dist(x, y, d.x, d.y) < d.r + 12) { d.a -= amt * 0.025; hit = true; }
+    }
+    if (hit) {
+      if (Math.random() < 0.4) g.bubbles.push({ x: x - 8 + rnd(16), y: y - 4 + rnd(8), life: 0.8, r: 1 + rnd(3) });
+      if (g.t - g.sound > 0.07) { sfx.scrub(); g.sound = g.t; }
+    }
+    if (g.dirt.every(d => d.a <= 0)) miniComplete(g);
+  }
+}
+
+function miniUp(g) {
+  if (g.kind === 'thorn' || g.kind === 'tick') g.grab = null;
+  if (g.kind === 'xray') g.drag = false;
+  if (g.kind === 'medicine') {
+    g.grab = false;
+    if (g.filling) {
+      g.filling = false;
+      if (Math.abs(g.level - g.dose) < 0.35) {
+        g.level = g.dose; g.phase = 'feed'; sfx.ding();
+      } else {
+        g.msg = (g.level < g.dose ? 'NOT ENOUGH' : 'TOO MUCH') + ' - FILL TO LINE ' + g.dose;
+        g.msgT = 2.2; g.level = 0; sfx.bad();
+      }
+    }
+  }
+}
+const xrayOnTarget = g => dist(g.cam.x, g.cam.y, g.tx, g.ty) < 16;
+function snapXray(g) {
+  g.phase = 'find'; g.flashT = 0.5;
+  beep(1800, 0.05, 'square', 0, 0.06); beep(220, 0.3, 'sawtooth', -100, 0.03, 0.05);
+}
+
+function miniUpdate(g, dt) {
+  g.t += dt;
+  if (g.wiggle > 0) g.wiggle -= dt;
+  if (g.kind === 'thorn') {
+    if (!g.grab && !g.fly) g.off *= Math.pow(0.02, dt);
+    if (g.fly) { g.fly.x += g.fly.vx * dt; g.fly.y += g.fly.vy * dt; g.fly.vy += 400 * dt; g.fly.rot += dt * 10; }
+  } else if (g.kind === 'clean') {
+    for (const b of g.bubbles) { b.y -= 12 * dt; b.life -= dt; }
+    g.bubbles = g.bubbles.filter(b => b.life > 0);
+  } else if (g.kind === 'tick') {
+    for (const t of g.ticks) if (!t.off && (!g.grab || g.grab.t !== t)) t.pull *= Math.pow(0.02, dt);
+    for (const f of g.flies) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 400 * dt; }
+  } else if (g.kind === 'flea') {
+    // each flea sits a moment, then hops to a new spot on the leg
+    for (const f of g.fleas) {
+      if (f.got) { f.pop -= dt; continue; }
+      if (f.hop > 0) {
+        f.hop = Math.max(0, f.hop - dt);
+        const k = 1 - f.hop / 0.35;
+        f.x = f.fx + (f.tx - f.fx) * k; f.y = f.fy + (f.ty - f.fy) * k - Math.sin(k * Math.PI) * 24;
+        if (f.hop <= 0) f.sit = 0.9 + Math.random() * 1.1;
+      } else if ((f.sit -= dt) <= 0) {
+        const pt = limbPoint(g);
+        f.fx = f.x; f.fy = f.y; f.tx = pt.x; f.ty = pt.y; f.hop = 0.35;
+      }
+    }
+  } else if (g.kind === 'drops') {
+    // a falling drop has life 0; once it lands it splashes for half a second
+    if (g.missT > 0) g.missT -= dt;
+    for (const d of g.drips) {
+      if (d.life) { d.life -= dt; continue; }
+      d.v += 500 * dt; d.y += d.v * dt;
+      if (d.y >= d.ty) {
+        d.y = d.ty; d.life = 0.5;
+        if (d.hit) {
+          g.got++;
+          beep(500 + g.got * 140, 0.1, 'triangle', 0, 0.07);
+          if (g.got >= g.need) miniComplete(g);
+        } else { g.missT = 1.6; sfx.bad(); }
+      }
+    }
+    g.drips = g.drips.filter(d => !d.life || d.life > 0);
+  } else if (g.kind === 'rub') {
+    for (const d of g.dabs) d.life -= dt;
+    g.dabs = g.dabs.filter(d => d.life > 0);
+  } else if (g.kind === 'listen' && !g.done) {
+    // hold the stethoscope still on a baby to hear its heart
+    let on = null;
+    if (pointer.down) for (const s of g.spots) if (!s.ok && dist(mpx(), pointer.y, s.x, s.y) < 14) on = s;
+    if (on) {
+      on.t += dt; g.beat -= dt;
+      if (g.beat <= 0) { beep(90, 0.07, 'sine', 0, 0.2); beep(80, 0.08, 'sine', 0, 0.16, 0.14); g.beat = 0.5; }
+      if (on.t >= 1.3) {
+        on.ok = true; sfx.ding();
+        if (g.spots.every(s => s.ok)) miniComplete(g);
+      }
+    } else g.beat = 0;
+  } else if (g.kind === 'cast' && g.phase === 'wrap' && pointer.down && !g.done) {
+    const y1 = CAST_BOT - g.seg * CAST_H, y0 = y1 - CAST_H, [x0, x1] = limbX('leg', (y0 + y1) / 2);
+    if (mpx() > x0 - 14 && mpx() < x1 + 14 && pointer.y > y0 - 8 && pointer.y < y1 + 8) {
+      g.fill += dt * 2.6;
+      g.wiggle = 0.2;
+      if (g.t - g.sound > 0.09) { sfx.splat(); g.sound = g.t; }
+      if (g.fill >= 1) {
+        g.fill = 0; g.seg++;
+        beep(500 + g.seg * 90, 0.08);
+        if (g.seg >= CAST_SEGS) miniComplete(g);
+      }
+    }
+  } else if (g.kind === 'uncast') {
+    if (!g.splitting && pointer.down && Math.abs(mpx() - 192) < 20 && pointer.y > g.cutY - 14 && pointer.y < g.cutY + 30) {
+      if (pointer.y > g.cutY) {
+        g.cutY = Math.min(CAST_BOT, pointer.y);
+        if (g.t - g.sound > 0.05) { sfx.buzz(); g.sound = g.t; }
+      }
+      if (g.cutY >= CAST_BOT - 3) { g.splitting = true; sfx.pop(); }
+    }
+    if (g.splitting) {
+      g.split = Math.min(1, g.split + dt * 1.3);
+      if (g.split >= 1) miniComplete(g);
+    }
+  } else if (g.kind === 'xray') {
+    if (g.flashT > 0) g.flashT -= dt;
+    if (g.miss > 0) g.miss -= dt;
+  } else if (g.kind === 'medicine') {
+    if (g.msgT > 0) g.msgT -= dt;
+    if (g.gulp > 0) g.gulp -= dt;
+    if (g.phase === 'fill' && g.filling && pointer.down && !g.done) {
+      g.level += dt * 1.1;
+      if (g.t - g.sound > 0.12) { beep(300 + g.level * 80, 0.05, 'triangle'); g.sound = g.t; }
+      if (g.level > 5.6) {
+        g.filling = false; g.level = 0; g.msg = 'OOPS, IT SPILLED! TRY AGAIN'; g.msgT = 2; sfx.bad();
+      }
+    }
+  }
+  if (g.done) {
+    g.doneT += dt;
+    if (g.doneT > 1.6) finishStep(g);
+  }
+}
+
+// what a finished treatment step changes on the pet; g is null when a nurse did it
+function applyStep(p, step, g) {
+  if (step === 'thorn') { p.pet.thorn = false; p.pet.wound = 'dirty'; }
+  if (step === 'clean') p.pet.wound = 'clean';
+  if (step === 'bandage') p.pet.bandage = true;
+  if (step === 'wrap') { if (p.problem === 'tail') p.pet.tailWrap = true; else p.pet.bandage = true; }
+  if (step === 'tick') p.pet.bites = (g || makeMini('tick', p)).ticks.map(t => [t.x, t.y]);
+  if (step === 'flea') p.pet.fleas = false;
+  if (step === 'earclean') p.pet.ear = 'clean';
+  if (step === 'drops') p.pet.ear = null;
+  if (step === 'cast') p.pet.cast = g ? g.color : pick(CAST_COLORS);
+  if (step === 'review') p.pet.broken = false;
+  if (step === 'uncast') p.pet.cast = null;
+}
+
+function finishStep(g) {
+  if (g.finished) return;
+  g.finished = true;
+  const p = g.p, step = p.steps[p.step];
+  if (step === 'xray') {
+    p.step++; modal = null;
+    backFromXray(p);
+    return;
+  }
+  applyStep(p, step, g);
+  p.step++;
+  if (p.step >= p.steps.length) {
+    modal = null;
+    sendToDesk(p);
+    flash(p.pet.name + ' IS ALL FIXED! TAP THEM AT THE FRONT DESK TO PAY.');
+  } else {
+    p.state = 'treat';
+    modal = { type: 'report', room: p.room };
+  }
+}
+
+// ----------------------------------------------------------- close-up art
+function drawLimb(g, xray) {
+  const f = xray ? '#24406e' : g.pet.fur, d = xray ? '#1c3460' : g.pet.dark, l = xray ? '#2c4c80' : shade(g.pet.fur, 0.25);
+  if (g.view === 'body') {
+    // a stretch of snake with scales
+    R(160, 28, 64, 188, d); R(164, 28, 56, 188, f); R(168, 28, 10, 188, l);
+    for (let yy = 32, k = 0; yy < 212; yy += 10, k++) {
+      for (let xx = 170 + (k % 2) * 6; xx < 216; xx += 12) { R(xx, yy, 6, 2, d); R(xx + 2, yy + 2, 2, 2, d); }
+    }
+    R(206, 28, 10, 188, shade(g.pet.fur, 0.15));
+    return;
+  }
+  if (g.view === 'ear') { drawEar(g); return; }
+  if (g.view === 'tleg') {
+    // a hairy tarantula leg with stripy joints and two little claws
+    const lf = xray ? '#24406e' : g.pet.dark, ld = xray ? '#1c3460' : shade(g.pet.dark, -0.4), ll = xray ? '#2c4c80' : shade(g.pet.dark, 0.25);
+    for (let y = 28; y < 210; y += 2) {
+      const [x0, x1] = limbX('tleg', y);
+      R(x0 - 3, y, x1 - x0 + 6, 2, ld); R(x0, y, x1 - x0, 2, lf); R(x0 + 3, y, 4, 2, ll);
+      if (y % 8 === 0) { R(x0 - 9, y - 3, 6, 1, ld); R(x1 + 3, y + 1, 6, 1, ld); }
+    }
+    for (const jy of [80, 152]) { R(171, jy, 42, 8, ld); R(173, jy + 2, 38, 4, xray ? ll : g.pet.fur); }
+    R(182, 210, 4, 6, '#120e1a'); R(198, 210, 4, 6, '#120e1a');
+    return;
+  }
+  if (g.view === 'tail') {
+    // a long furry tail with a rounded tip
+    for (let y = 28; y < 206; y += 2) {
+      const [x0, x1] = limbX('tail', y);
+      R(x0 - 3, y, x1 - x0 + 6, 2, d); R(x0, y, x1 - x0, 2, f); R(x0 + 2, y, 5, 2, l);
+      if (y % 12 === 0) R(x0 + 8, y, x1 - x0 - 12, 1, d);
+    }
+    blob(192, 206, 11, 10, d, 2); blob(192, 205, 8, 8, f, 2);
+    return;
+  }
+  if (g.view === 'pad') {
+    blob(192, 140, 72, 60, d, 4);
+    blob(192, 140, 68, 56, f, 4);
+    blob(180, 128, 40, 30, l, 4);
+    blob(192, 140, 68, 56, f, 4);
+    const pink = '#e890a0', pd = '#c8708a';
+    blob(192, 162, 30, 20, pd, 2); blob(192, 161, 28, 18, pink, 2);
+    for (const [tx, ty] of [[140, 116], [170, 96], [214, 96], [244, 116]]) { blob(tx, ty + 1, 13, 14, pd, 2); blob(tx, ty, 12, 13, pink, 2); }
+  } else {
+    R(160, 28, 64, 128, d);
+    R(164, 28, 56, 128, f); R(166, 28, 8, 128, l); R(212, 28, 8, 128, d);
+    blob(192, 182, 50, 36, d, 4);
+    blob(192, 182, 46, 32, f, 4);
+    blob(178, 172, 24, 14, l, 4);
+    R(175, 198, 2, 16, d); R(191, 200, 2, 14, d); R(207, 198, 2, 16, d);
+    if (!xray) for (const cx of [164, 182, 200, 218]) R(cx, 210, 6, 4, '#f0ead8');
+  }
+}
+
+// how red and sore the ear looks: 1 at first, less after cleaning, gone after the drops
+function earRed(g) {
+  if (g.kind === 'drops') return 0.6 * (1 - g.got / g.need);
+  return g.pet.ear === 'sore' ? 1 : g.pet.ear === 'clean' ? 0.6 : 0;
+}
+// a big ear close-up: fur outside, pink inside, the ear hole near the bottom
+function drawEar(g) {
+  const f = g.pet.fur, d = g.pet.dark, hi = shade(f, 0.25), red = earRed(g);
+  const inner = mix('#f4b0bc', '#e04858', red), deep = mix('#e890a0', '#b02030', red);
+  for (let y = 36; y < 216; y += 2) {
+    const [x0, x1] = limbX('ear', y);
+    if (x1 <= x0) continue;
+    R(x0 - 3, y, x1 - x0 + 6, 2, d); R(x0, y, x1 - x0, 2, f); R(x0 + 2, y, 5, 2, hi);
+    if (y >= 60) {
+      const hw = Math.round((x1 - x0) / 2 * 0.62);
+      if (hw > 1) { R(192 - hw, y, hw * 2, 2, inner); R(192 - hw, y, 3, 2, deep); }
+    }
+  }
+  // sore red bumps when it is infected
+  if (red > 0.3) for (const [bx, by] of [[176, 120], [206, 136], [182, 158], [210, 168], [168, 176]]) blob(bx, by, 3, 3, deep, 1);
+  blob(EAR_X, EAR_Y, 17, 13, deep, 2);
+  blob(EAR_X, EAR_Y, 12, 9, '#4a1a24', 2);
+  blob(EAR_X - 3, EAR_Y - 3, 4, 3, '#6a2a34', 1);
+}
+
+function drawWound(g, clean) {
+  if (g.view === 'ear') return;
+  const col = clean ? '#e87a8a' : '#b02030', dk = clean ? '#d06070' : '#801018';
+  if (g.view === 'pad') {
+    blob(192, 160, 8, 6, dk, 2); blob(192, 159, 6, 4, col, 2);
+  } else {
+    for (let i = 0; i < 4; i++) { R(176 + i * 2, 96 + i * 9, 30, 3, col); R(176 + i * 2, 99 + i * 9, 30, 1, dk); }
+  }
+}
+
+function drawBandageBands(g, n) {
+  for (let i = 0; i < n; i++) {
+    const y = g.wy - 30 + i * 12, [x0, x1] = limbX(g.view, y + 6);
+    R(x0 - 3, y, x1 - x0 + 6, 12, '#f4f4f4');
+    R(x0 - 3, y + 10, x1 - x0 + 6, 2, '#c8c8d4');
+    for (let k = 0; k < 4; k++) R(x0 + 4 + k * ((x1 - x0) / 4), y + 2 + (i % 2 ? k : 3 - k) * 2, 6, 1, '#dcdce4');
+  }
+}
+
+function drawCastRows(color, yTop, yBot, splitDx = 0, splitDy = 0) {
+  const hi = shade(color, 0.3), lo = shade(color, -0.25);
+  for (let yy = Math.floor(yTop); yy < yBot; yy += 2) {
+    const [x0, x1] = limbX('leg', yy);
+    const a = x0 - 4, b = x1 + 4;
+    if (splitDx) {
+      R(a - splitDx, yy + splitDy, 192 - a, 2, color); R(a - splitDx, yy + splitDy, 4, 2, hi);
+      R(192 + splitDx, yy + splitDy, b - 192, 2, color); R(b - 4 + splitDx, yy + splitDy, 4, 2, lo);
+    } else {
+      R(a, yy, b - a, 2, color); R(a, yy, 5, 2, hi); R(b - 5, yy, 5, 2, lo);
+      if ((yy | 0) % 12 === 0) R(a, yy, b - a, 1, lo);
+    }
+  }
+}
+
+function drawBreak() {
+  const z = [[164, 112], [174, 106], [184, 116], [194, 106], [204, 116], [214, 108], [220, 112]];
+  for (let i = 0; i < z.length - 1; i++) {
+    const [ax, ay] = z[i], [bx, by] = z[i + 1];
+    for (let t = 0; t <= 1; t += 0.1) R(Math.round(ax + (bx - ax) * t) - 1, Math.round(ay + (by - ay) * t) - 1, 3, 3, '#c03040');
+  }
+  if ((time * 3 | 0) % 2) { text('OW', 228, 100, '#ff5060', 2); }
+}
+function drawTailBreak() {
+  const z = [[178, 112], [184, 106], [190, 116], [196, 106], [202, 116], [207, 110]];
+  for (let i = 0; i < z.length - 1; i++) {
+    const [ax, ay] = z[i], [bx, by] = z[i + 1];
+    for (let t = 0; t <= 1; t += 0.1) R(Math.round(ax + (bx - ax) * t) - 1, Math.round(ay + (by - ay) * t) - 1, 3, 3, '#c03040');
+  }
+  if ((time * 3 | 0) % 2) text('OW', 216, 100, '#ff5060', 2);
+}
+function drawTick(x, y) {
+  x = Math.round(x); y = Math.round(y);
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) R(s < 0 ? x - 10 : x + 6, y - 4 + k * 4, 4, 1, '#2a1408');
+  blob(x, y, 7, 6, '#2a1408', 2); blob(x, y - 1, 5, 4, '#7a4020', 2);
+  R(x - 2, y - 9, 4, 3, '#2a1408');
+}
+function drawBite(x, y) { blob(Math.round(x), Math.round(y), 3, 3, '#c03040', 1); }
+function drawFlea(x, y, hopping) {
+  x = Math.round(x); y = Math.round(y);
+  R(x - 3, y - 2, 6, 4, '#201008'); R(x - 2, y - 2, 2, 1, '#6a4020');
+  if (hopping) { R(x - 4, y + 2, 1, 2, '#201008'); R(x + 3, y + 2, 1, 2, '#201008'); }
+  else { R(x - 4, y + 2, 2, 1, '#201008'); R(x + 2, y + 2, 2, 1, '#201008'); }
+}
+// listening for the babies' heartbeats on the big pet's tummy
+function drawListenGame(g) {
+  drawPet(g.pet, XP, XY, 10, false);
+  for (const s of g.spots) {
+    if (s.ok) {
+      blob(s.x, s.y, 8, 8, '#ff4a7a', 2); heart(s.x - 2, s.y - 2, '#ffffff');
+    } else {
+      ring(s.x, s.y, 10 + Math.sin(time * 6 + s.x) * 2, '#ffd840');
+      blob(s.x, s.y, 6, 6, '#30384a', 2); textC('?', s.x, s.y - 4, '#ffd840', 2);
+      if (s.t > 0) R(s.x - 10, s.y + 14, Math.round(20 * Math.min(1, s.t / 1.3)), 3, '#ff4a7a');
+    }
+  }
+  R(286, 70, 92, 34, '#30384a'); R(288, 72, 88, 30, '#fff4e0');
+  textC('HEARTBEATS', 332, 78, '#30384a');
+  textC(g.spots.filter(s => s.ok).length + ' OF ' + g.spots.length, 332, 88, '#c03040');
+  textC(g.pet.name, 40, 40, '#30384a');
+}
+
+function drawTool(kind, x, y) {
+  x = Math.round(x); y = Math.round(y);
+  if (kind === 'flea') { // flea comb
+    R(x - 12, y - 4, 24, 5, '#9aa2b2'); R(x - 12, y - 4, 24, 1, '#d8dce4');
+    for (let i = 0; i < 12; i++) R(x - 12 + i * 2, y + 1, 1, 6, '#6a7282');
+    return;
+  }
+  if (kind === 'rub') { // a tube of cream
+    R(x - 4, y - 18, 8, 14, '#4a8ad8'); R(x - 3, y - 15, 6, 6, '#ffffff'); R(x - 2, y - 4, 4, 3, '#d8dce4');
+    blob(x, y + 1, 3, 2, '#ffffff', 1);
+    return;
+  }
+  if (kind === 'swab') { // cotton swab, cotton tip at the pointer
+    R(x - 1, y - 26, 2, 24, '#d8dce4');
+    blob(x, y, 4, 5, '#ffffff', 1); blob(x, y - 28, 4, 5, '#ffffff', 1);
+    return;
+  }
+  if (kind === 'drops') { // ear drop bottle held just above where you tap
+    R(x - 6, y - 52, 12, 16, '#30384a'); R(x - 5, y - 51, 10, 14, '#4a8ad8'); R(x - 3, y - 48, 6, 6, '#ffffff');
+    R(x - 3, y - 58, 6, 6, '#e04848'); R(x - 1, y - 36, 2, 5, '#30384a');
+    R(x - 1, y - 1, 2, 2, '#ffd840');
+    return;
+  }
+  if (kind === 'listen') { // stethoscope
+    R(x - 1, y - 24, 2, 18, '#30384a'); R(x - 6, y - 26, 12, 2, '#30384a');
+    blob(x, y, 7, 7, '#6a7282', 2); blob(x, y, 5, 5, '#d8dce4', 2);
+    return;
+  }
+  if (kind === 'thorn' || kind === 'tick') { // tweezers
+    R(x, y - 20, 3, 20, '#9aa2b2'); R(x + 5, y - 20, 3, 20, '#9aa2b2'); R(x + 1, y - 22, 6, 4, '#6a7282');
+    R(x + 2, y - 2, 2, 3, '#6a7282'); R(x + 4, y - 2, 2, 3, '#6a7282');
+  } else if (kind === 'clean') {
+    R(x - 10, y - 7, 20, 14, '#e0b020'); R(x - 9, y - 6, 18, 12, '#ffd840');
+    for (const [a, b] of [[-6, -3], [2, -4], [-2, 1], [5, 2], [-7, 3]]) R(x + a, y + b, 2, 2, '#e0a020');
+  } else if (kind === 'bandage') {
+    blob(x, y, 8, 8, '#c8c8d4', 2); blob(x, y, 7, 7, '#f8f8f8', 2); blob(x, y, 3, 3, '#c8c8d4', 2); R(x, y + 5, 12, 3, '#f8f8f8');
+  } else if (kind === 'cast') {
+    blob(x, y, 7, 6, '#ffffff', 2); R(x - 6, y + 4, 12, 6, '#d8d8e0');
+  } else if (kind === 'uncast') {
+    R(x - 3, y - 26, 6, 10, '#c04040'); R(x - 2, y - 16, 4, 14, '#9aa2b2');
+    for (let i = 0; i < 4; i++) R(x - 3 + (i % 2) * 4, y - 15 + i * 3, 2, 2, '#5a6272');
+    blob(x, y, 4, 4, ((time * 20) | 0) % 2 ? '#d8dce4' : '#9aa2b2', 2);
+  } else if (kind === 'review') {
+    blob(x, y, 10, 10, '#30384a', 2); blob(x, y, 8, 8, '#bfe8ff', 2); R(x + 6, y + 6, 4, 4, '#30384a'); R(x + 9, y + 9, 5, 5, '#7a4a28');
+  } else {
+    // a little pointing finger
+    R(x, y, 2, 8, '#ffffff'); R(x + 2, y + 4, 5, 6, '#ffffff'); R(x - 1, y + 7, 2, 3, '#ffffff');
+    R(x, y + 10, 7, 1, '#30384a'); R(x - 1, y, 1, 7, '#30384a'); R(x + 2, y, 1, 4, '#30384a');
+  }
+}
+
+function miniBack(g) {
+  modal = g.kind === 'xray' ? null : { type: 'report', room: g.p.room };
+}
+function miniHow(g) {
+  if (g.kind === 'xray') {
+    if (g.phase === 'find') return g.miss > 0 ? 'LOOK AGAIN! FIND THE PROBLEM AND TAP IT' : 'TAP THE PROBLEM IN THE X-RAY PICTURE';
+    return 'DRAG THE CAMERA OVER THE ' + xrayPart(g.p) + ', THEN SNAP';
+  }
+  if (g.kind === 'drops' && g.missT > 0) return 'OOPS, MISSED! AIM FOR THE EAR HOLE';
+  if (g.kind === 'listen' && g.done) return 'YOU HEARD ' + g.spots.length + ' LITTLE HEARTBEATS!';
+  if (g.kind === 'medicine') {
+    if (g.msgT > 0) return g.msg;
+    return g.phase === 'fill' ? 'HOLD ON THE MEDICINE TO FILL TO LINE ' + g.dose + ', THEN LET GO'
+      : 'DRAG THE MEDICINE TO ' + g.pet.name + "'S MOUTH";
+  }
+  return STEPS[g.stepKey].how;
+}
+
+// x-ray picture of the whole pet, with the problem showing
+function drawXrayPicture(g) {
+  R(XP - 8, XY - 8, 176, 176, '#0c1a34');
+  ctx.drawImage(xraySpr(g.pet.kind), XP, XY, 160, 160);
+  const bx = XP + g.spot[0] * 10, by = XY + g.spot[1] * 10;
+  if (g.p.problem === 'swallow') {
+    blob(bx + 5, by + 5, 8, 8, '#ffd840', 2); blob(bx + 5, by + 5, 6, 6, '#ffffff', 2); R(bx + 3, by + 2, 2, 2, '#ffd840');
+  } else if (g.p.problem === 'pregnant') {
+    // little curled-up babies
+    for (const [ox, oy] of BABY_OFF.slice(0, g.pet.babies)) {
+      const x = bx + 5 + ox, y = by + 5 + oy;
+      blob(x, y, 6, 4, '#ff8ac0', 2); blob(x + 4, y - 3, 3, 3, '#ffb8dc', 2);
+    }
+  } else {
+    R(bx, by + 3, 10, 4, '#0c1a34');
+    for (let i = 0; i < 5; i++) R(bx + i * 2, by + 3 + (i % 2) * 2, 2, 2, '#ff5060');
+  }
+}
+function drawXrayGame(g) {
+  // the machine arm over the table
+  R(40, 200, 304, 16, '#4a5062'); R(40, 200, 304, 3, '#7a8296');
+  if (g.phase === 'aim') {
+    drawPet(g.pet, XP, XY, 10, false);
+    const cx = Math.round(g.cam.x), cy = Math.round(g.cam.y), on = xrayOnTarget(g);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(cx - 28, cy - 28, 56, 56); ctx.clip();
+    drawXrayPicture(g);
+    ctx.restore();
+    frame(cx - 30, cy - 30, 60, 60, '#1a1a2a', 3);
+    frame(cx - 29, cy - 29, 58, 58, on ? '#4ad060' : '#ffffff', 1);
+    R(cx - 8, cy - 44, 16, 14, '#c8ccd8'); R(cx - 4, cy - 36, 8, 6, '#5ad0ff');
+    if (on) textC('READY!', cx, cy + 34, '#4ad060');
+    R(286, 70, 92, 52, '#30384a'); R(288, 72, 88, 48, '#fff4e0');
+    textC('LOOK AT THE', 332, 78, '#30384a');
+    textC(xrayPart(g.p), 332, 86, '#c03040');
+    button(296, 96, 72, 18, 'SNAP!', () => snapXray(g), { color: '#2a9a4a', disabled: !on });
+  } else {
+    drawXrayPicture(g);
+    if (g.found) {
+      ring(g.tx, g.ty, 14 + Math.sin(time * 8) * 2, '#4ad060');
+      textC(xrayFound(g.p), MW / 2, 204, '#ffd840');
+    }
+    if (g.flashT > 0) { ctx.globalAlpha = Math.min(1, g.flashT * 2); R(-OX, 28, W, H, '#ffffff'); ctx.globalAlpha = 1; }
+  }
+  textC(g.pet.name, 40, 40, '#ffffff');
+}
+
+function drawMedGame(g) {
+  const pet = g.pet, s = 8;
+  // the pet, facing the medicine
+  const happy = g.done;
+  drawPet(pet, MP_X + (g.gulp > 0 ? Math.round(Math.sin(time * 40)) : 0), MP_Y, s, true);
+  if (!happy && g.p.problem === 'flea') {
+    // fleas still hopping about
+    for (let i = 0; i < 4; i++) R(MP_X + 20 + i * 26, MP_Y + 40 - Math.round(Math.abs(Math.sin(time * 7 + i * 1.7)) * 14), 3, 3, '#201008');
+  } else if (!happy) {
+    // queasy swirl over its head
+    const hx = MP_X + 100, hy = MP_Y + 10;
+    for (let a = 0; a < 6; a += 0.4) R(Math.round(hx + Math.cos(a + time * 4) * a * 2), Math.round(hy + Math.sin(a + time * 4) * a * 2), 2, 2, '#6ac040');
+  } else for (let i = 0; i < 3; i++) heart(MP_X + 30 + i * 24, MP_Y - 6 + Math.round(Math.sin(time * 6 + i) * 2), '#ff4a7a');
+  textC(pet.name, MP_X + 64, MP_Y + 132, '#30384a');
+  if (g.phase === 'fill') {
+    // medicine bottle
+    R(334, 96, 30, 50, '#30384a'); R(336, 98, 26, 46, '#e85a9a'); R(340, 108, 18, 20, '#ffffff');
+    text('MED', 343, 116, '#c03040'); R(342, 86, 14, 10, '#f4f4f4');
+    // dropper with lines 1 to 5
+    R(286, 36, 30, 132, '#30384a'); R(288, 38, 26, 128, '#eaf6ff');
+    const lv = Math.min(5.6, g.level);
+    R(288, Math.round(164 - lv * 22), 26, Math.round(lv * 22), '#e85a9a');
+    for (let i = 1; i <= 5; i++) {
+      const y = 164 - i * 22;
+      R(288, y, i === g.dose ? 26 : 10, 1, i === g.dose ? '#2a9a3a' : '#30384a');
+      text(String(i), 272, y - 2, i === g.dose ? '#2a9a3a' : '#30384a');
+    }
+    R(296, 168, 10, 8, '#30384a'); R(299, 176, 4, 6, '#30384a');
+    R(292, 24, 18, 12, '#9aa2b2');
+    R(248, 180, 120, 16, '#30384a'); R(250, 182, 116, 12, '#fff4e0');
+    textC('NEED: LINE ' + g.dose, 308, 185, '#2a9a3a');
+  } else {
+    // dropper held sideways, tip on the left
+    const x = Math.round(g.sx), y = Math.round(g.sy);
+    R(x - 26, y - 8, 52, 16, '#30384a'); R(x - 24, y - 6, 48, 12, '#e85a9a'); R(x + 26, y - 6, 8, 12, '#9aa2b2');
+    R(x - 34, y - 2, 8, 4, '#30384a');
+    if (!g.grab && !g.done) ring(x, y, 30 + Math.sin(time * 6) * 2, '#ffd840');
+    if (!g.done) ring(g.mouthX, g.mouthY, 10 + Math.sin(time * 6) * 2, '#ff5060');
+  }
+}
+
+function drawMini(g) {
+  const p = g.p, pet = g.pet, step = STEPS[g.stepKey];
+  const xray = g.kind === 'review';
+  // backdrop
+  R(-OX, 0, W, H, xray ? '#0c1a34' : g.kind === 'xray' ? '#3a4054' : '#bfe3ef');
+  if (!xray && g.kind !== 'xray') {
+    for (let yy = 28; yy < H; yy += 16) R(-OX, yy, W, 1, '#aed4e2');
+    for (let xx = -OX; xx < W; xx += 16) R(xx, 28, 1, H, '#aed4e2');
+    R(110, 216, 164, 40, '#aab4c4'); R(110, 216, 164, 3, '#d4dce8');
+  }
+  const special = g.kind === 'xray' || g.kind === 'medicine' || g.kind === 'listen';
+  if (g.kind === 'xray') drawXrayGame(g);
+  if (g.kind === 'medicine') drawMedGame(g);
+  if (g.kind === 'listen') drawListenGame(g);
+
+  // the limb and what is on it
+  const wig = g.wiggle > 0 ? Math.round(Math.sin(time * 60) * 1.5) : 0;
+  ctx.save(); ctx.translate(wig, 0);
+  if (!special) drawLimb(g, xray);
+  if (g.kind === 'thorn') {
+    if (g.fly) drawWound(g, false);
+    if (!g.fly) {
+      const bx = g.bx + g.dx * g.off, by = g.by + g.dy * g.off;
+      for (let i = 0; i <= 24; i += 2) {
+        const w = Math.max(2, Math.round(7 * (1 - i / 24)) + 1);
+        R(Math.round(bx + g.dx * i - w / 2), Math.round(by + g.dy * i - w / 2), w, w, i < 3 ? '#3a1e0a' : '#6a3a14');
+      }
+      if (!g.grab) { const mx = g.bx + g.dx * 12, my = g.by + g.dy * 12, r = 16 + Math.sin(time * 6) * 2; ring(mx, my, r, '#ffd840'); }
+    }
+  } else if (g.kind === 'tick') {
+    for (const t of g.ticks) {
+      if (t.off) { drawBite(t.x, t.y); continue; }
+      drawTick(t.x + Math.cos(t.ang) * t.pull, t.y + Math.sin(t.ang) * t.pull);
+      if (!g.grab && !g.done) ring(t.x, t.y, 14 + Math.sin(time * 6 + t.y) * 2, '#ffd840');
+    }
+  } else if (g.kind === 'flea') {
+    for (const f of g.fleas) {
+      if (!f.got) drawFlea(f.x, f.y, f.hop > 0);
+      else if (f.pop > 0) { star(Math.round(f.x) - 2, Math.round(f.y - (0.6 - f.pop) * 30) - 2, '#ffd840'); }
+    }
+  } else if (g.kind === 'rub') {
+    for (const t of g.toes) if (t.a > 0) {
+      ctx.globalAlpha = Math.min(1, t.a);
+      blob(t.x, t.y, 12, 13, '#d83040', 2);
+      ctx.globalAlpha = 1;
+      ring(t.x, t.y, 17 + Math.sin(time * 6 + t.x) * 2, '#ffd840');
+    }
+    for (const d of g.dabs) { ctx.globalAlpha = d.life; blob(d.x, d.y, 3, 3, '#ffffff', 1); ctx.globalAlpha = 1; }
+  } else if (g.kind === 'clean' && p.problem === 'tick') {
+    for (const [bx, by] of pet.bites) drawBite(bx, by);
+    for (const d of g.dirt) if (d.a > 0) {
+      ctx.globalAlpha = Math.min(1, d.a);
+      blob(d.x, d.y, d.r, Math.max(2, d.r - 1), '#6a4424', 2); blob(d.x - 1, d.y - 1, d.r - 2, Math.max(2, d.r - 3), '#8a5a30', 2);
+      ctx.globalAlpha = 1;
+    }
+    for (const b of g.bubbles) { ctx.globalAlpha = b.life; blob(b.x, b.y, b.r + 1, b.r + 1, '#ffffff', 1); ctx.globalAlpha = 1; }
+  } else if (g.kind === 'clean') {
+    drawWound(g, g.dirt.every(d => d.a <= 0));
+    const [dc, lc] = g.view === 'ear' ? ['#a07818', '#d8b040'] : ['#6a4424', '#8a5a30'];
+    for (const d of g.dirt) if (d.a > 0) {
+      ctx.globalAlpha = Math.min(1, d.a);
+      blob(d.x, d.y, d.r, Math.max(2, d.r - 1), dc, 2); blob(d.x - 1, d.y - 1, d.r - 2, Math.max(2, d.r - 3), lc, 2);
+      ctx.globalAlpha = 1;
+    }
+    for (const b of g.bubbles) { ctx.globalAlpha = b.life; blob(b.x, b.y, b.r + 1, b.r + 1, '#ffffff', 1); ctx.globalAlpha = 1; }
+  } else if (g.kind === 'drops') {
+    if (!g.done) ring(EAR_X, EAR_Y, 22 + Math.sin(time * 6) * 2, '#ffd840');
+    for (const d of g.drips) {
+      const x = Math.round(d.x), y = Math.round(d.y);
+      if (!d.life) { blob(x, y, 3, 4, '#3a8ad8', 1); R(x - 1, y - 5, 2, 2, '#3a8ad8'); R(x - 1, y - 2, 1, 2, '#c8ecff'); }
+      else if (!d.hit) {
+        // a splash where it missed
+        const k = (0.5 - d.life) * 24;
+        for (const a of [-2.4, -1.6, -0.8]) R(Math.round(x + Math.cos(a) * k), Math.round(y + Math.sin(a) * k), 2, 2, '#3a8ad8');
+      }
+    }
+  } else if (g.kind === 'bandage') {
+    if (p.problem === 'thorn' || p.problem === 'scrape') drawWound(g, true);
+    if (p.problem === 'tail' && g.n < 4) drawTailBreak();
+    drawBandageBands(g, g.n);
+    if (!g.done) {
+      const t = g.pts[g.n], r = 7 + Math.sin(time * 8) * 2;
+      blob(t.x, t.y, r + 1, r + 1, '#a07000', 2); blob(t.x, t.y, r, r, '#ffd840', 2);
+      textC(String(g.n + 1), t.x, t.y - 2, '#5a3a00');
+    } else { R(208, g.wy + 18, 8, 6, '#c0c0c8'); }
+  } else if (g.kind === 'cast') {
+    if (g.seg < 3) drawBreak();
+    if (g.phase === 'wrap') {
+      for (let i = 0; i < g.seg; i++) drawCastRows(g.color, CAST_BOT - (i + 1) * CAST_H, CAST_BOT - i * CAST_H);
+      if (g.seg < CAST_SEGS) {
+        const y1 = CAST_BOT - g.seg * CAST_H, y0 = y1 - CAST_H;
+        if (g.fill > 0) drawCastRows(g.color, y1 - CAST_H * g.fill, y1);
+        if ((time * 4 | 0) % 2) { const [x0, x1] = limbX('leg', (y0 + y1) / 2); frame(x0 - 6, y0 - 1, x1 - x0 + 12, CAST_H + 2, '#ffffff'); }
+      }
+    }
+  } else if (g.kind === 'uncast') {
+    if (!g.splitting) {
+      drawCastRows(pet.cast, CAST_TOP, CAST_BOT);
+      R(190, CAST_TOP, 4, g.cutY - CAST_TOP, '#30384a');
+      for (let yy = Math.ceil(g.cutY / 8) * 8; yy < CAST_BOT; yy += 8) R(190, yy, 4, 4, '#ffffff');
+    } else {
+      ctx.globalAlpha = Math.max(0, 1 - g.split);
+      drawCastRows(pet.cast, CAST_TOP, CAST_BOT, Math.round(g.split * 70), Math.round(g.split * g.split * 60));
+      ctx.globalAlpha = 1;
+    }
+  } else if (xray) {
+    // bones
+    blob(192, 36, 16, 10, '#dce8ff', 2);
+    R(184, 36, 16, 124, '#dce8ff'); R(184, 36, 4, 124, '#ffffff');
+    for (const bx of [168, 184, 200, 216]) { R(bx, 164, 6, 34, '#c8d8f4'); blob(bx + 3, 200, 5, 4, '#dce8ff', 2); }
+    blob(192, 160, 20, 8, '#dce8ff', 2);
+    if (!g.done) for (let xx = 184; xx < 200; xx += 2) R(xx, 111 + ((xx / 2) % 2) * 2, 2, 2, '#6a86b0');
+    if (pet.cast) { ctx.globalAlpha = 0.25; drawCastRows(pet.cast, CAST_TOP, CAST_BOT); ctx.globalAlpha = 1; }
+    for (const s of g.spots) {
+      if (s.ok) { blob(192, s.y, 9, 9, '#2a8a3a', 2); R(187, s.y, 3, 3, '#ffffff'); R(190, s.y + 2, 3, 3, '#ffffff'); R(193, s.y - 2, 2, 3, '#ffffff'); R(195, s.y - 4, 2, 3, '#ffffff'); }
+      else { ring(192, s.y, 10 + Math.sin(time * 6 + s.y) * 2, '#ffd840'); blob(192, s.y, 7, 7, '#30384a', 2); textC('?', 192, s.y - 4, '#ffd840', 2); }
+    }
+  }
+  ctx.restore();
+
+  // patient portrait
+  if (!special) {
+    R(14, 40, 72, 84, '#30384a'); R(16, 42, 68, 80, xray ? '#1c2a48' : '#fff4e0');
+    const shake = g.wiggle > 0 ? Math.round(Math.sin(time * 50) * 2) : 0;
+    drawPet(pet, 18 + shake, 46, 4, true);
+    textC(pet.name, 50, 112, xray ? '#fff' : '#30384a');
+    if (g.done) for (let i = 0; i < 3; i++) heart(26 + i * 20, 48 + Math.round(Math.sin(time * 6 + i) * 2), '#ff4a7a');
+  }
+
+  // cast colour picker
+  if (g.kind === 'cast' && g.phase === 'color') {
+    R(262, 50, 108, 120, '#30384a'); R(264, 52, 104, 116, '#fff4e0');
+    textC('PICK A COLOR', 316, 58, '#30384a');
+    CAST_COLORS.forEach((c, i) => {
+      const bx = 274 + (i % 3) * 30, by = 72 + Math.floor(i / 3) * 34;
+      button(bx, by, 24, 24, '', () => { g.color = c; g.phase = 'wrap'; sfx.pick(); }, { color: c });
+    });
+  } else if (g.kind === 'cast' && g.color) {
+    R(276, 60, 80, 30, '#30384a'); R(278, 62, 76, 26, '#fff4e0');
+    textC('CAST LAYERS', 316, 66, '#30384a');
+    for (let i = 0; i < CAST_SEGS; i++) R(284 + i * 13, 76, 10, 6, i < g.seg ? g.color : '#c8c0b0');
+  }
+  if (g.kind === 'clean') {
+    const left = g.dirt.filter(d => d.a > 0).length;
+    textC('DIRT LEFT: ' + left, 316, 70, '#30384a');
+  }
+  if (g.kind === 'tick') textC('TICKS LEFT: ' + g.ticks.filter(t => !t.off).length, 316, 70, '#30384a');
+  if (g.kind === 'drops') textC('DROPS: ' + g.got + ' OF ' + g.need, 316, 70, '#30384a');
+  if (g.kind === 'flea') textC('FLEAS LEFT: ' + g.fleas.filter(f => !f.got).length, 316, 70, '#30384a');
+  if (g.kind === 'rub') textC('SORE TOES: ' + g.toes.filter(t => t.a > 0).length, 316, 40, '#30384a');
+
+  // title bar
+  R(-OX, 0, W, 28, '#2c3e66'); R(-OX, 27, W, 1, '#1a2440');
+  ctx.drawImage(ICON[step.icon], 8 - OX, 6); ctx.drawImage(ICON[step.icon], MW + OX - 16, 6);
+  shadowC(step.label, MW / 2, 4, '#ffffff', 2);
+  textC(g.done ? 'GREAT JOB!' : miniHow(g), MW / 2, 18, '#ffd840');
+
+  if (!g.done) button(8, H - 22, 48, 16, 'BACK', () => { miniBack(g); }, { color: '#7a8090' });
+
+  // tool follows the pointer
+  if (!g.done && !(g.kind === 'cast' && g.phase === 'color') && pointer.x > 0) {
+    drawTool(g.stepKey === 'earclean' ? 'swab' : g.kind, mpx(), pointer.y);
+  }
+  if (g.kind === 'thorn' && g.fly) {
+    const f = g.fly;
+    for (let i = 0; i <= 20; i += 2) R(Math.round(f.x + Math.cos(f.rot) * i), Math.round(f.y + Math.sin(f.rot) * i), 3, 3, '#6a3a14');
+  }
+  if (g.kind === 'tick') for (const f of g.flies) if (f.y < H + 20) drawTick(f.x, f.y);
+
+  if (g.done) {
+    const s = Math.min(1, g.doneT * 4);
+    shadowC('GREAT JOB!', W / 2, 120, '#ffd840', s > 0.9 ? 3 : 2);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2 + g.doneT, r = 40 + g.doneT * 30;
+      star(Math.round(W / 2 + Math.cos(a) * r), Math.round(128 + Math.sin(a) * r * 0.6), '#ffd840');
+    }
+  }
+}
+
+function ring(cx, cy, r, col) {
+  for (let a = 0; a < Math.PI * 2; a += 0.25) R(Math.round(cx + Math.cos(a) * r) - 1, Math.round(cy + Math.sin(a) * r) - 1, 2, 2, col);
+}
+function frame(x, y, w, h, col, t = 1) {
+  R(x, y, w, t, col); R(x, y + h - t, w, t, col); R(x, y, t, h, col); R(x + w - t, y, t, h, col);
+}
+
+// --------------------------------------------------------------- UI helpers
+function button(x, y, w, h, label, fn, opts = {}) {
+  const hover = pointer.x - uiOX >= x && pointer.x - uiOX < x + w && pointer.y >= y && pointer.y < y + h;
+  const base = opts.disabled ? '#6a6a78' : (opts.color || '#3a8ad0');
+  R(x, y + 2, w, h, '#00000066');
+  R(x, y, w, h, '#1a1a2a');
+  R(x + 1, y + 1, w - 2, h - 2, hover && !opts.disabled ? shade(base, 0.2) : base);
+  R(x + 1, y + 1, w - 2, 1, shade(base, 0.35));
+  if (label) textC(label, x + w / 2, y + Math.round((h - 5) / 2), opts.disabled ? '#b0b0b8' : (opts.textColor || '#ffffff'));
+  buttons.push({ x: x + uiOX, y, w, h, fn, disabled: opts.disabled });
+  if (!opts.disabled) addTarget(x + w / 2, y + h / 2, x - 2, y - 2, { tap: () => { sfx.click(); fn(); } });
+}
+function panel(x, y, w, h, fill = '#fff4e0') {
+  R(x + 3, y + 3, w, h, '#00000066');
+  R(x, y, w, h, '#30384a');
+  R(x + 2, y + 2, w - 4, h - 4, fill);
+}
+
+function drawReport() {
+  const room = modal.room, p = room.patient;
+  if (!p) { modal = null; return; }
+  dim();
+  // clipboard
+  R(91, 21, 208, 230, '#00000066');
+  R(88, 18, 208, 230, '#9a6a3a'); R(90, 20, 204, 226, '#b8844a');
+  R(100, 30, 184, 210, '#ffffff');
+  R(160, 12, 64, 14, '#8a909c'); R(164, 14, 56, 10, '#c0c4d0');
+  textC('VET REPORT', 192, 36, '#c03040', 2);
+  drawPet(p.pet, 106, 50, 2, true);
+  let y = 54;
+  text('PATIENT: ' + p.pet.name, 144, y, '#30384a'); y += 9;
+  text('A ' + KIND_NAME[p.pet.kind], 144, y, '#30384a'); y += 9;
+  text('CHECKED BY: ' + p.examBy, 144, y, '#30384a'); y += 14;
+  text('FOUND:', 108, 90, '#7a8090');
+  text(p.prob.name, 136, 90, '#c03040');
+  if (p.returning) text('(RETURN VISIT)', 200, 90, '#4878e0');
+  text('TO DO:', 108, 104, '#7a8090');
+  y = 114;
+  const next = p.step;
+  p.steps.forEach((s, i) => {
+    frame(110, y, 7, 7, '#30384a');
+    if (i < next) { R(112, y + 3, 2, 2, '#2a9a3a'); R(114, y + 1, 2, 4, '#2a9a3a'); }
+    ctx.drawImage(ICON[STEPS[s].icon], 122, y - 1);
+    text(STEPS[s].label, 134, y + 1, i < next ? '#9aa2b2' : i === next ? '#30384a' : '#5a6272');
+    if (i === next && (time * 3 | 0) % 2) text('<', 210, y + 1, '#c03040');
+    y += 12;
+  });
+  frame(110, y, 7, 7, '#30384a');
+  ctx.drawImage(ICON.coin, 122, y - 1);
+  text('PAY AT THE FRONT DESK', 134, y + 1, '#5a6272'); y += 12;
+  frame(110, y, 7, 7, '#30384a');
+  ctx.drawImage(ICON.cal, 122, y - 1);
+  text('GO HOME' + (p.problem === 'broken' ? ', COME BACK LATER' : ''), 134, y + 1, '#5a6272');
+
+  const step = p.steps[next];
+  if (step === 'xray') {
+    const busy = !!xray.patient;
+    button(112, 200, 112, 20, busy ? 'X-RAY ROOM IS BUSY' : 'GO TO THE X-RAY ROOM', () => { modal = null; goXray(p); }, { color: '#2a9a4a', disabled: busy });
+  } else {
+    button(112, 200, 112, 18, 'START: ' + STEPS[step].label, () => { modal = { type: 'mini', g: makeMini(step, p) }; sfx.pick(); }, { color: '#2a9a4a' });
+    const nurse = freeNurse();
+    button(112, 221, 168, 16, nurse ? 'LET ' + nurse.name + ' DO IT (SLOWER)' : 'NO NURSE IS FREE', () => handToNurse(p), { color: '#3ab0a0', disabled: !nurse });
+  }
+  button(232, 200, 48, 18, 'LATER', () => { modal = null; }, { color: '#7a8090' });
+}
+
+function drawPay() {
+  const m = modal, p = m.p;
+  dim();
+  panel(64, 24, 256, 220);
+  R(66, 26, 252, 14, '#2c3e66');
+  textC('FRONT DESK', 192, 30, '#ffffff');
+  drawPet(p.pet, 76, 46, 3, true);
+  if (m.phase === 'pay') {
+    text('BILL FOR ' + p.pet.name, 132, 48, '#30384a');
+    let y = 60;
+    for (const [label, price] of bill(p)) {
+      text(label, 132, y, '#5a6272');
+      text('$' + price, 288 - textW('$' + price), y, '#5a6272');
+      y += 8;
+    }
+    R(132, y, 160, 1, '#30384a'); y += 3;
+    const total = billTotal(p);
+    text('TOTAL', 132, y, '#30384a');
+    text('$' + total, 288 - textW('$' + total), y, '#c03040');
+    // money entered
+    R(92, 128, 200, 26, '#30384a'); R(94, 130, 196, 22, '#1a2a1a');
+    text('CHARGE:', 100, 138, '#4ad060');
+    text('$' + m.entered, 284 - textW('$' + m.entered, 2), 134, '#7aff8a', 2);
+    if (m.msgT > 0) textC(m.msg, 192, 160, '#c03040');
+    else textC('TAP THE MONEY TO MAKE $' + total, 192, 160, '#30384a');
+    [1, 5, 10, 20].forEach((v, i) => {
+      button(86 + i * 46, 172, 40, 24, '$' + v, () => addMoney(v), { color: '#3a9a50', textColor: '#e8ffe0' });
+    });
+    button(270, 172, 40, 24, 'CLEAR', () => { m.entered = 0; }, { color: '#c05050' });
+    button(240, 214, 64, 18, 'LATER', () => { modal = null; }, { color: '#7a8090' });
+  } else {
+    textC('PAID! THANK YOU!', 210, 52, '#2a9a3a');
+    text(p.pet.name + ' IS ALL BETTER!', 132, 66, '#30384a');
+    if (p.problem === 'broken') {
+      text('COME BACK LATER SO WE', 132, 80, '#4878e0');
+      text('CAN CHECK THE CAST.', 132, 88, '#4878e0');
+    } else if (p.problem === 'pregnant') {
+      text('BABIES COMING SOON!', 132, 80, '#e85a9a');
+    } else text('HAVE A HAPPY DAY!', 132, 80, '#30384a');
+    // discharge paper
+    R(110, 104, 164, 84, '#ffffff'); frame(110, 104, 164, 84, '#9aa2b2');
+    textC('DISCHARGE PAPERS', 192, 110, '#30384a');
+    R(120, 120, 144, 1, '#c8ccd8'); text('PET: ' + p.pet.name, 122, 124, '#5a6272');
+    R(120, 132, 144, 1, '#c8ccd8'); text('TREATED: ' + p.prob.name, 122, 136, '#5a6272');
+    R(120, 144, 144, 1, '#c8ccd8'); text('DOCTOR: ' + p.examBy, 122, 148, '#5a6272');
+    if (m.stampT >= 0) {
+      const s = m.stampT < 0.15 ? 4 : 3;
+      R(172, 156, 84, 26, '#c03040'); R(175, 159, 78, 20, '#ffffff'); R(177, 161, 74, 16, '#c03040');
+      textC('GO HOME!', 214, 166 - (s - 3), '#ffffff', 1);
+    }
+    if (m.stampT < 0) button(120, 200, 144, 20, 'STAMP: SEND HOME', () => { m.stampT = 0; beep(140, 0.1, 'square', -60, 0.08); }, { color: '#c03040' });
+  }
+}
+function addMoney(v) {
+  const m = modal, p = m.p, total = billTotal(p);
+  m.entered += v;
+  beep(900 + v * 10, 0.05);
+  if (m.entered === total) {
+    money += total; today.earned += total;
+    m.phase = 'discharge';
+    particles.push({ kind: 'text', text: '+$' + total, x: p.x, y: p.y - 24, vy: -10, life: 2, color: '#7aff8a' });
+    sfx.cash();
+  } else if (m.entered > total) {
+    m.entered = 0; m.msg = 'OOPS, TOO MUCH! TRY AGAIN'; m.msgT = 2; sfx.bad();
+  }
+}
+function updatePay(dt) {
+  const m = modal;
+  if (m.msgT > 0) m.msgT -= dt;
+  if (m.stampT >= 0) {
+    m.stampT += dt;
+    if (m.stampT > 1) { discharge(m.p); modal = null; }
+  }
+}
+
+function dim() { ctx.globalAlpha = 0.55; R(-uiOX, 0, W, H, '#0a0c18'); ctx.globalAlpha = 1; }
+function withUI(f) { uiOX = OX; ctx.save(); ctx.translate(OX, 0); f(); ctx.restore(); uiOX = 0; }
+
+// ------------------------------------------------------------- world drawing
+function drawWorld() {
+  ctx.drawImage(bg, 0, 0);
+  drawTank();
+  if (upgrades.rack && !magReader) drawMagazine(RACK.x + 4, RACK.y + 2, false);
+
+  // locked rooms
+  for (const r of rooms) if (!r.open) {
+    ctx.globalAlpha = 0.75; R(r.x + 4, 20, 88, 88, '#14182a'); ctx.globalAlpha = 1;
+    ctx.drawImage(ICON.lock, r.x + 44, 46);
+    textC('LOCKED', r.x + 48, 60, '#c8ccd8');
+    textC('OPEN IT AT', r.x + 48, 72, '#8a90a0');
+    textC('END OF DAY', r.x + 48, 80, '#8a90a0');
+  }
+
+  // valid targets glow
+  const glow = (time * 4 | 0) % 2 ? '#ffd840' : '#ffffff';
+  for (const r of rooms) {
+    let ok = false;
+    if (selected && selected.type === 'patient') ok = canTakePatient(r);
+    if (selected && selected.type === 'staff') ok = canTakeStaff(r);
+    if (selected && selected.type === 'room' && selected.room === r) { frame(r.x + 4, 20, 88, 88, '#ffd840', 2); }
+    if (ok) frame(r.x + 4, 20, 88, 88, glow, 2);
+  }
+
+  // poop messes on the floor
+  for (const m of messes) {
+    const left = m.cleaner && m.cleaner.state === 'clean' ? 1 - m.t / CLEAN_TIME : 1;
+    ctx.globalAlpha = Math.max(0.15, left);
+    ctx.drawImage(ICON.poop, m.x - 4, m.y - 7);
+    ctx.globalAlpha = 1;
+    if (!m.cleaner) {
+      // wavy stink lines
+      for (let i = 0; i < 3; i++) {
+        const k = (time * 3 + i * 0.7) % 2;
+        R(m.x - 4 + i * 4 + Math.round(Math.sin(time * 5 + i) * 1), m.y - 9 - Math.round(k * 4), 1, 2, '#9ac040');
+      }
+      if (selected && selected.type === 'staff' && selected.s.kind === 'nurse') frame(m.x - 7, m.y - 10, 14, 13, glow, 1);
+    }
+  }
+  // front desk phone, lit up and wiggling when a reminder call is due
+  const call = dueCall();
+  ctx.drawImage(ICON.phone, PHONE.x + (call ? Math.round(Math.sin(time * 30)) : 0), PHONE.y);
+
+  // people and pets, back to front
+  const items = [];
+  for (const p of patients) {
+    items.push({ y: p.y, f: () => drawOwner(p) });
+    items.push({ y: p.onTable ? 61 : p.petY, f: () => drawPetEnt(p) });
+  }
+  for (const s of staff) items.push({ y: s.y, f: () => drawStaff(s) });
+  items.sort((a, b) => a.y - b.y);
+  for (const it of items) it.f();
+
+  // room bubbles and progress
+  for (const m of messes) {
+    if (!m.cleaner) bubble(m.x, m.y - (m.room ? 24 : 22), ICON.mop, true);
+    else if (m.cleaner.state === 'clean') {
+      R(m.x - 9, m.y - 14, 18, 4, '#1a1a2a'); R(m.x - 8, m.y - 13, Math.round(16 * Math.min(1, m.t / CLEAN_TIME)), 2, '#5ad0ff');
+    }
+  }
+  if (call) bubble(PHONE.x + 4, PHONE.y - 15, ICON.cal, true);
+  for (const r of rooms) {
+    const p = r.patient;
+    if (!p && r.open && roomMess(r)) textC('NEEDS CLEANING', r.x + 48, 28, '#c06030');
+    if (!p) continue;
+    const cx = r.x + 48;
+    if (p.state === 'needStaff' && !r.staff) bubble(cx, 26, ICON.steth);
+    else if (p.state === 'report') bubble(cx, 26, ICON.clip, true);
+    else if (p.state === 'treat') bubble(cx, 26, ICON[STEPS[p.steps[p.step]].icon]);
+    else if (p.state === 'nurseTreat') {
+      const s = r.staff, label = STEPS[p.steps[p.step]].label;
+      if (s && s.state === 'treating') {
+        const f = Math.min(1, r.taskT / NURSE_TASK_TIME);
+        R(cx - 24, 32, 48, 6, '#1a1a2a'); R(cx - 23, 33, Math.round(46 * f), 4, '#5ad0c0');
+        textC(label, cx, 25, '#30384a');
+      } else textC('NURSE COMING', cx, 28, '#30384a');
+      patienceBar(p.x, p.y - 22, p.patience);
+    }
+    else if (p.state === 'exam') {
+      const f = Math.min(1, r.examT / r.examDur);
+      R(cx - 16, 32, 32, 6, '#1a1a2a'); R(cx - 15, 33, Math.round(30 * f), 4, '#4ad060');
+      textC('CHECKING', cx, 25, '#30384a');
+    }
+    if (p.state === 'needStaff' || p.state === 'report' || p.state === 'treat') patienceBar(p.x, p.y - 22, p.patience);
+    if (p.state === 'toXray' || p.state === 'atXray' || p.state === 'fromXray') textC('AT X-RAY', cx, 28, '#7a8090');
+  }
+  if (xray.patient && xray.patient.state === 'atXray') {
+    bubble(XRAY_X + 48, 26, ICON.camera, true);
+    patienceBar(xray.patient.x, xray.patient.y - 22, xray.patient.patience);
+  }
+  // lobby and desk bubbles
+  for (const p of patients) {
+    if (p.state === 'wait') {
+      patienceBar(p.x, p.y - 19, p.patience);
+      if (p.scared) bubble(p.petX, p.petY - 26, ICON.zap);
+      if (p.returning) bubble(p.x, p.y - 33, ICON.cal);
+      else if (p.urgent) bubble(p.x, p.y - 33, null, false, '!');
+    }
+    if (p.state === 'line') { bubble(p.x, p.y - 31, ICON.coin, true); patienceBar(p.x, p.y - 19, p.patience); }
+  }
+  // selection arrows
+  if (selected) {
+    const e = selected.type === 'patient' ? selected.p : selected.type === 'staff' ? selected.s : null;
+    if (e) arrow(e.x, e.y - (e.state === 'wait' ? 26 : 24));
+  }
+
+  for (const q of particles) {
+    ctx.globalAlpha = Math.min(1, q.life);
+    if (q.kind === 'heart') heart(Math.round(q.x), Math.round(q.y), '#ff4a7a');
+    else {
+      textC(q.text, Math.round(q.x), Math.round(q.y), q.color);
+      if (q.star) star(Math.round(q.x) + textW(q.text) / 2 + 2, Math.round(q.y), '#ffd840');
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawOwner(p) {
+  const bob = p.walking ? -(((time * 8) | 0) & 1) : 0;
+  const x = Math.round(p.x) - 8, y = Math.round(p.y) - 16 + bob;
+  if (p.state === 'wait' && !p.walking) {
+    ctx.drawImage(p.spr, 0, 0, 16, 12, x, y + 1, 16, 12);
+    R(x + 4, y + 13, 8, 2, p.data.owner.p);
+  } else ctx.drawImage(p.spr, x, y);
+  if (p === magReader) drawMagazine(x + 2, y + 7 + (p.state === 'wait' && !p.walking ? 1 : 0), p.state === 'wait' && !p.walking);
+  if (p.angry) { R(x + 4, y + 3, 3, 1, '#000'); R(x + 9, y + 3, 3, 1, '#000'); }
+}
+function drawPetEnt(p) {
+  const bob = p.petWalk ? -(((time * 10) | 0) & 1) : 0;
+  let x, y, flip;
+  if (p.onTable && !p.petWalk) { x = p.table.x + 40; y = 47; flip = false; }
+  else if (p.scared && !p.petWalk) { x = p.petX - 8 + Math.round(Math.sin(time * 40)); y = p.petY - 14; flip = p.petFace > 0; }
+  else { x = p.petX - 8; y = p.petY - 14 + bob; flip = p.petFace > 0; }
+  drawPet(p.pet, x, y, 1, flip);
+}
+function drawStaff(s) {
+  const bob = s.walking ? -(((time * 8) | 0) & 1) : 0;
+  const x = Math.round(s.x) - 8, y = Math.round(s.y) - 16 + bob;
+  ctx.drawImage(s.spr, x, y);
+  if (s.state === 'exam') {
+    // little stethoscope wiggle while examining
+    if ((time * 4 | 0) % 2) R(x - 2, y + 9, 3, 3, '#30384a');
+  }
+  if (s.state === 'toClean') ctx.drawImage(ICON.mop, x + 11, y + 6);
+  if (s.task && (s.state === 'toTreat' || s.state === 'treating')) {
+    ctx.drawImage(ICON[STEPS[s.task].icon], x - 7 + (s.state === 'treating' ? Math.round(Math.sin(time * 10) * 2) : 0), y + 6);
+  }
+  if (s.state === 'clean') ctx.drawImage(ICON.mop, x + 11 + Math.round(Math.sin(time * 14) * 3), y + 8);
+  if (s.state === 'idle' && !(selected && selected.s === s)) {
+    textC(s.kind === 'doctor' ? 'DR' : 'RN', s.x, s.y + 2, s.kind === 'doctor' ? '#ffffff' : '#c8ffe8');
+  }
+}
+function bubble(cx, y, icon, flashy, label) {
+  y += Math.round(Math.sin(time * 4 + cx) * 1);
+  const col = flashy && (time * 3 | 0) % 2 ? '#ffd840' : '#ffffff';
+  cx = Math.round(cx);
+  R(cx - 7, y, 14, 12, '#1a1a2a'); R(cx - 6, y + 1, 12, 10, col);
+  R(cx - 1, y + 12, 3, 1, '#1a1a2a'); R(cx, y + 13, 1, 1, '#1a1a2a');
+  if (icon) ctx.drawImage(icon, cx - 4, y + 2);
+  else textC(label, cx, y + 4, '#d02020');
+}
+function patienceBar(cx, y, v) {
+  cx = Math.round(cx); y = Math.round(y);
+  R(cx - 8, y, 16, 3, '#1a1a2a');
+  const col = v > 0.6 ? '#4ad060' : v > 0.3 ? '#f0c030' : '#e04040';
+  R(cx - 7, y + 1, Math.max(1, Math.round(14 * v)), 1, col);
+}
+function arrow(cx, y) {
+  cx = Math.round(cx); y = Math.round(y + Math.sin(time * 8) * 2);
+  R(cx - 3, y, 7, 2, '#ffd840'); R(cx - 2, y + 2, 5, 1, '#ffd840'); R(cx - 1, y + 3, 3, 1, '#ffd840'); R(cx, y + 4, 1, 1, '#ffd840');
+}
+
+function clockStr() {
+  const mins = 9 * 60 + Math.min(1, clock / DAY_LEN) * 480;
+  let h = Math.floor(mins / 60), m = Math.floor(mins % 60 / 15) * 15;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  if (h > 12) h -= 12;
+  return h + ':' + String(m).padStart(2, '0') + ' ' + ampm;
+}
+
+function hintText() {
+  if (hintT > 0) return hintMsg;
+  const h = patientAt(pointer.x, pointer.y);
+  if (h) {
+    const name = h.pet.name + ' THE ' + KIND_NAME[h.pet.kind];
+    if (h.state === 'wait' && h.stinky) return 'PEE-YOO! ' + h.pet.name + ' IS WAITING NEXT TO A STINKY MESS. SEND A NURSE TO CLEAN IT!';
+    if (h.state === 'wait' && h.scared) return 'UH OH! ' + h.pet.name + ' IS SCARED OF THE ' + KIND_NAME[scaredOf(h).kind] + '. TAP THEM, THEN THE OTHER SIDE OF THE FENCE.';
+    if (h.state === 'wait') return name + ': ' + h.prob.symptom + (h.urgent ? ' - HURRY!' : '');
+    if (h.state === 'atXray') return name + ' IS READY FOR AN X-RAY. TAP THE X-RAY ROOM!';
+    if (h.state === 'line') return name + ' IS READY TO PAY. TAP TO OPEN THE CASH REGISTER.';
+  }
+  const s = staffAt(pointer.x, pointer.y);
+  if (s) return s.name + (s.state === 'idle' ? (s.kind === 'doctor' ? ' - FAST AT CHECK-UPS' : ' - READY TO HELP') : ' - BUSY');
+  const hm = messAt(pointer.x, pointer.y);
+  if (hm) return hm.cleaner ? hm.cleaner.name + ' IS MOPPING IT UP' : 'A POOP ACCIDENT! TAP IT TO SEND A NURSE TO CLEAN IT UP';
+  if (inRack(pointer.x, pointer.y)) return magReader ? magReader.pet.name + "'S FAMILY IS READING THE MAGAZINE" : 'THE MAGAZINE RACK! TAP IT TO GIVE THE MAGAZINE TO THE FAMILY WHO HAS WAITED LONGEST';
+  if (inGameTable(pointer.x, pointer.y)) return 'THE GAME TABLE! TAP IT TO PLAY ROCK, PAPER, SCISSORS WITH A WAITING PET';
+  if (patients.some(p => p.scared)) return 'A PET IS SCARED! MOVE IT TO THE OTHER SIDE OF THE FENCE.';
+  if (messes.some(m => !m.cleaner)) return 'THERE IS A POOP MESS! TAP IT TO SEND A NURSE TO CLEAN IT UP';
+  if (dueCall()) return 'THE FRONT DESK PHONE IS LIT UP. TAP IT TO REMIND A FAMILY ABOUT THEIR FOLLOW-UP!';
+  if (patients.some(p => p.state === 'atXray')) return 'A PET IS WAITING IN THE X-RAY ROOM. TAP THE ROOM!';
+  if (patients.some(p => p.state === 'report')) return 'TAP A ROOM WITH A CLIPBOARD TO READ THE VET REPORT';
+  if (patients.some(p => p.state === 'line')) return 'TAP A PET AT THE FRONT DESK TO TAKE PAYMENT';
+  if (rooms.some(canTakeStaff) && staff.some(s => s.state === 'idle')) return 'TAP A ROOM WITH A PET, THEN A DOCTOR OR NURSE';
+  if (patients.some(p => p.state === 'wait') && rooms.some(canTakePatient)) return 'TAP A WAITING PET, THEN AN EMPTY EXAM ROOM';
+  if (closed) return 'THE CLINIC IS CLOSED. FINISH HELPING THE PETS!';
+  return 'WAITING FOR PETS TO ARRIVE...';
+}
+
+function drawHUD() {
+  R(0, 0, W, 16, '#1c2238'); R(0, 15, W, 1, '#3a4466');
+  text('DAY ' + day, 4, 2, '#ffd840');
+  text(clockStr(), 40, 2, '#ffffff');
+  text(closed ? 'CLOSED' : 'OPEN', 88, 2, closed ? '#ff7070' : '#6ae07a');
+  ctx.drawImage(ICON.coin, W - 92, 0);
+  text('$' + money, W - 82, 2, '#ffe080');
+  star(W - 40, 2, '#ffd840');
+  text(String(stars), W - 32, 2, '#ffffff');
+  let h = hintText();
+  if (h.length > 113) h = h.slice(0, 113);
+  text(h, 4, 9, hintT > 0 ? '#ffd8a0' : '#a8e0ff');
+}
+
+// -------------------------------------------------------------- other screens
+function drawTitle() {
+  dim();
+  panel(56, 18, 272, 222);
+  R(58, 20, 268, 50, '#3a8ad0');
+  shadowC('HAPPY PAWS', 192, 26, '#ffffff', 4);
+  shadowC('VET CLINIC', 192, 52, '#ffd840', 2);
+  const hop = Math.abs(Math.sin(time * 3)) * 6;
+  drawPet({ kind: 'dog', fur: '#c8884a', dark: '#8a5428' }, 70, 136 - hop, 3, true);
+  drawPet({ kind: 'cat', fur: '#f09040', dark: '#b85a18', cast: '#e85a9a' }, 266, 136 - Math.abs(Math.sin(time * 3 + 1)) * 6, 3, false);
+  const lines = [
+    'PETS ARE COMING TO YOUR CLINIC!',
+    '1. TAP A WAITING PET, THEN AN EXAM ROOM',
+    '2. TAP THE ROOM, THEN A DOCTOR OR NURSE',
+    '3. READ THE REPORT AND FIX THE BOO-BOO',
+    '4. TAKE PAYMENT AND SEND THEM HOME'
+  ];
+  lines.forEach((l, i) => textC(l, 192, 80 + i * 10, i ? '#30384a' : '#c03040'));
+  button(132, 140 + 6, 120, 20, 'NEW CLINIC', () => {
+    if (saved && saved.day > 1) { modal = { type: 'confirmNew' }; return; }
+    newGame();
+  }, { color: '#2a9a4a' });
+  if (saved && saved.day > 1) button(132, 172, 120, 20, 'CONTINUE DAY ' + saved.day, () => continueGame(saved), { color: '#3a8ad0' });
+  ['rabbit', 'snake', 'rat', 'tarantula'].forEach((k, i) => {
+    const sp = SPECIES[k];
+    drawPet({ kind: k, fur: sp.furs[0][0], dark: sp.furs[0][1] }, 124 + i * 36, 204 - Math.abs(Math.sin(time * 3 + i * 2)) * 4, 2, true);
+  });
+  if (modal && modal.type === 'confirmNew') {
+    dim();
+    panel(92, 80, 200, 80);
+    textC('START OVER FROM DAY 1?', 192, 94, '#30384a');
+    textC('YOUR SAVED CLINIC WILL BE GONE.', 192, 106, '#7a8090');
+    button(108, 128, 76, 20, 'YES, NEW', () => { modal = null; newGame(); }, { color: '#c05050' });
+    button(200, 128, 76, 20, 'NO', () => { modal = null; }, { color: '#7a8090' });
+  }
+}
+
+function drawDayEnd() {
+  dim();
+  panel(48, 16, 288, 228);
+  R(50, 18, 284, 24, '#2c3e66');
+  shadowC('DAY ' + (day - 1) + ' IS DONE!', 192, 23, '#ffd840', 2);
+  text('PETS HELPED: ' + today.helped, 68, 52, '#30384a');
+  text('MONEY EARNED: $' + today.earned, 68, 62, '#30384a');
+  text('STARS EARNED: ' + today.stars, 68, 72, '#30384a');
+  star(68 + textW('STARS EARNED: ' + today.stars) + 3, 72, '#e0a020');
+  if (today.left) text('PETS WHO LEFT: ' + today.left, 68, 82, '#c05050');
+  if (appointments.length) text('CAST CHECKS TOMORROW: ' + appointments.length, 200, 52, '#4878e0');
+  for (let i = 0; i < Math.min(today.helped, 12); i++) heart(200 + (i % 6) * 9, 64 + Math.floor(i / 6) * 8, '#ff4a7a');
+
+  R(60, 88, 264, 1, '#c8c0b0');
+  textC('CLINIC SHOP - YOU HAVE $' + money, 192, 92, '#2a7a3a');
+  const nurses = staffKinds.filter(k => k === 'nurse').length, docs = staffKinds.length - nurses;
+  const full = staffKinds.length >= MAX_STAFF;
+  const row = (y, label, sub, cost, can, fn) => {
+    text(label, 68, y + 2, '#30384a'); text(sub, 68, y + 10, '#7a8090');
+    button(236, y, 76, 18, can ? '$' + cost : 'NOPE', fn, { color: '#2a9a4a', disabled: !can });
+  };
+  row(102, 'HIRE A NURSE', 'YOU HAVE ' + nurses + (full ? ' - STAFF ROOM FULL' : ''), HIRE.nurse, !full && money >= HIRE.nurse, () => {
+    money -= HIRE.nurse; staffKinds.push('nurse'); sfx.cash(); writeSave();
+  });
+  row(123, 'HIRE A DOCTOR', 'YOU HAVE ' + docs + ' - DOCTORS ARE FASTER', HIRE.doctor, !full && money >= HIRE.doctor, () => {
+    money -= HIRE.doctor; staffKinds.push('doctor'); sfx.cash(); writeSave();
+  });
+  const locked = roomOpen.indexOf(false);
+  if (locked >= 0) row(144, 'OPEN EXAM ROOM ' + (locked + 1), 'ONE MORE PET AT A TIME', HIRE.room, money >= HIRE.room, () => {
+    money -= HIRE.room; roomOpen[locked] = true; sfx.cash(); writeSave();
+  });
+  else { text('ALL EXAM ROOMS ARE OPEN!', 68, 148, '#2a7a3a'); }
+  const lobbyRow = (y, key, label, sub) => {
+    if (upgrades[key]) { text(label, 68, y + 2, '#30384a'); text(sub, 68, y + 10, '#7a8090'); textC('BOUGHT!', 274, y + 6, '#2a7a3a'); return; }
+    row(y, label, sub, HIRE[key], money >= HIRE[key], () => { money -= HIRE[key]; upgrades[key] = true; buildBG(); sfx.cash(); writeSave(); });
+  };
+  lobbyRow(165, 'table', 'GAME TABLE', 'PLAY ROCK, PAPER, SCISSORS WITH PETS');
+  lobbyRow(186, 'rack', 'MAGAZINE RACK', 'A MAGAZINE KEEPS ONE FAMILY PATIENT');
+
+  button(120, 212, 144, 22, 'OPEN DAY ' + day, () => { saved = loadSave(); startDay(); }, { color: '#3a8ad0' });
+  button(56, 224, 52, 14, 'MENU', () => { state = 'title'; saved = loadSave(); themeStarted = false; playTheme(); }, { color: '#7a8090' });
+}
+
+// -------------------------------------------------------------------- input
+function toLocal(e) {
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height];
+}
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  ensureAudio();
+  playTheme();
+  const [x, y] = toLocal(e);
+  pointer.x = x; pointer.y = y; pointer.down = true;
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  for (let i = buttons.length - 1; i >= 0; i--) {
+    const b = buttons[i];
+    if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
+      if (!b.disabled) { sfx.click(); b.fn(); } else sfx.bad();
+      pointer.down = false;
+      return;
+    }
+  }
+  if (state === 'play' && !paused) {
+    if (modal && modal.type === 'mini') miniDown(modal.g, x - OX, y);
+    else if (!modal) clickWorld(x, y);
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  const [x, y] = toLocal(e);
+  const dx = x - pointer.x, dy = y - pointer.y;
+  pointer.x = x; pointer.y = y;
+  if (state === 'play' && !paused && modal && modal.type === 'mini') miniMove(modal.g, x - OX, y, dx, dy);
+});
+function release() {
+  pointer.down = false;
+  if (state === 'play' && modal && modal.type === 'mini') miniUp(modal.g);
+}
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { pointer.x = -99; pointer.y = -99; } });
+// ----------------------------------------------------------------- keyboard
+// The letter and number keys are laid over the screen like a map. Every tappable
+// spot gets the key nearest to it, and any key press snaps to the closest key
+// that is in use right now, so near misses still work.
+const KEY_ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'], KEY_SHIFT = [0, 0.5, 0.75, 1.25];
+const KEYS = {};
+KEY_ROWS.forEach((row, r) => [...row].forEach((ch, c) => { KEYS[ch] = { ch, kx: KEY_SHIFT[r] + c + 0.5, ky: r + 0.5 }; }));
+const KEY_LIST = Object.values(KEYS);
+let keyTargets = [], kbHold = null, kbTap = null;
+
+// a tappable spot: (ax, ay) picks its key, (hx, hy) is where the little key hint sits.
+// act is { tap } or { down, hold(dt, t), up } for things you press and hold
+function addTarget(ax, ay, hx, hy, act) {
+  keyTargets.push(Object.assign({ ax: ax + uiOX, ay, hx: hx + uiOX, hy }, act));
+}
+function assignKeys() {
+  const pairs = [];
+  keyTargets.forEach((t, i) => {
+    const kx = t.ax / W * 10.5, ky = t.ay / H * 4;
+    for (const k of KEY_LIST) pairs.push([Math.hypot(k.kx - kx, k.ky - ky), i, k]);
+  });
+  pairs.sort((a, b) => a[0] - b[0]);
+  const used = new Set();
+  for (const [, i, k] of pairs) {
+    const t = keyTargets[i];
+    if (t.key || used.has(k.ch)) continue;
+    t.key = k; used.add(k.ch);
+  }
+}
+function drawKeyHints() {
+  for (const t of keyTargets) {
+    if (!t.key) continue;
+    const lit = (kbHold && kbHold.ch === t.key.ch) || (kbTap && kbTap.ch === t.key.ch && time < kbTap.until);
+    const x = Math.round(Math.min(W - 7, Math.max(0, t.hx))), y = Math.round(Math.min(H - 9, Math.max(0, t.hy)));
+    R(x, y, 7, 9, '#1a1a2a');
+    R(x + 1, y + 1, 5, 7, lit ? '#ffd840' : '#3a4466');
+    text(t.key.ch, x + 2, y + 2, lit ? '#1a1a2a' : '#ffffff');
+  }
+}
+function keyTarget(ch) {
+  const k = KEYS[ch];
+  let best = null, bd = Infinity;
+  for (const t of keyTargets) if (t.key) {
+    const d = Math.hypot(t.key.kx - k.kx, t.key.ky - k.ky);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+function endHold() {
+  if (!kbHold) return;
+  const h = kbHold;
+  kbHold = null;
+  if (h.up) h.up();
+}
+
+// world spots: pets, rooms, staff, the fence sides, the fish tank
+function worldTargets() {
+  const spot = (ax, ay, hx, hy, fn) => addTarget(ax, ay, hx, hy, { tap: () => { pointer.x = ax; pointer.y = ay; fn(); } });
+  for (const r of rooms) if (r.open) spot(r.x + 48, 64, r.x + 34, 98, () => roomClick(r));
+  spot(XRAY_X + 48, 64, XRAY_X + 30, 98, clickXrayRoom);
+  for (const s of staff) if (s.state === 'idle' && !s.walking) spot(s.x, s.y - 8, s.x - 3, s.y - 27, () => clickStaff(s));
+  for (const p of patients) {
+    if ((p.state === 'wait' && !p.walking) || p.state === 'line') spot(p.x, p.y - 8, p.x - 17, p.y - 25, () => clickPatient(p));
+  }
+  if (selected && selected.type === 'patient' && selected.p.seat) {
+    const side = 1 - selected.p.seat.side, x = side ? 240 : 112;
+    spot(x, 207, x - 3, 203, () => { if (moveToSide(selected.p, side)) selected = null; });
+  }
+  if (fishHungry) spot(118, 152, 128, 133, clickTank);
+  if (upgrades.table) spot(GAME_TABLE.x + 17, GAME_TABLE.y, GAME_TABLE.x + 14, GAME_TABLE.y - 17, clickGameTable);
+  if (upgrades.rack) spot(RACK.x + 9, RACK.y + 6, RACK.x + 20, RACK.y - 6, clickRack);
+  for (const m of messes) if (!m.cleaner) spot(m.x, m.y - 3, m.x + 5, m.y - 13, () => clickMess(m));
+  if (dueCall()) spot(PHONE.x + 4, PHONE.y + 4, PHONE.x - 9, PHONE.y - 13, clickPhone);
+}
+
+// mini-game spots; holding a key drives a pretend pointer through the motion
+const vp = (x, y) => { pointer.x = x + OX; pointer.y = y; };
+function vpMove(g, x, y) {
+  const dx = x + OX - pointer.x, dy = y - pointer.y;
+  vp(x, y);
+  miniMove(g, x, y, dx, dy);
+}
+function miniTargets(g) {
+  if (g.done) return;
+  const T = (x, y, act) => addTarget(x, y, x + 7, y - 13, act);
+  const tap = (x, y) => T(x, y, { tap: () => { vp(x, y); miniDown(g, x, y); } });
+  const lift = () => { pointer.down = false; miniUp(g); };
+  const hold = (x, y, down, hold, up = lift) => T(x, y, { down, hold, up });
+  if (g.kind === 'thorn' && !g.fly) {
+    // hold to pull the thorn out along its length
+    const mx = g.bx + g.dx * 11, my = g.by + g.dy * 11;
+    hold(mx, my, () => { vp(mx, my); pointer.down = true; miniDown(g, mx, my); },
+      (dt, t) => vpMove(g, mx + g.dx * t * 90, my + g.dy * t * 90));
+  } else if (g.kind === 'clean') {
+    // hold to scrub; the sponge drifts to the nearest dirt
+    let bx = 192, by = g.wy;
+    hold(bx, by, () => { vp(bx, by); pointer.down = true; }, (dt, t) => {
+      let d = null, bd = 1e9;
+      for (const q of g.dirt) if (q.a > 0 && dist(bx, by, q.x, q.y) < bd) { bd = dist(bx, by, q.x, q.y); d = q; }
+      if (d && bd > 2) { const s = Math.min(1, 110 * dt / bd); bx += (d.x - bx) * s; by += (d.y - by) * s; }
+      vpMove(g, bx + Math.cos(t * 16) * 7, by + Math.sin(t * 16) * 5);
+    }, () => { pointer.down = false; });
+  } else if (g.kind === 'tick') {
+    // hold to pull each tick away from the leg
+    for (const t of g.ticks) if (!t.off) {
+      const sx = t.x, sy = t.y, ox = sx < 192 ? -0.7 : 0.7;
+      hold(sx, sy, () => { vp(sx, sy); pointer.down = true; miniDown(g, sx, sy); },
+        (dt, k) => { if (g.grab && g.grab.t === t) vpMove(g, sx + ox * k * 90, sy - 0.7 * k * 90); });
+    }
+  } else if (g.kind === 'flea') {
+    for (const f of g.fleas) if (!f.got) T(f.x, f.y, { tap: () => { vp(f.x, f.y); miniDown(g, f.x, f.y); } });
+  } else if (g.kind === 'rub') {
+    // hold to rub; the cream drifts to the nearest sore toe
+    let bx = 192, by = 110;
+    hold(bx, by, () => { vp(bx, by); pointer.down = true; }, (dt, t) => {
+      let d = null, bd = 1e9;
+      for (const q of g.toes) if (q.a > 0 && dist(bx, by, q.x, q.y) < bd) { bd = dist(bx, by, q.x, q.y); d = q; }
+      if (d && bd > 2) { const s = Math.min(1, 110 * dt / bd); bx += (d.x - bx) * s; by += (d.y - by) * s; }
+      vpMove(g, bx + Math.cos(t * 16) * 6, by + Math.sin(t * 16) * 5);
+    }, () => { pointer.down = false; });
+  } else if (g.kind === 'listen') {
+    for (const s of g.spots) if (!s.ok) hold(s.x, s.y, () => { vp(s.x, s.y); pointer.down = true; }, null, () => { pointer.down = false; });
+  } else if (g.kind === 'bandage') {
+    const q = g.pts[g.n];
+    if (q) tap(q.x, q.y);
+  } else if (g.kind === 'drops') {
+    tap(EAR_X, EAR_Y);
+  } else if (g.kind === 'review') {
+    for (const s of g.spots) if (!s.ok) tap(192, s.y);
+  } else if (g.kind === 'cast' && g.phase === 'wrap') {
+    // hold to wrap, layer after layer
+    const segY = () => CAST_BOT - g.seg * CAST_H - CAST_H / 2;
+    hold(192, segY(), () => { vp(192, segY()); pointer.down = true; },
+      (dt, t) => vp(192 + Math.round(Math.sin(t * 18) * 8), segY()), () => { pointer.down = false; });
+  } else if (g.kind === 'uncast' && !g.splitting) {
+    // hold to run the saw down the cast
+    hold(192, g.cutY, () => { vp(192, g.cutY); pointer.down = true; },
+      dt => vp(192, Math.min(CAST_BOT, g.cutY + 1 + 65 * dt)), () => { pointer.down = false; });
+  } else if (g.kind === 'medicine') {
+    if (g.phase === 'fill') {
+      // hold to fill, let go at the line
+      hold(317, 115, () => { vp(317, 115); pointer.down = true; miniDown(g, 317, 115); });
+    } else {
+      // hold to carry the dropper to the mouth
+      const sx = g.sx, sy = g.sy;
+      hold(sx, sy, () => { vp(sx, sy); pointer.down = true; miniDown(g, sx, sy); }, dt => {
+        if (!g.grab) return;
+        const tx = g.mouthX + 34, ty = g.mouthY, d = dist(g.sx, g.sy, tx, ty), s = Math.min(1, 120 * dt / Math.max(d, 1));
+        vpMove(g, g.sx + (tx - g.sx) * s, g.sy + (ty - g.sy) * s);
+      });
+    }
+  } else if (g.kind === 'xray') {
+    // a few spots on the pet; pick the sore one
+    for (const [x, y] of xrayCands(g)) {
+      if (g.phase === 'aim') T(x, y, { tap: () => { vp(x, y); g.cam = { x, y }; sfx.click(); } });
+      else tap(x, y);
+    }
+  }
+}
+function xrayCands(g) {
+  if (g.cands) return g.cands;
+  const rows = SPECIES[g.pet.kind].rows, list = [g.spot], cells = [];
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < rows[r].length; c++) if (rows[r][c] !== '.') cells.push([c, r]);
+  cells.sort(() => Math.random() - 0.5);
+  for (const c of cells) {
+    if (list.length >= 6) break;
+    if (list.every(q => Math.hypot(q[0] - c[0], q[1] - c[1]) >= 4)) list.push(c);
+  }
+  g.cands = list.map(([c, r]) => [XP + c * 10 + 5, XY + r * 10 + 5]);
+  return g.cands;
+}
+
+addEventListener('keydown', e => {
+  if (e.code === 'Escape' && state === 'play') { togglePause(); return; }
+  const m = /^(?:Key|Digit)([A-Z0-9])$/.exec(e.code);
+  if (!m || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  ensureAudio();
+  playTheme();
+  const t = keyTarget(m[1]);
+  if (!t) return;
+  endHold();
+  if (t.tap) { kbTap = { ch: t.key.ch, until: time + 0.18 }; t.tap(); }
+  else { kbHold = { code: e.code, ch: t.key.ch, t: 0, hold: t.hold, up: t.up, g: modal && modal.g }; if (t.down) t.down(); }
+});
+addEventListener('keyup', e => { if (kbHold && e.code === kbHold.code) endHold(); });
+addEventListener('blur', endHold);
+function updateHold(dt) {
+  if (!kbHold) return;
+  if (state !== 'play' || !modal || modal.g !== kbHold.g) { endHold(); return; }
+  kbHold.t += dt;
+  if (kbHold.hold) kbHold.hold(dt, kbHold.t);
+}
+
+// -------------------------------------------------------------------- pause
+// Escape or the little button in the top-right corner. Paused is spelled PAWSED.
+let paused = false;
+function togglePause() {
+  paused = !paused;
+  endHold();
+  sfx.click();
+}
+function pauseButton() {
+  const x = W - 15, y = 1, hover = pointer.x >= x && pointer.x < x + 14 && pointer.y >= y && pointer.y < y + 14;
+  R(x, y, 14, 14, '#1a1a2a');
+  R(x + 1, y + 1, 12, 12, hover ? '#5aa8f0' : '#3a8ad0');
+  R(x + 4, y + 3, 2, 8, '#ffffff'); R(x + 8, y + 3, 2, 8, '#ffffff');
+  buttons.push({ x, y, w: 14, h: 14, fn: togglePause });
+}
+function paw(x, y, col) {
+  R(x + 2, y + 4, 6, 5, col); R(x + 3, y + 3, 4, 7, col);
+  R(x, y + 1, 2, 3, col); R(x + 3, y - 1, 2, 3, col); R(x + 6, y - 1, 2, 3, col); R(x + 9, y + 1, 2, 3, col);
+}
+function drawPaused() {
+  dim();
+  panel(102, 74, 180, 104);
+  shadowC('PAWSED', 192, 88, '#ffd840', 4);
+  paw(116, 90, '#c8884a'); paw(258, 90, '#c8884a');
+  textC('THE PETS ARE TAKING A NAP', 192, 122, '#30384a');
+  textC('PRESS ESC TO KEEP PLAYING', 192, 132, '#7a8090');
+  button(142, 148, 100, 20, 'KEEP PLAYING', togglePause, { color: '#2a9a4a' });
+}
+
+// --------------------------------------------------------------------- loop
+function draw() {
+  buttons = []; keyTargets = [];
+  canvas.style.cursor = state === 'play' && modal && modal.type === 'mini' ? 'none' : 'default';
+  if (state === 'title') { ctx.drawImage(bg, 0, 0); withUI(drawTitle); }
+  else if (state === 'dayEnd') { ctx.drawImage(bg, 0, 0); withUI(drawDayEnd); }
+  else if (modal && modal.type === 'mini') { const g = modal.g; withUI(() => { drawMini(g); miniTargets(g); }); }
+  else {
+    drawWorld();
+    drawHUD();
+    if (!modal) worldTargets();
+    if (modal && modal.type === 'report') withUI(drawReport);
+    if (modal && modal.type === 'pay') withUI(drawPay);
+    if (modal && modal.type === 'call') withUI(drawCall);
+    if (modal && modal.type === 'rps') withUI(drawRps);
+  }
+  if (state === 'play') {
+    if (paused) { buttons = []; keyTargets = []; withUI(drawPaused); }
+    else pauseButton();
+  }
+  assignKeys();
+  drawKeyHints();
+}
+
+buildBG();
+let last = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!paused) time += dt;
+  if (state === 'play' && !paused) {
+    if (!modal) update(dt);
+    else if (modal.type === 'mini') { updateHold(dt); if (modal && modal.type === 'mini') miniUpdate(modal.g, dt); }
+    else if (modal.type === 'pay') updatePay(dt);
+    else if (modal.type === 'call') updateCall(dt);
+    else if (modal.type === 'rps') updateRps(dt);
+  }
+  draw();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+playTheme();
+</script>
+</body>
+</html>

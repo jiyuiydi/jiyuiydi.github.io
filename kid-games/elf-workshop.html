@@ -115,11 +115,19 @@
   #overlay .card { max-width: 94vw; max-height: 92vh; overflow: auto; }
   #fitBtn { display: none; }
   /* the day's card: title and bullets, left-aligned, with the countdown pinned in the corner */
-  #overlay .card.intro { text-align: left; width: 520px; padding: 18px 24px 16px; }
+  #overlay .card.intro { text-align: left; width: 580px; padding: 18px 24px 16px; }
   #overlay .card.intro h2 { margin: 2px 0 8px; font-size: 26px; line-height: 1.15; }
   #overlay .card.intro .todo { margin: 0 0 14px; padding-left: 22px; font-size: 18px; line-height: 1.35; }
   #overlay .card.intro .todo li { margin: 3px 0; }
   #overlay .card.intro .todo li::marker { color: #a3222d; }
+  /* production chains: pictures twice the height of a line of text, with arrows between */
+  .chain { display: inline-flex; flex-wrap: wrap; align-items: center; vertical-align: middle; }
+  .chain > span { display: inline-flex; align-items: center; }   /* (an arrow stays with the picture after it) */
+  .chain img { height: 2.6em; width: 2.6em; }
+  .chain .cj { font-weight: 800; color: #7a5a48; margin: 0 1px; }
+  /* a line that's a chain: its bullet dot in the middle of the pictures, not down at their feet */
+  .todo li.ch { list-style: none; }
+  .chain .dot { color: #a3222d; margin-left: -0.85em; width: 0.85em; font-weight: 700; }
   #overlay .pauseTodo { text-align: left; max-width: 460px; margin: 0 auto 14px; font-size: 15px; }
   #overlay .pauseTodo .todo { margin: 4px 0 0; padding-left: 22px; line-height: 1.3; }
   #overlay .pauseTodo .todo li::marker { color: #a3222d; }
@@ -1214,7 +1222,7 @@ obstacles.forEach(computeBody);
 // Santa's landing pad, flat on the floor along the front wall: no machines may stand on it, but
 // elves step straight over it (it's where they wait with nothing to do). It can be moved like
 // a machine (the sleigh lands wherever it is) but never put away.
-const LANDING_T = { tx: 8, ty: ROWS - 1, tw: 8, th: 1 };   // the bottom row, in the middle (long enough for the sleigh and its team)
+const LANDING_T = { tx: 8, ty: ROWS - 2, tw: 8, th: 1 };   // one row up from the bottom, in the middle (long enough for the sleigh and its team)
 const runway = finishPlace({ ...placed(LANDING_T), kind: 'runway', runway: true, name: 'Sleigh Landing', id: 'runway',
               help: 'Sleigh Landing — the sleigh lands here at the end of the day, and the elves carry the Toy Bag aboard and tomorrow’s letters off. Drag it to move it (the sleigh lands wherever it is)' });
 runway.home0 = { tx: LANDING_T.tx, ty: LANDING_T.ty };
@@ -2348,7 +2356,8 @@ function updateTossed(dt) {
   for (const it of items) {
     if (it.state !== 'tossed') continue;
     it.t += dt / (it.dur || 0.35); it.a += (it.spin ?? 10) * dt;
-    if (it.t >= 1) { it.t = 1; if (!deposit(it, it.dest)) reject(it, it.dest); }
+    // (a piece in the air keeps the spot it was picked up from: it lands where it was thrown)
+    if (it.t >= 1) { it.t = 1; it.x = it.ex; it.y = it.ey; if (!deposit(it, it.dest)) reject(it, it.dest); }
   }
 }
 
@@ -2569,7 +2578,8 @@ function machineSpot(st, e) {
 const workSpot = (st, e) => st === bag ? { x: bag.cx + ((e ? e.id : 0) % 3 - 1) * 20, y: bag.y - 16 }
   : st.kind === 'bin' ? { ...binCs.find(c => c.obj === st).approach(), y: st.cy + 4 + ((e ? e.id : 0) % 3 - 1) * 14 }
   : machineSpot(st, e);
-const jobName = t => t === 'bag' ? 'Toy Bag' : t === 'bin' ? 'Trash Can' : t === 'hopper' ? 'Hoppers' : STATION_TYPES[t].name;
+const jobName = t => t === 'bag' ? 'Toy Bag' : t === 'bin' ? 'Trash Can' : t === 'hopper' ? 'Hoppers' : t === 'crate' ? 'Unpacking crates'
+  : STATION_TYPES[t] ? STATION_TYPES[t].name : t;   // (never crash over a name)
 // Does this station have room for a piece of this material right now?
 const wants = (st, m) => st === bag ? !!MATS[m].gift && wishOpen(MATS[m].gift) : st.elfWants ? st.elfWants(st, m) : emptySlots(st).some(k => st.slots[k](m, st));
 // Places to stand around the cocoa pot (wherever it's been moved): only the sides with open
@@ -3516,7 +3526,7 @@ function drawGiftHopper(h) {
   kinds.forEach((m, i) => {
     const cx = x + 8 + cw * (i % cols + 0.5), cy = top + 5 + chh * (Math.floor(i / cols) + 0.5);
     if (m === next) { ctx.fillStyle = '#ffd84a55'; ctx.beginPath(); ctx.ellipse(cx, cy, cw * 0.46, chh * 0.44, 0, 0, 7); ctx.fill(); }
-    drawMat(m, cx - 3, cy + 2, 0, sc);
+    drawMat(WISH_ICON[bagGift(m)] || m, cx - 3, cy + 2, 0, sc);   // (shown unwrapped, so you can see what's in there)
     const label = '×' + n[m], lx = cx + cw / 2 - 2, ly = cy + chh / 2 - 2;
     ctx.lineWidth = 3; ctx.strokeStyle = '#163222'; ctx.strokeText(label, lx, ly);
     ctx.fillStyle = '#fff'; ctx.fillText(label, lx, ly);
@@ -3852,13 +3862,28 @@ function drawMMDecor(st, { topY, topH }) {
   for (let gx = -34 + slide; gx < 34; gx += 8) { ctx.moveTo(cx + gx, cy - 20); ctx.lineTo(cx + gx, cy + 20); }
   for (let gy = -16; gy < 20; gy += 8) { ctx.moveTo(cx - 34, cy + gy); ctx.lineTo(cx + 34, cy + gy); }
   ctx.stroke();
-  // a gear and a little machine sketched on the sheet
-  ctx.strokeStyle = '#e8f0ff'; ctx.lineWidth = 1.5;
-  ctx.save(); ctx.translate(cx - 14, cy - 2); ctx.rotate(performance.now() / (busy ? 300 : 2500));
-  ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? 8 : 10.5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, 0, 3, 0, 7); ctx.stroke(); ctx.restore();
-  ctx.setLineDash([3, 2]); roundRect(cx + 2, cy - 10, 22, 18, 3); ctx.stroke(); ctx.setLineDash([]);
-  ctx.beginPath(); ctx.moveTo(cx + 2, cy - 3); ctx.lineTo(cx + 24, cy - 3); ctx.stroke();
+  // sketched on the sheet: a wish cloud (any wish) → the machine that makes it
+  ctx.strokeStyle = '#e8f0ff'; ctx.fillStyle = '#e8f0ff'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+  const wx = cx - 19, wy = cy - 3;
+  ctx.beginPath();   // the cloud: puffs round the edge, like the wishes over the Toy Bag
+  for (const [px, py, r] of [[-8, 1, 5.5], [-3, -4, 6], [4, -3, 5.5], [8, 2, 5], [3, 6, 5], [-4, 6, 5]]) { ctx.moveTo(wx + px + r, wy + py); ctx.arc(wx + px, wy + py, r, 0, 7); }
+  ctx.save(); ctx.strokeStyle = '#0f2040'; ctx.fillStyle = '#ffffff'; ctx.stroke(); ctx.fill(); ctx.restore();   // (white, just like a real wish; the fill hides the inner arcs)
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(wx - 9, wy + 13, 1.8, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(wx - 12, wy + 17, 1.1, 0, 7); ctx.fill();   // the little thought-bubbles
+  ctx.strokeStyle = '#e8f0ff'; ctx.fillStyle = '#e8f0ff'; ctx.lineWidth = 1.5;   // (back to blueprint ink)
+  // the arrow: its dashes march along while it's printing
+  const ax = cx - 5, ad = busy ? (performance.now() / 60) % 6 : 0;
+  ctx.setLineDash([3, 3]); ctx.lineDashOffset = -ad;
+  ctx.beginPath(); ctx.moveTo(ax, cy); ctx.lineTo(ax + 9, cy); ctx.stroke();
+  ctx.setLineDash([]); ctx.lineDashOffset = 0;
+  ctx.beginPath(); ctx.moveTo(ax + 8, cy - 4); ctx.lineTo(ax + 13, cy); ctx.lineTo(ax + 8, cy + 4); ctx.closePath(); ctx.fill();
+  // the machine: a box with a hopper on top, a chute, and a gear turning in its side
+  const mx = cx + 19, my = cy + 2;
+  roundRect(mx - 10, my - 8, 20, 16, 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(mx - 7, my - 8); ctx.lineTo(mx - 9, my - 14); ctx.lineTo(mx + 1, my - 14); ctx.lineTo(mx - 1, my - 8); ctx.stroke();   // hopper
+  ctx.beginPath(); ctx.moveTo(mx + 10, my + 3); ctx.lineTo(mx + 14, my + 3); ctx.lineTo(mx + 14, my + 8); ctx.stroke();   // chute
+  ctx.save(); ctx.translate(mx + 3, my); ctx.rotate(performance.now() / (busy ? 300 : 2500));
+  ctx.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = i % 2 ? 3.6 : 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.stroke();
+  ctx.restore();
   ctx.restore();
   // the roller along the front edge
   roundRect(cx - 30, cy + 17, 60, 7, 3.5); ctx.fillStyle = '#c9ced8'; ctx.fill(); ctx.strokeStyle = '#0f2040'; ctx.lineWidth = 1.5; ctx.stroke();
@@ -4304,6 +4329,52 @@ function dreamSprite(key) {
   } finally { ctx = main; }
   return (dreamSprites[key] = c);
 }
+// --- Pictures for the production chains on the intro and pause cards. A chain is written like
+// 'rubber > @press > ball > @boxer > @wrap > @bag': a material by its name, a machine with an @
+// (with its pattern after a colon: @cutter:stocking), > for an arrow and + for a plus. Every
+// picture is cropped to what's drawn and scaled to the same size, whatever it is.
+const chainIcons = {};
+function chainIcon(tok) {
+  if (chainIcons[tok]) return chainIcons[tok];
+  const R = 3, S = 110 * R, c = document.createElement('canvas'); c.width = c.height = S;
+  const main = ctx; ctx = c.getContext('2d');
+  try {
+    ctx.scale(R, R); ctx.translate(55, 55);
+    if (tok === '@bag') drawSack(0, 16);
+    else if (tok[0] === '@') {
+      const [type, mode] = tok.slice(1).split(':');
+      const g = makeStation(type, 0, 0, 'L'), b = g.body;
+      if (mode) setMode(g, mode);
+      ctx.scale(0.9, 0.9); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2)); drawStation(g);
+    } else drawMat(tok, 0, 0, 0, 2.4, 4, 'L');
+  } finally { ctx = main; }
+  // crop to what was drawn, then fit it into a square
+  const d = c.getContext('2d').getImageData(0, 0, S, S).data;
+  let x0 = S, y0 = S, x1 = -1, y1 = -1;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (d[(y * S + x) * 4 + 3] > 24) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  const out = document.createElement('canvas'), N = 96; out.width = out.height = N;
+  if (x1 >= 0) {
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, k = (N - 4) / Math.max(w, h);
+    out.getContext('2d').drawImage(c, x0, y0, w, h, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
+  }
+  return (chainIcons[tok] = out.toDataURL());
+}
+const chainName = tok => tok === '@bag' ? 'Toy Bag' : tok[0] === '@' ? STATION_TYPES[tok.slice(1).split(':')[0]].name : MATS[tok].name.split(' — ')[0];
+function chainHTML(s, dot = false) {
+  const p = s.split(/\s*([>+])\s*/), pic = t => `<img src="${chainIcon(t)}" alt="${chainName(t)}" title="${chainName(t)}">`;
+  let html = (dot ? '<span class="dot">•</span>' : '') + `<span>${pic(p[0])}</span>`;
+  for (let i = 1; i < p.length; i += 2) html += `<span><span class="cj">${p[i] === '>' ? '→' : '+'}</span>${pic(p[i + 1])}</span>`;
+  return `<span class="chain">${html}</span>`;
+}
+// A level bullet: plain text, or { label, chain, after } for a production chain. A chain with no
+// words before it carries its own bullet dot, so the dot sits in the middle of the pictures and
+// goes wherever they go (below the day note, onto a new line).
+const bulletHTML = b => typeof b === 'string' ? b : `${b.label ? b.label + ' ' : ''}${chainHTML(b.chain, !b.label)}${b.after ? ' ' + b.after : ''}`;
+const bulletLI = b => `<li${typeof b !== 'string' && !b.label ? ' class="ch"' : ''}>${bulletHTML(b)}</li>`;
+const chain = (label, s, after = '') => ({ label, chain: s, after });
+
 function drawDreams() {
   for (const e of bed.sleepers) {
     if (!e.dream || !e.headAt) continue;
@@ -5969,9 +6040,15 @@ function drawSanta(x, y) {   // (x, y) = where he sits
   ctx.beginPath(); ctx.moveTo(x - 6, y - 28); ctx.quadraticCurveTo(x + 3, y - 6, x + 11, y - 28); ctx.quadraticCurveTo(x + 3, y - 23, x - 6, y - 28); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#2b1d1a'; ctx.beginPath(); ctx.arc(x + 5, y - 31, 1, 0, 7); ctx.fill();
   ctx.fillStyle = '#e0857a'; ctx.beginPath(); ctx.arc(x + 8.5, y - 28.5, 1.8, 0, 7); ctx.fill();
-  ctx.fillStyle = '#c8333f'; ctx.beginPath(); ctx.moveTo(x - 6, y - 34); ctx.quadraticCurveTo(x - 4, y - 46, x - 14, y - 40); ctx.lineTo(x + 10, y - 34); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#fbf8f2'; ctx.beginPath(); ctx.arc(x - 14, y - 40, 3, 0, 7); ctx.fill();
-  roundRect(x - 7, y - 37, 18, 5, 2.5); ctx.fill();
+  // his hat: a tall crown that flops back behind him to the bobble
+  ctx.fillStyle = '#c8333f'; ctx.strokeStyle = '#5e1820'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(x - 7, y - 35);
+  ctx.quadraticCurveTo(x - 8, y - 46, x - 16, y - 47);   // the back edge, curling down to the tip
+  ctx.quadraticCurveTo(x + 2, y - 60, x + 11, y - 35);   // over the top of the crown and down the front
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fbf8f2'; ctx.strokeStyle = '#cfc7b8'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(x - 16, y - 47, 3.2, 0, 7); ctx.fill(); ctx.stroke();
+  roundRect(x - 8, y - 38, 20, 5.5, 2.75); ctx.fill(); ctx.stroke();
 }
 
 function drawSack(x, y) {   // the Toy Bag riding on the sleigh
@@ -6192,12 +6269,12 @@ const LEVEL0 = { title: 'Dear Santa', add: ['opener', 'nicelist', 'bins'], quota
   bullets: ['tap the Letters hopper to eject a letter', 'drag items to the next appropriate work station', 'tap a work station multiple times to do work'] };
 const LEVELS = [
   { title: 'Children wish it, elves dish it', add: ['cocoa', 'hopper:rubber', 'press', 'boxer', 'wrap'], quota: { ball: 3 },
-    bullets: ['tap the hopper to eject raw material', 'rubber → stamper → ball → box → wrap → bag'] },
+    bullets: ['tap the hopper to eject raw material', chain('', 'rubber > @press > ball > @boxer > @wrap > @bag')] },
   { title: 'Elf School', add: ['bed', 'hopper:wood', 'paint', 'assembly'], quota: { ball: 6, set: 3 },
-    bullets: ['move an elf to a work station, then tap that station while they watch: they’ll learn the job', 'wood → paint → assemble → wrap → bag'] },
+    bullets: ['move an elf to a work station, then tap that station while they watch: they’ll learn the job', chain('', 'wood > @paint > @assembly > @wrap > @bag')] },
   { title: 'Naughty or Nice', add: ['turn'], quota: { ball: 20, set: 8, naughty: 6 },
     bullets: ['pull a yellow chute tab to lay a conveyor belt',
-              'naughty children get coal from fireplace: coal → box → bag',
+              chain('naughty children get coal from the fireplace:', 'coal > @boxer > @bag'),
               'watch out for Rascal, the naughty elf'] },
   // A day off from balls and block sets: the floor is cleared for the soft toys — teddies and
   // candy stockings — and the new machines arrive in crates (crated: true) to be unpacked, by
@@ -6210,18 +6287,15 @@ const LEVELS = [
     at: { cloth: [[4, 2], [18, 2]], cutter: [[4, 5], [18, 5]], sew: [[4, 8], [18, 8]], stuffing: [[1, 8]], sugar: [[21, 5]], candy: [[21, 8]] },
     modes: { cutter: [null, 'stocking'] },
     quota: { bear: 10, stocking: 8, naughty: 6 },
-    bullets: ['the workshop is retooled for soft toys: no balls or block sets today',
-              'cloth → Cutting Station → bear cutout; + stuffing → Sewing → teddy → box → wrap → bag',
-              'the new machines arrive in crates: tap a crate to unpack it — or drop an elf on one and unpack it while they watch, and they’ll unpack the rest',
-              'stockings: one Cutting Station comes set to the stocking pattern',
-              'sugar → Candy Machine → candy; stocking cutout + candy → Sewing → candy stocking → bag (no box or wrap)',
-              'new: the Gift hopper keeps spare gifts for later — tap it for the one most wished for'] },
+    bullets: ['tap a crate to unpack it — or teach an elf, who’ll unpack the rest',
+              chain('', 'cloth > @cutter:bear + stuffing > @sew > teddy > @boxer > @wrap > @bag'),
+              chain('', 'sugar > @candy > candy'),
+              chain('', 'cloth > @cutter:stocking + candy > @sew > stocking > @bag')] },
   { title: 'The Big Night', add: ['mm', 'vacuum', 'stool'], quota: { ball: 24, bear: 8, set: 10, stocking: 8, car: 6, piano: 1, naughty: 8 },
-    bullets: ['new: the Machine Machine — drop a wish cloud on it for the plans to make that toy (machines, hoppers and pattern cards), or a machine to copy it; drag a schematic onto the floor and unpack its crate',
-              'new: a Vacuum sucks up loose pieces around it',
-              'new patterns: car body (Cutting Station), wheels (Rubber Stamp) and toy car (Assembly Table)',
-              'painted car body + wheels → Assembly Table → toy car',
-              'piano: wood → Cutting Station (piano keys pattern) → paint → Assembly Table, one key at a time'] },
+    bullets: ['drop a wish cloud on the Machine Machine to get what you need to make that toy',
+              chain('', 'rubber > @press:tire > wheels'),
+              chain('', 'wood > @cutter:carbody > @paint + wheels > @assembly:car > car_r'),
+              chain('', 'wood > @cutter:pianokeys > @paint > @assembly:piano > piano', 'one key at a time')] },
 ];
 const MAX_LEVEL = LEVELS.length;
 const levelDef = n => n === 0 ? LEVEL0 : LEVELS[Math.min(n, MAX_LEVEL) - 1];
@@ -6429,7 +6503,7 @@ function showLevelIntro(n) {
   showCard('intro', `
     <div class="daynote">${note}</div>
     <h2>${levelTitle(n)}</h2>
-    <ul class="todo">${bullets.map(t => `<li>${t}</li>`).join('')}</ul>
+    <ul class="todo">${bullets.map(bulletLI).join('')}</ul>
     <button id="nextBtn">Start →</button>`);
   $('card').classList.add('intro');
   $('nextBtn').onclick = () => { audio(); closeCard(); };
@@ -6437,7 +6511,7 @@ function showLevelIntro(n) {
 function showPause() {
   const other = players === 1 ? 2 : 1;
   showCard('pause', `<h2>⏸ Paused</h2><p style="margin:0 0 12px">${inApp ? 'Tap Resume' : 'Press Esc or tap Resume'} to carry on.</p>
-    <div class="pauseTodo"><b>Today: ${levelTitle(round.n)}</b><ul class="todo">${levelBullets(round.n).map(t => `<li>${t}</li>`).join('')}</ul></div>
+    <div class="pauseTodo"><b>Today: ${levelTitle(round.n)}</b><ul class="todo">${levelBullets(round.n).map(bulletLI).join('')}</ul></div>
     <button id="nextBtn">Resume</button>
     <p style="margin:16px 0 0;font-size:14px"><button id="modeBtn">${other === 1 ? '☝️ Switch to 1-finger' : '☝️☝️ Switch to 2-finger'}</button><br><small>restarts this level</small></p>
     <p style="margin:12px 0 0;font-size:14px"><button id="resetBtn">🔄 Start the game over</button><br><small>back to the first day</small></p>`);
