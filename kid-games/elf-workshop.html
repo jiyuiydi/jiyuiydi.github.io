@@ -98,9 +98,26 @@
   #overlay td { padding: 2px 10px; text-align: left; }
   #overlay td:last-child { text-align: right; }
   #overlay .sideL { color: #6a3d9a; } #overlay .sideR { color: #1f7a3f; }
-  #overlay .bonus { font-size: 15px; margin: 6px 0 14px; line-height: 1.6; }
-  #overlay .bonus .got { color: #b8860b; }
-  #overlay .bonus .miss { color: #9a8a7a; }
+  /* The day's tally: a highlight runs down it, and the rows that earned something for the tree
+     get it in the reward column, with a pop and a burst of sparkles. */
+  #overlay table.tally td { transition: background .2s; }
+  #overlay table.tally tr.scan td { background: #ffe07a88; }
+  #overlay table.tally td.rw { width: 2.2em; min-width: 2.2em; padding: 0 4px; text-align: center; position: relative; height: 1.6em; white-space: nowrap; }
+  #overlay td.rw img { height: 1.9em; margin: -0.3em 0; vertical-align: middle; }
+  #overlay td.rw img.pop { animation: rwPop .55s cubic-bezier(.3,1.6,.5,1) both; }
+  #overlay td.rw img.missed { filter: grayscale(1); opacity: .28; animation: rwFade .4s both; }
+  #overlay td.rw .spark { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%;
+    background: #ffd84a; box-shadow: 0 0 6px #fff3b0; pointer-events: none; animation: rwSpark .65s ease-out forwards; }
+  @media (max-height: 460px) {   /* a phone on its side: the tally card fits without scrolling */
+    #overlay .card:has(table.tally) { padding: 8px 18px; }
+    #overlay .card:has(table.tally) h2 { margin-bottom: 4px; font-size: 20px; }
+    #overlay .card:has(table.tally) p { margin-bottom: 3px !important; font-size: 14px; }
+    #overlay table.tally { font-size: 14px; margin-bottom: 6px; }
+    #overlay table.tally td { padding-top: 0; padding-bottom: 0; }
+  }
+  @keyframes rwPop { 0% { transform: scale(0) rotate(-30deg); } 100% { transform: scale(1) rotate(0); } }
+  @keyframes rwFade { from { opacity: 0; } }
+  @keyframes rwSpark { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
   #overlay .news {
     font-size: 30px; font-weight: 700; line-height: 1.2; color: #a3222d; max-width: 520px; margin: 4px auto 16px;
     animation: pulse 1.4s infinite;
@@ -327,10 +344,16 @@ const MATS = {
   note:      { name: 'Opened letter — read it at the Letter Reading station', r: 12, keep: true, noVac: true },
   // A tidy workshop earns a bauble for the Christmas tree (see ORNAMENTS): the sleigh drops
   // it on the floor and it's the players' to hang. Never mess, never trash, never hoovered.
-  ornament_r: { name: 'Tree ornament — hang it on the Christmas tree!', r: 10, keep: true, noVac: true, ornament: '#d8333f' },
-  ornament_y: { name: 'Tree ornament — hang it on the Christmas tree!', r: 10, keep: true, noVac: true, ornament: '#f2c230' },
-  ornament_b: { name: 'Tree ornament — hang it on the Christmas tree!', r: 10, keep: true, noVac: true, ornament: '#3a78d0' },
-  ornament_s: { name: 'Tree ornament — hang it on the Christmas tree!', r: 10, keep: true, noVac: true, ornament: '#c0c4ca' },
+  ornament_r: { name: 'Tree ornament — hang it on the Christmas tree!', r: 20, keep: true, noVac: true, ornament: '#d8333f' },
+  ornament_y: { name: 'Tree ornament — hang it on the Christmas tree!', r: 20, keep: true, noVac: true, ornament: '#f2c230' },
+  ornament_b: { name: 'Tree ornament — hang it on the Christmas tree!', r: 20, keep: true, noVac: true, ornament: '#3a78d0' },
+  ornament_s: { name: 'Tree ornament — hang it on the Christmas tree!', r: 20, keep: true, noVac: true, ornament: '#c0c4ca' },
+  // ...and a lean day earns light bulbs for the tree's bare strands (see BULBS), dropped the same way.
+  bulb_r: { name: 'Light bulb — put it on the Christmas tree’s lights!', r: 16, keep: true, noVac: true, bulb: '#ff5a5a' },
+  bulb_y: { name: 'Light bulb — put it on the Christmas tree’s lights!', r: 16, keep: true, noVac: true, bulb: '#ffd84a' },
+  bulb_b: { name: 'Light bulb — put it on the Christmas tree’s lights!', r: 16, keep: true, noVac: true, bulb: '#5ad1ff' },
+  bulb_g: { name: 'Light bulb — put it on the Christmas tree’s lights!', r: 16, keep: true, noVac: true, bulb: '#8cff6a' },
+  bulb_p: { name: 'Light bulb — put it on the Christmas tree’s lights!', r: 16, keep: true, noVac: true, bulb: '#ff9af0' },
   treestar:   { name: 'The star for the top of the tree', r: 12, keep: true, noVac: true },
 };
 const TOYS = { ball: 'Balls', bear: 'Teddies', set: 'Block sets', stocking: 'Stockings', car: 'Cars', piano: 'Pianos', naughty: 'Naughty' };
@@ -481,6 +504,12 @@ function drawTemplate(kind, x, y, sc = 1, a = 0) {
   roundRect(-17, -21, 34, 42, 3); ctx.fillStyle = '#f1e2b8'; ctx.fill(); ctx.strokeStyle = '#7a5a2a'; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.fillStyle = '#7a5a2a88'; ctx.beginPath(); ctx.arc(0, -16.5, 2.2, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(0, 3);
+  patternShape(kind);
+  ctx.restore();
+  ctx.restore();
+}
+// The dashed blueprint of what a pattern makes, centred on the origin (about 28×30), without its card.
+function patternShape(kind) {
   if (kind === 'bear') { ctx.scale(0.95, 0.95); bearSilhouette('#e3ecf8', '#2f5fa8'); }
   else if (kind === 'stocking') { ctx.translate(-2, 0); stockingPath(); dashedOutline(); }
   else if (kind === 'ball') { ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); dashedOutline(); ctx.fillStyle = '#2f5fa855'; ctx.fillRect(-11, -3, 22, 6); }
@@ -504,8 +533,6 @@ function drawTemplate(kind, x, y, sc = 1, a = 0) {
     ctx.translate(0, -2); carPath(); dashedOutline();
     for (const wx of [-8, 8]) { ctx.beginPath(); ctx.arc(wx, 6, 4.2, 0, 7); ctx.fillStyle = '#2f5fa8'; ctx.fill(); ctx.beginPath(); ctx.arc(wx, 6, 1.6, 0, 7); ctx.fillStyle = '#e3ecf8'; ctx.fill(); }
   }
-  ctx.restore();
-  ctx.restore();
 }
 
 function bow(col, ink) {
@@ -575,7 +602,7 @@ const SCRAP_BITS = [[-5, -3, 0.3, '#a8797b'], [3, -5, 2.0, '#d9d1c6'], [6, 1, 1.
 function drawMat(mat, x, y, a, sc = 1, stage = 4, side = null) {
   ctx.lineJoin = 'round';
   const m = MATS[mat];
-  if (m.card) return drawTemplate(m.card, x, y, sc * 0.6, a);
+  if (m.card) return drawTemplate(m.card, x, y, sc * 0.9, a);   // (big enough to make out on a phone)
   if (m.plan) return drawSchematic(m.plan, x, y, a, sc);
   if (mat === 'wood') {
     slab(x, y, a, sc, 22, 22, 3, 4, '#dca469', '#9a632e', '#4e2f14', woodGrain('#b97f40'));
@@ -790,13 +817,23 @@ function drawMat(mat, x, y, a, sc = 1, stage = 4, side = null) {
     ctx.beginPath(); ctx.ellipse(-4, 10, 3.2, 2.8, 0, 0, 7); ctx.fill();                          // heel patch
     roundRect(-9, -15, 15, 6, 3); ctx.fillStyle = '#fbf8f2'; ctx.fill(); ctx.strokeStyle = '#b9b09a'; ctx.lineWidth = 1; ctx.stroke();   // fluffy cuff
     ctx.restore();
-  } else if (m.ornament) {   // a shiny bauble with its silver cap and loop
-    ctx.save(); ctx.translate(x, y); ctx.rotate(a * 0.15); ctx.scale(sc, sc);
+  } else if (m.ornament) {   // a shiny bauble with its silver cap and loop (twice its design size: as big as on the tree)
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a * 0.15); ctx.scale(sc * 2, sc * 2);
     ctx.strokeStyle = '#9aa1ab'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, -10.5, 2, 0, 7); ctx.stroke();
     ctx.fillStyle = '#9aa1ab'; ctx.fillRect(-2.6, -9.5, 5.2, 3);
     ctx.beginPath(); ctx.arc(0, 1, 8, 0, 7); ctx.fillStyle = m.ornament; ctx.fill(); ctx.strokeStyle = '#00000077'; ctx.lineWidth = 1; ctx.stroke();
     ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(0, 1, 8, 2.6, 0, 0.15, Math.PI - 0.15); ctx.stroke();   // a painted band
     ctx.fillStyle = '#ffffffcc'; ctx.beginPath(); ctx.ellipse(-2.8, -2, 2.6, 1.8, -0.6, 0, 7); ctx.fill();
+    ctx.restore();
+  } else if (m.bulb) {   // a big old-fashioned Christmas light: a green socket and a glowing glass drop
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a * 0.15 + 0.25); ctx.scale(sc * 1.9, sc * 1.9);
+    const pulse = 0.75 + 0.25 * Math.sin(performance.now() / 300 + x);
+    ctx.globalAlpha *= 0.35 * pulse; ctx.fillStyle = m.bulb; ctx.beginPath(); ctx.arc(0, 2, 9, 0, 7); ctx.fill(); ctx.globalAlpha /= 0.35 * pulse;
+    ctx.beginPath(); ctx.moveTo(-3.2, -3); ctx.bezierCurveTo(-6.5, 1, -4.5, 7, 0, 9.5); ctx.bezierCurveTo(4.5, 7, 6.5, 1, 3.2, -3); ctx.closePath();
+    ctx.fillStyle = m.bulb; ctx.fill(); ctx.strokeStyle = '#00000066'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.fillStyle = '#ffffffb0'; ctx.beginPath(); ctx.ellipse(-1.6, 1.5, 1, 2.6, 0.2, 0, 7); ctx.fill();
+    roundRect(-3.6, -8.5, 7.2, 6, 1.4); ctx.fillStyle = '#2f6a34'; ctx.fill(); ctx.strokeStyle = '#173a1b'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.strokeStyle = '#173a1b'; ctx.beginPath(); ctx.moveTo(-3.4, -6.3); ctx.lineTo(3.4, -6.3); ctx.moveTo(-3.4, -4.6); ctx.lineTo(3.4, -4.6); ctx.stroke();
     ctx.restore();
   } else if (mat === 'treestar') {
     ctx.save(); ctx.translate(x, y); ctx.rotate(a * 0.2); ctx.scale(sc, sc);
@@ -896,6 +933,7 @@ const STATION_TYPES = {
     // the pattern pinned to the table decides which slots it has (and the bench colour); a part
     // for another pattern switches an empty table to that pattern by itself (see deposit)
     modes: ['blockset', 'car', 'piano'], looks: { blockset: { front: '#6a4a8c', top: '#8c6cae' }, car: { front: '#5f7a3a', top: '#86a35c' }, piano: { front: '#4a3a30', top: '#7a6252' } },
+    freshLook: { front: '#7a6a5a', top: '#a8957e' },
     modeSlots: { blockset: ['r', 'y', 'b'], car: ['body', 'wheels'], piano: ['key'] },
     slots: { r: (m, st) => m === 'block_r' && onPattern(st, 'blockset'), y: (m, st) => m === 'block_y' && onPattern(st, 'blockset'), b: (m, st) => m === 'block_b' && onPattern(st, 'blockset'),
              body: (m, st) => isPaintedBody(m) && onPattern(st, 'car'), wheels: (m, st) => m === 'wheels' && onPattern(st, 'car'),
@@ -962,12 +1000,12 @@ const STATION_ORDER = ['opener', 'nicelist', 'press', 'paint', 'cutter', 'sew', 
 const PLAN_HOPPERS = ['rubber', 'wood', 'cloth', 'stuffing', 'sugar'];
 for (const type of ['turn', 'vacuum', 'candy', ...STATION_ORDER]) MATS['plan_' + type] = { name: STATION_TYPES[type].name + ' schematic — drag it onto open floor to build one', r: 14, paper: true, plan: { kind: 'station', type } };
 for (const mat of PLAN_HOPPERS) MATS['plan_hopper_' + mat] = { name: (MATS[mat].label || MATS[mat].name) + ' hopper schematic — drag it onto open floor to build one', r: 14, paper: true, plan: { kind: 'hopper', mat } };
-for (const k in PATTERNS) MATS['card_' + k] = { name: PATTERNS[k].name + ' pattern card — drop it on a ' + STATION_TYPES[PATTERNS[k].machine].name + ' to change what it makes', r: 12, paper: true, card: k };
+for (const k in PATTERNS) MATS['card_' + k] = { name: PATTERNS[k].name + ' pattern card — drop it on a ' + STATION_TYPES[PATTERNS[k].machine].name + ' to change what it makes', r: 17, paper: true, card: k };
 const SEW_FILL = { cutbear: 'stuffing', cutsock: 'candy' };      // shape → filling
 const SEW_PAIRS = { stuffing: 'cutbear', candy: 'cutsock' };     // filling → shape
 const SEW_OUT = { cutbear: 'teddy', cutsock: 'stocking' };
 function setMode(st, mode) {
-  st.mode = mode;
+  st.mode = mode; st.fresh = false;
   if (st.type === 'assembly') st.piano = mode === 'piano' ? st.piano || { n: 0, filled: [], raws: null } : null;
   Object.assign(st, st.looks[mode]);
   // pieces the new pattern can't use hop back out onto the floor
@@ -1008,8 +1046,13 @@ function makeStation(type, tx, ty, side = sideAt(tx, 2)) {
     fill: 0, scrapTurn: Math.random() < 0.5 ? 1 : -1,
   };
   if (def.modes) setMode(st, def.modes[0]);
+  // A new Assembly Table isn't set to anything yet as far as anyone can see: a plain bench showing
+  // the three toys it can put together, until the first part (or a pattern card) sets it.
+  // (Underneath it's on its first pattern, so elves fetch for that as before.)
+  if (def.freshLook) makeFresh(st);
   return finishPlace(st);
 }
+function makeFresh(st) { setMode(st, st.modes[0]); Object.assign(st, st.freshLook, { fresh: true }); }
 const stationOf = (type, side) => stations.find(s => s.type === type && s.side === side);
 
 // The trash can stands just below the Toy Bag (two side by side with two players).
@@ -1182,11 +1225,11 @@ const floorSleeperAt = p => {
 
 // A Christmas tree by the back wall, just right of the fireplace, strung with lights. It's always there; drag it anywhere
 // (it never goes in a trash can), and tap it to make the lights dance.
-// It starts bare: each tidy day earns an ornament to hang on it (tree.hung), and a tidy
-// Christmas Eve earns the star (tree.star).
+// It starts bare, its strands of lights empty: each day's bonuses earn ornaments to hang on it
+// (tree.hung) and bulbs for its lights (tree.lit), and a tidy Christmas Eve earns the star (tree.star).
 const tree = { ...placed({ tx: 2, ty: 2, tw: 2, th: 1 }),   // two tiles wide, one deep (it towers up past the back wall)
-               kind: 'tree', name: 'Christmas Tree', twinkle: 0, hung: [], star: false,
-               help: 'Christmas tree — drag it anywhere you like. Tap it to make the lights dance! Keep the workshop tidy to earn ornaments for it' };
+               kind: 'tree', name: 'Christmas Tree', twinkle: 0, hung: [], lit: [], star: false,
+               help: 'Christmas tree — drag it anywhere you like. Tap it to make the lights dance! Earn the day’s bonuses for ornaments and light bulbs to put on it' };
 tree.cx = tree.x + tree.w / 2; tree.cy = tree.y + tree.h / 2;
 // Christmas Eve's timeout stool, in the back-left corner by the fireplace. Drop Rascal on it
 // and he sits there for TIMEOUT seconds (a countdown over his head), then sulks off back to
@@ -1649,6 +1692,9 @@ function ejectMachine(o) {
   }
   if (o.relay) for (const it of turnItems(o)) spillTurn(it, o);
   o.clicks = 0;
+  // an emptied Assembly Table goes back to its plain look (unless there's a piano part-built on it:
+  // the keys already fitted stay, and so does the piano pattern)
+  if (o.freshLook && !(o.piano && o.piano.n)) makeFresh(o);
 }
 function removeMachine(o) {
   clearBelt(o);
@@ -1780,7 +1826,7 @@ const quotaMet = () => Object.keys(round.quota).length > 0 && round.filed >= rou
 // stocking): it waits on the floor, from one day to the next if need be, until a child wishes
 // for it. A piece the player is dragging still is mess, until it's dropped somewhere:
 // otherwise picking up the last scrap would call the sleigh early.
-const isMess = i => (i.state === 'floor' || i.state === 'dragged') && !MATS[i.mat].paper && i.mat !== 'letter' && !MATS[i.mat].ornament && i.mat !== 'treestar' && !MATS[i.mat].gift;
+const isMess = i => (i.state === 'floor' || i.state === 'dragged') && !MATS[i.mat].paper && i.mat !== 'letter' && !isDeco(i) && i.mat !== 'treestar' && !MATS[i.mat].gift;
 // Up to this many loose pieces still counts as "Tidy" — on the Clutter meter and for the
 // Tidy workshop star when the sleigh leaves.
 const TIDY_MAX = 11, CLUTTER_FULL = 80;
@@ -2196,7 +2242,7 @@ function deposit(it, c) {
   if (!c.accepts(it)) return false;
   const o = c.obj;
   if (o === tree) {
-    if (it.mat !== 'treestar') return hangOrnament(it);
+    if (it.mat !== 'treestar') return hangDeco(it);
     removeItem(it); tree.star = true; tree.twinkle = 1; sfx.twinkle();
     return true;
   }
@@ -2214,7 +2260,9 @@ function deposit(it, c) {
     const slot = freeSlot(o, it);
     o.parts[slot] = it;
     const pat = slotPattern(o, slot);
-    if (pat && pat !== o.mode) setMode(o, pat);   // a part for another pattern, on an empty table: it switches over
+    // a part for another pattern, on an empty table: it switches over (and the first part on a new
+    // table sets it, even to the pattern it was quietly on). It stays that way until another comes.
+    if (pat && (pat !== o.mode || o.fresh)) setMode(o, pat);
     if (o.type !== 'paint') o.clicks = 0;
     o.anim = 0.5; sfx.load();
     return true;
@@ -2259,7 +2307,7 @@ function reject(it, c) {
   else { it.x = Math.min(W - 12, Math.max(12, it.x)); it.y = Math.min(H - 12, o.y + o.h + 10); it.vx = rand(-60, 60); it.vy = rand(60, 120); }
   it.z = 20; it.vz = 160;
   o.shake = 1; sfx.reject();
-  if (o.kind === 'bin' && (isOrnament(it) || it.mat === 'treestar')) { hintEl.textContent = 'Not in the trash! Hang it on the Christmas tree 🎄'; hintHoldUntil = performance.now() + 3000; }
+  if (o.kind === 'bin' && (isDeco(it) || it.mat === 'treestar')) { hintEl.textContent = 'Not in the trash! Hang it on the Christmas tree 🎄'; hintHoldUntil = performance.now() + 3000; }
   else if (o === bag && bagGift(it.mat)) { hintEl.textContent = `No child has wished for that yet — ${isPlaced(giftHopper) ? 'keep it in the Gift hopper' : 'leave it on the floor'} until a letter asks for one`; hintHoldUntil = performance.now() + 3000; }
   else if (o === bag) { hintEl.textContent = 'Only wrapped gifts (and candy stockings) go in the Toy Bag'; hintHoldUntil = performance.now() + 3000; }
   else if (o.kind === 'bin' && MATS[it.mat].keep) { hintEl.textContent = 'Letters to Santa never go in the trash — every child’s letter gets read!'; hintHoldUntil = performance.now() + 3000; }
@@ -3532,7 +3580,7 @@ function drawGiftHopper(h) {
     ctx.fillStyle = '#fff'; ctx.fillText(label, lx, ly);
   });
   ctx.fillStyle = '#c8323c'; ctx.fillRect(x + 4, y + hh - ht + 4, w - 8, 6);   // ribbon round the chest
-  plate('🎁 Gifts', x + w / 2, y + hh - ht + 21.5, 60, ink);
+  plate('🎁 Extra gifts', x + w / 2, y + hh - ht + 21.5, 84, ink);
   drawChute(h, top, ink);
   const hc = containers.find(c => c.obj === h), over = hc && draggingOver(hc);
   if (over) highlight(x - 2, y - ht + 2, w + 4, hh + ht - 2, hc.accepts(over.it));
@@ -3945,6 +3993,7 @@ function drawPaintDecor(st, { topY, topH }) {
   }
 }
 
+const CUT_TRACE = 1.15;   // the traced pattern's scale on a Cutting Station's mat (the size of the cutout it makes)
 function drawCutterDecor(st, { topY, topH }) {
   const cx = st.cx, cy = topY + topH / 2 - 2;
   // ruler along the back
@@ -3955,6 +4004,8 @@ function drawCutterDecor(st, { topY, topH }) {
   ctx.strokeStyle = '#ffffff33'; ctx.lineWidth = 1; ctx.beginPath();
   for (let i = -20; i <= 20; i += 8) { ctx.moveTo(cx + i, cy - 20); ctx.lineTo(cx + i, cy + 20); ctx.moveTo(cx - 28, cy + i * 0.9); ctx.lineTo(cx + 28, cy + i * 0.9); }
   ctx.stroke();
+  // the pattern it's set to, traced life-size on the mat: just what the cutout will be
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(CUT_TRACE, CUT_TRACE); patternShape(st.mode); ctx.restore();
   if (st.parts.in) {
     // the cloth (or wood) gets cut away to reveal the shape, one snip at a time
     ctx.globalAlpha = 1 - st.clicks / st.need * 0.8; drawMat(st.parts.in.mat, cx, cy, 0, 1.35); ctx.globalAlpha = 1;
@@ -3964,8 +4015,6 @@ function drawCutterDecor(st, { topY, topH }) {
     else drawMat(made, cx, cy, 0, 1.1);
     ctx.globalAlpha = 1;
   }
-  // the pattern currently pinned to this cutter
-  drawTemplate(st.mode, cx + (st.dir > 0 ? 24 : -24), cy - 12, 0.5, st.dir > 0 ? 0.15 : -0.15);
   if (sawsWood(st)) {   // wood patterns (car body, piano keys): a little circular saw that spins on each tap
     const sx = cx + (st.dir > 0 ? -30 : 30), sy = cy + 8, spin = (1 - st.anim) * 6 + st.clicks;
     ctx.save(); ctx.translate(sx, sy); ctx.rotate(spin);
@@ -4096,6 +4145,7 @@ function drawPianoDecor(st, { topY, topH }) {
   }
 }
 function drawAssemblyDecor(st, opts) {
+  if (st.fresh) return drawFreshAssemblyDecor(st, opts);
   if (st.mode === 'blockset') return drawBlocksetDecor(st, opts);
   if (st.mode === 'piano') return drawPianoDecor(st, opts);
   const { topY, topH } = opts;
@@ -4119,6 +4169,16 @@ function drawAssemblyDecor(st, opts) {
     ctx.fillStyle = '#8a5a2a'; ctx.fillRect(-1.5, -16, 3, 16);
     roundRect(-6, -20, 12, 7, 2); ctx.fillStyle = '#c9995f'; ctx.fill(); ctx.strokeStyle = '#3e2a12'; ctx.lineWidth = 1; ctx.stroke();
     ctx.restore();
+  }
+}
+
+// A new table, not set to anything yet: a plain bench with the three toys it can put together
+// sketched on it — a block set, a toy car and a piano. The first part that lands on it decides.
+function drawFreshAssemblyDecor(st, { topY, topH }) {
+  const cx = st.cx, ty = topY + topH / 2 - 24;
+  roundRect(cx - 40, ty, 80, 42, 4); ctx.fillStyle = '#d8c39a'; ctx.fill(); ctx.strokeStyle = '#5a3c1c'; ctx.lineWidth = 2; ctx.stroke();
+  for (const [kind, dx, dy] of [['blockset', -26, 12], ['car', 0, 30], ['piano', 26, 12]]) {
+    ctx.save(); ctx.translate(cx + dx, ty + dy); ctx.scale(0.68, 0.68); patternShape(kind); ctx.restore();
   }
 }
 
@@ -4718,35 +4778,49 @@ const TREE_TIERS = [   // [bottom, top, half-width at the bottom]
   [-16, -60, 31], [-40, -82, 25], [-62, -100, 18], [-82, -116, 11],
 ];
 const LIGHT_COLS = ['#ff5a5a', '#ffd84a', '#5ad1ff', '#8cff6a', '#ff9af0'];
-// The hooks earned ornaments hang on: [x, y, radius]. One per day from level 1 to the day
-// before Christmas Eve; Christmas Eve's reward is the star.
+// The hooks earned ornaments hang on: [x, y, radius]. Two can be earned each day (the Zero
+// waste and Tidy workshop bonuses), so there's a hook for every one of the five days'.
 const TREE_HOOKS = [
-  [-17, -25, 5], [15, -44, 4.6], [-9, -68, 4.2], [18, -22, 4.8],
+  [-17, -25, 5], [15, -44, 4.6], [-9, -68, 4.2], [18, -22, 4.8], [0, -37, 4.6],
+  [-1, -19, 4.8], [-12, -47, 4.6], [14, -56, 4], [9, -66, 4.2], [3, -85, 3.6],
 ];
-// The day's ornament colour, round the box: red, gold, blue, silver.
+// The day's ornament colours, round the box: red, gold, blue, silver.
 const ORNAMENTS = ['ornament_r', 'ornament_y', 'ornament_b', 'ornament_s'];
+// The light bulbs (two a day, from the Just enough and Lean supply bonuses), round the box too.
+const BULBS = ['bulb_r', 'bulb_y', 'bulb_b', 'bulb_g', 'bulb_p'];
 const isOrnament = it => !!MATS[it.mat].ornament;
+const isBulb = it => !!MATS[it.mat].bulb;
+const isDeco = it => isOrnament(it) || isBulb(it);
 const treeTop = () => ({ x: tree.cx, y: tree.y + tree.h - 8, z: (-TREE_TIERS[3][1] + 3) * TREE_S });
 const hookAt = i => [TREE_HOOKS[i][0] * TREE_S, TREE_HOOKS[i][1] * TREE_S];   // a hook, relative to the tree's base
-// Ornaments on the tree plus any still waiting around the workshop (on the floor, in a hand...).
+// The sockets along the strands of lights, bottom tier to top: [x, y] in design units.
+const LIGHT_SOCKETS = [4, 3, 2, 1].flatMap((n, i) => Array.from({ length: n }, (_, k) => { const p = strandAt(i, (k + 0.5) / n); return [p.x, p.y + 1]; }));
+const socketAt = i => [LIGHT_SOCKETS[i][0] * TREE_S, LIGHT_SOCKETS[i][1] * TREE_S];
+// Ornaments (bulbs) on the tree plus any still waiting around the workshop (on the floor, in a hand...).
 const ornamentsOut = () => tree.hung.length + items.filter(isOrnament).length;
+const bulbsOut = () => tree.lit.length + items.filter(isBulb).length;
 const freeHooks = () => TREE_HOOKS.map((_, i) => i).filter(i => !tree.hung.some(h => h.slot === i));
-// Dropped on the tree, an ornament hangs on the free hook nearest where it was let go.
-function hangOrnament(it) {
-  const free = freeHooks(); if (!free.length) return false;
+const freeSockets = () => LIGHT_SOCKETS.map((_, i) => i).filter(i => !tree.lit.some(h => h.slot === i));
+// Dropped on the tree, an ornament hangs on the free hook nearest where it was let go (a bulb
+// goes in the nearest empty socket). Santa's throws say which one they're aimed at (it.slot).
+function hangDeco(it) {
+  const bulb = isBulb(it), free = bulb ? freeSockets() : freeHooks(); if (!free.length) return false;
+  const at = bulb ? socketAt : hookAt, list = bulb ? tree.lit : tree.hung;
   const top = treeTop(), lx = it.x - top.x, ly = it.y - 16 - top.y;
-  const dist = i => Math.hypot(hookAt(i)[0] - lx, hookAt(i)[1] - ly);
-  const slot = free.sort((a, b) => dist(a) - dist(b))[0];
-  tree.hung.push({ slot, mat: it.mat, swing: 1 });
+  const dist = i => Math.hypot(at(i)[0] - lx, at(i)[1] - ly);
+  const slot = free.includes(it.slot) ? it.slot : free.sort((a, b) => dist(a) - dist(b))[0];
+  list.push({ slot, mat: it.mat, swing: 1 });
   removeItem(it);
   tree.twinkle = Math.max(tree.twinkle, 0.6); sfx.twinkle();
-  const n = tree.hung.length;
-  hintEl.textContent = `🎄 ${n} ornament${n === 1 ? '' : 's'} on the tree${round.n < MAX_LEVEL ? ' — keep the workshop tidy to earn more!' : ''}`; hintHoldUntil = performance.now() + 3500;
+  if (!santa || !santa.finale) {
+    const n = tree.hung.length, k = tree.lit.length;
+    hintEl.textContent = `🎄 ${n} ornament${n === 1 ? '' : 's'} and ${k} light${k === 1 ? '' : 's'} on the tree${round.n < MAX_LEVEL ? ' — earn the day’s bonuses for more!' : ''}`; hintHoldUntil = performance.now() + 3500;
+  }
   return true;
 }
-// The tree takes ornaments (and the star) dropped on it — but it isn't one of the
+// The tree takes ornaments, bulbs (and the star) dropped on it — but it isn't one of the
 // containers: belts and elves never deliver to it.
-const treeC = { obj: tree, accepts: it => it.mat === 'treestar' ? !tree.star : isOrnament(it) && freeHooks().length > 0,
+const treeC = { obj: tree, accepts: it => it.mat === 'treestar' ? !tree.star : isOrnament(it) ? freeHooks().length > 0 : isBulb(it) && freeSockets().length > 0,
                 hit: p => { const t = treeTop(); return inBox(p, t.x - 36 * TREE_S, t.y - 128 * TREE_S, 72 * TREE_S, 128 * TREE_S + 6); } };
 function tierPath([bot, top, w]) {
   ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(w, bot);
@@ -4794,22 +4868,27 @@ function drawTree(now) {
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = c; ctx.fill(); ctx.strokeStyle = '#00000066'; ctx.lineWidth = 0.8; ctx.stroke();
     ctx.fillStyle = '#ffffffcc'; ctx.beginPath(); ctx.ellipse(x - r * 0.35, y - r * 0.35, r * 0.32, r * 0.22, -0.6, 0, 7); ctx.fill();
   }
-  // a string of lights swooping across each tier
-  let idx = 0;
+  // a string of lights swooping across each tier: bare sockets until bulbs are earned for them
   for (let i = 0; i < TREE_TIERS.length; i++) {
-    const n = [7, 6, 5, 3][i];
-    ctx.strokeStyle = '#163020'; ctx.lineWidth = 0.9; ctx.beginPath();
+    ctx.strokeStyle = '#0a1a0e'; ctx.lineWidth = 1.1; ctx.beginPath();
     for (let k = 0; k <= 20; k++) { const p = strandAt(i, k / 20); k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
     ctx.stroke();
-    for (let k = 0; k < n; k++, idx++) {
-      const p = strandAt(i, (k + 0.5) / n), c = LIGHT_COLS[idx % LIGHT_COLS.length];
-      // gentle twinkle; when tapped, a chase runs round the whole string
-      const b = dance > 0 ? (((t * 12 - idx) % 6 + 6) % 6 < 2 ? 1 : 0.25) : 0.6 + 0.4 * Math.sin(t * 2.2 + idx * 1.7);
-      ctx.globalAlpha = 0.28 * b; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(p.x, p.y + 1, 3.8, 0, 7); ctx.fill();   // glow
-      ctx.globalAlpha = 0.45 + 0.55 * b; ctx.beginPath(); ctx.ellipse(p.x, p.y + 1.2, 1.9, 2.5, 0, 0, 7); ctx.fill();
-      ctx.globalAlpha = 1;
-    }
   }
+  LIGHT_SOCKETS.forEach(([x, y], idx) => {
+    const h = tree.lit.find(l => l.slot === idx);
+    if (!h) {   // an empty socket, waiting for its bulb
+      ctx.fillStyle = '#0a1a0e'; ctx.fillRect(x - 1.6, y - 2.2, 3.2, 2.8);
+      ctx.fillStyle = '#5a7a5a'; ctx.fillRect(x - 0.9, y + 0.2, 1.8, 0.7);
+      return;
+    }
+    const c = MATS[h.mat].bulb;
+    // gentle twinkle; when tapped, a chase runs round the whole string
+    const b = dance > 0 ? (((t * 12 - idx) % 6 + 6) % 6 < 2 ? 1 : 0.25) : 0.6 + 0.4 * Math.sin(t * 2.2 + idx * 1.7);
+    const s = 1 + 0.6 * h.swing;   // (a pop as it goes in)
+    ctx.globalAlpha = 0.3 * b; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y + 1, 5 * s, 0, 7); ctx.fill();   // glow
+    ctx.globalAlpha = 0.5 + 0.5 * b; ctx.beginPath(); ctx.ellipse(x, y + 1.4, 2.3 * s, 3 * s, 0, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#2f6a34'; ctx.fillRect(x - 1.3, y - 2, 2.6, 1.8);
+  });
   // the star (once it's earned), with a soft pulsing halo (spinning while the lights dance)
   const sy = TREE_TIERS[3][1] - 3, pulse = 0.5 + 0.5 * Math.sin(t * 2.5);
   if (tree.star) {
@@ -5048,6 +5127,8 @@ const sfx = {
   lift: () => tone(500, 0.08, 'sine', 0.05, 1.6),
   place: () => tone(400, 0.08, 'triangle', 0.05, 0.7),
   bump: () => { tone(160, 0.12, 'square', 0.05, 0.6); tone(240, 0.08, 'triangle', 0.04, 0.8, 0.05); },
+  tick: () => tone(1400, 0.03, 'sine', 0.018, 1),   // the tally's highlight moving down a row
+  reward: k => [1047, 1319, 1568, 2093].forEach((f, i) => tone(f * Math.pow(2, k * 2 / 12), 0.2, 'triangle', 0.045, 1, i * 0.05)),   // (each one a step higher)
   twinkle: () => [1319, 1568, 1976, 2637, 1976, 2349, 3136].forEach((f, i) => tone(f, 0.25, 'sine', 0.025, 1, i * 0.07)),
   sleigh: () => [784, 988, 1175, 1568, 1175, 1568].forEach((f, i) => tone(f, 0.18, 'sine', 0.05, 1, i * 0.12)),
 };
@@ -5120,7 +5201,7 @@ canvas.addEventListener('pointerdown', e => {
   if (round.over) {
     // The day's over, but a new ornament can still be hung on the tree while the sleigh's here
     const it = santa && santa.phase !== 'gone' ? itemAt(p, p.touch ? 24 : 14) : null;
-    if (it && isOrnament(it) && it.state === 'floor') grabItem(e, it, p);
+    if (it && isDeco(it) && it.state === 'floor') grabItem(e, it, p);
     else camDown(e);
     return;
   }
@@ -5559,12 +5640,37 @@ function updateHud() {
     banner.classList.toggle('soon', s <= 10);
   }
 }
-// What a tidy workshop earns today, if anything: an ornament for the tree (while there are
-// hooks left for one), or on Christmas Eve the star for the top.
+// What a tidy workshop earns today, for the banner: the star on Christmas Eve, else an ornament.
 function treeGift(n = round.n) {
   if (n < 1) return null;
   if (n >= MAX_LEVEL && !tree.star) return 'treestar';
-  return ornamentsOut() < TREE_HOOKS.length ? ORNAMENTS[(n - 1) % ORNAMENTS.length] : null;
+  return ornamentsOut() < TREE_HOOKS.length ? 'ornament' : null;
+}
+// The day's four bonuses, each earning something for the tree: two ornaments, two light bulbs.
+// Each goes with a row of the day's tally (row), where its reward shows.
+function dayBonuses() {
+  const extra = round.extra || 0;
+  return [
+    { name: 'Just enough', ok: extra === 0, deco: 'bulb', row: 'extra' },   // no gifts left over outside the Toy Bag
+    { name: 'Lean supply', ok: round.made === round.used + round.recycled, deco: 'bulb', row: 'made' },   // every raw piece went into a toy (or was recycled)
+    { name: 'Zero waste', ok: round.trashed === 0, deco: 'ornament', row: 'trashed' },   // nothing went in the trash
+    { name: 'Tidy workshop', ok: isTidy(round.mess), deco: 'ornament', row: 'floor' },   // TIDY_MAX pieces or fewer on the floor when the sleigh came
+  ];
+}
+// Hand out what the bonuses earned (as far as the tree has room): each bonus gets its .mat, and
+// the list of everything earned comes back. A tidy Christmas Eve earns the star as well.
+function awardBonuses() {
+  const bs = dayBonuses(), out = [];
+  if (round.n < 1) return { bonuses: bs, gifts: out };
+  let o = ornamentsOut(), l = bulbsOut();
+  for (const b of bs) {
+    if (!b.ok) continue;
+    if (b.deco === 'ornament' && o < TREE_HOOKS.length) b.mat = ORNAMENTS[o++ % ORNAMENTS.length];
+    else if (b.deco === 'bulb' && l < LIGHT_SOCKETS.length) b.mat = BULBS[l++ % BULBS.length];
+    if (b.mat) out.push(b.mat);
+  }
+  if (round.n >= MAX_LEVEL && !tree.star && isTidy(round.mess)) { out.push('treestar'); bs.find(b => b.row === 'floor').star = true; }
+  return { bonuses: bs, gifts: out };
 }
 const SANTA_DELAY = 60;       // seconds from a full Nice List to Santa landing
 const SANTA_TIDY_DELAY = 3;   // ...cut to this the moment the floor is spotless: the sleigh is called straight away
@@ -5605,8 +5711,10 @@ function startSanta() {
     santa.mail = makeCarry('mail', mx, my, { x: pad.cx, y: pad.y + pad.h + 26 });
     santa.mail.z = 60;   // (still aboard: it drops down once the sleigh lands)
   }
-  // A tidy workshop earns something for the tree, dropped off once the sleigh is down.
-  santa.gift = round.gift = isTidy(round.mess) ? treeGift() : null; santa.giftT = 1.2;
+  // The day's bonuses earn ornaments and light bulbs for the tree, dropped off once the sleigh is down.
+  const award = awardBonuses();
+  round.bonuses = award.bonuses; round.gifts = award.gifts;
+  santa.gifts = [...award.gifts]; santa.giftT = 1.2;
   assignCrews();
   hintEl.textContent = (santa.finale ? '🎅 Santa is here! ' : '🛷 The sleigh is here! ')
     + (santa.mail ? 'Half the elves lift the Toy Bag aboard, the other half carry tomorrow’s letters to the Letters hopper!' : 'Everybody — lift the Toy Bag aboard!');
@@ -5700,16 +5808,26 @@ function dropMail(s, j) {
   Object.assign(it, { state: 'tossed', t: 0, sx: from.x, sy: from.y, sz: from.z, ex: pad.cx + rand(-12, 12), ey: pad.cy, ez: pad.cy - mouthY + rand(-2, 3),
     arc: j ? rand(20, 35) : rand(60, 85), dur: j ? rand(0.35, 0.5) : rand(0.55, 0.7), spin: rand(-6, 6), mail: true, dest: containers.find(c => c.obj === pad) });
 }
-// The tidy-workshop reward comes off the back of the sleigh. An ornament lands on the floor
-// for the players to hang; on Christmas Eve Santa throws the star straight onto the treetop.
+// The bonuses' rewards come off the back of the sleigh, one at a time. Ornaments and bulbs land
+// on the floor for the players to put on the tree; on Christmas Eve (the last chance) Santa throws
+// each one straight onto the tree, and the star onto the top.
 function deliverTreeGift(s) {
-  const mat = s.gift; s.gift = null;
+  const mat = s.gifts.shift(); s.giftT = 0.45;
   const it = spawn(mat, s.x - 30, s.y, 40, Math.PI / 2 + rand(-0.5, 0.5), rand(120, 170), 260);
+  const t = treeTop(), toss = (x, y, z) => Object.assign(it, { state: 'tossed', t: 0, sx: s.x - 30, sy: s.y - 2, sz: 40, ex: x, ey: y, ez: z, arc: 140, dur: 1.5, spin: 5, dest: treeC });
   if (mat === 'treestar') {
-    const t = treeTop();
-    Object.assign(it, { state: 'tossed', t: 0, sx: s.x - 30, sy: s.y - 2, sz: 40, ex: t.x, ey: t.y, ez: t.z, arc: 140, dur: 1.5, spin: 5, dest: treeC });
+    toss(t.x, t.y, t.z);
     hintEl.textContent = '🎅 A tidy workshop on Christmas Eve! Santa tosses the star onto the top of the tree ⭐';
-  } else hintEl.textContent = '🎄 A tidy workshop! The sleigh left a new ornament — drag it onto the Christmas tree';
+  } else if (s.finale) {   // aimed at a free hook (socket), not yet aimed at by another throw
+    const bulb = isBulb(it), aimed = items.filter(i => i.dest === treeC && i.slot != null && isBulb(i) === bulb).map(i => i.slot);
+    const free = (bulb ? freeSockets() : freeHooks()).filter(i => !aimed.includes(i));
+    if (free.length) {
+      it.slot = free[Math.random() * free.length | 0];
+      const [hx, hy] = (bulb ? socketAt : hookAt)(it.slot);
+      toss(t.x + hx, t.y, -hy);
+    }
+    hintEl.textContent = '🎅 Santa tosses the day’s bonuses onto the tree 🎄';
+  } else hintEl.textContent = '🎄 The day’s bonuses! The sleigh left ornaments and lights — drag them onto the Christmas tree';
   hintHoldUntil = performance.now() + 6000;
   sfx.twinkle();
 }
@@ -5717,7 +5835,7 @@ function updateSanta(dt) {
   const s = santa;
   if (!s || s.phase === 'gone') return;
   s.t += dt;
-  if (s.phase !== 'arrive' && s.gift && (s.giftT -= dt) <= 0) deliverTreeGift(s);
+  if (s.phase === 'gifts' && s.gifts.length && (s.giftT -= dt) <= 0) deliverTreeGift(s);
   if (s.phase === 'arrive') {
     const p = Math.min(1, s.t / SANTA_T.arrive);
     s.x = -420 + (s.land.x + 420) * (1 - (1 - p) ** 2);
@@ -5741,16 +5859,20 @@ function updateSanta(dt) {
       for (const e of elves) if (e.state !== 'held') { e.state = 'santaCheer'; e.moving = false; e.flash = 1.2; }
     }
   } else if (s.phase === 'cheer') {
-    if (s.t > SANTA_T.cheer) { s.phase = 'depart'; s.t = 0; sfx.sleigh(); }
+    // the sleigh's loaded: it waits on the runway while the day's tally comes up (the card's
+    // button sends it on: see sendSleigh)
+    if (s.t > SANTA_T.cheer) { s.phase = 'card'; s.t = 0; showSummary(); }
+  } else if (s.phase === 'gifts') {   // the day's rewards come off the back, then away it goes
+    if (!s.gifts.length && s.t > s.giftsT) { s.phase = 'depart'; s.t = 0; sfx.sleigh(); }
   } else if (s.phase === 'depart') {
     while (s.letters.length) dropMail(s);   // anything still aboard comes off before take-off
-    if (s.gift) deliverTreeGift(s);
+    while (s.gifts.length) deliverTreeGift(s);
     const p = Math.min(1, s.t / SANTA_T.depart);
     s.x = s.land.x + (W + 480 - s.land.x) * p * p;
     s.z = 360 * p ** 1.5;
     if (p >= 1) {
       if (s.finale) { startParty(s); return; }   // Christmas Eve: first, a dance round the tree
-      if (!draggingItem()) endSanta(s);   // (not while a player is still hanging an ornament)
+      if (!draggingItem()) endSanta(s);   // (not while a player is still carrying a decoration)
     }
   } else if (s.phase === 'party') {
     // everyone off to a spot round the tree, then they dance; the tree twinkles in time
@@ -5761,10 +5883,19 @@ function updateSanta(dt) {
   }
 }
 const draggingItem = () => [...drags.values()].some(d => d.it);
+// The tally card's button: the sleigh drops off what the day earned for the tree, and flies off.
+function sendSleigh() {
+  closeCard();
+  const s = santa;
+  if (!s || s.phase !== 'card') return;
+  s.phase = 'gifts'; s.t = 0; s.giftT = 0.3;
+  s.giftsT = s.gifts.length ? s.gifts.length * 0.45 + (s.finale ? 2.1 : 0.9) : 0.3;   // (time for the last to land)
+}
+// The sleigh's gone: on to the next day (Christmas Eve's party ends with the tree's card instead).
 function endSanta(s) {
   s.phase = 'gone';
   for (const e of elves) { if (e.state !== 'held') e.state = e.station ? 'w_plan' : 'idle'; e.path = null; e.flash = 0; }
-  showSummary();
+  if (s.finale) showTreeCard(); else nextRound();
 }
 // Christmas Eve's last word: with the sleigh away, every elf (Rascal too) dances in a ring
 // round the Christmas tree: in front of it and at its sides, wherever there's floor.
@@ -6200,49 +6331,94 @@ function showSummary() {
   const verdict = floor === 0 ? '🎅 Ho ho ho! A spotless workshop — Santa is delighted!'
     : floor <= 5 ? `🎅 Santa noticed ${floor} piece${floor === 1 ? '' : 's'} left on the floor.`
     : `🎅 Santa had to step over ${floor} pieces of mess…`;
-  const bonuses = [
-    ['Zero waste', 'nothing went in the trash', round.trashed === 0],
-    ['Just enough', 'no gifts left over outside the Toy Bag', extra === 0],
-    ['Lean supply', 'every raw piece became part of a toy (or was recycled)', round.made === round.used + round.recycled],
-    ['Tidy workshop', `floor tidy when the sleigh arrived (${TIDY_MAX} pieces or fewer)${round.gift === 'treestar' ? ' — earned the star for the tree!' : round.gift ? ' — earned a tree ornament' : ''}`, isTidy(floor)],
-  ];
+  // The four bonuses sit in a reward column beside the numbers they're for: the ornament or bulb
+  // earned (and on a tidy Christmas Eve, the star), or a greyed-out one when it wasn't.
+  const bonuses = round.bonuses || dayBonuses(), byRow = Object.fromEntries(bonuses.map(b => [b.row, b]));
+  const reward = key => {
+    const b = byRow[key];
+    if (!b) return '<td class="rw"></td>';
+    const mats = b.mat ? [b.mat, ...(b.star ? ['treestar'] : [])] : [b.deco === 'bulb' ? 'bulb_y' : 'ornament_r'];
+    return `<td class="rw" data-got="${b.mat ? 1 : 0}" data-mats="${mats.join(' ')}" title="${b.name}"></td>`;
+  };
+  const row = (label, val, key) => `<tr><td>${label}</td><td>${val}</td>${reward(key)}</tr>`;
+  const finale = santa && santa.finale;
   $('card').innerHTML = `
-    <h2>${round.n === MAX_LEVEL ? '🎅 Merry Christmas!' : `🛷 Level ${round.n} delivered!`}</h2>
+    <h2>${round.n === MAX_LEVEL ? '🎅 Christmas Eve delivered!' : `🛷 Level ${round.n} delivered!`}</h2>
     <p style="margin:0 0 6px"><b>${verdict}</b></p>
-    ${mailFor ? `<p style="margin:0 0 8px">✉ The elves poured <b>${mailFor.count}</b> letters to Santa into the Letters hopper for tomorrow!</p>` : ''}
-    ${treeLine()}
+    ${mailFor ? `<p style="margin:0 0 8px">✉ The elves delivered <b>${mailFor.count}</b> letters to Santa into the Letters hopper for tomorrow!</p>` : ''}
     ${santa && santa.newElves ? `<p style="margin:0 0 8px">🧝 <b>${namesList(santa.newElves)}</b> rode in on the sleigh and joined the workshop!</p>` : ''}
-    <table>
-      ${Object.keys(q).map(k => `<tr><td>${TOYS[k]} delivered</td><td>${d[k]} / ${q[k]}</td></tr>`).join('')}
-      <tr><td>Extra gifts (overproduction)${round.kept ? ` · ${round.kept} kept in the Gift hopper` : ''}</td><td>${extra}</td></tr>
-      <tr><td>Raw pieces made</td><td>${round.made}</td></tr>
-      <tr><td>Pieces recycled</td><td>${round.recycled}</td></tr>
-      <tr><td>Pieces trashed</td><td>${round.trashed}</td></tr>
-      <tr><td>Left on the floor</td><td>${floor}</td></tr>
+    <table class="tally">
+      <tr><td colspan="3" style="text-align:center;padding-bottom:4px">${Object.keys(q).map(k =>   // (the Nice List's always full by now: just what went, pictured)
+        `<span style="white-space:nowrap;margin:0 5px"><img src="${chainIcon(WISH_ICON[k])}" alt="${TOYS[k]}" title="${TOYS[k]}" style="height:1.7em;vertical-align:middle"> ×${d[k]}</span>`).join('')}</td></tr>
+      ${row(`Extra gifts (overproduction)${round.kept ? ` · ${round.kept} kept in the Gift hopper` : ''}`, extra, 'extra')}
+      ${row('Raw pieces made', round.made, 'made')}
+      ${row('Pieces recycled', round.recycled)}
+      ${row('Pieces trashed', round.trashed, 'trashed')}
+      ${row('Left on the floor', floor, 'floor')}
     </table>
-    <div class="bonus">${bonuses.map(([n, desc, ok]) =>
-      `<div class="${ok ? 'got' : 'miss'}">${ok ? '★' : '☆'} <b>${n}</b> — ${desc}</div>`).join('')}</div>
-    <button id="nextBtn">Next level →</button>`;
+    <button id="nextBtn">${finale ? '🎄 Decorate the tree →' : '🛷 Send off the sleigh →'}</button>`;
   showCard('summary', $('card').innerHTML);
+  $('nextBtn').onclick = santa && santa.phase === 'card' ? sendSleigh : nextRound;
+  runTally();
+}
+// The highlight runs down the tally a row at a time; on a row with a bonus, its reward pops in
+// (with sparkles and a chime) or, when it wasn't earned, a greyed-out one fades in.
+function runTally() {
+  const card = $('card'), rows = [...card.querySelectorAll('table.tally tr')], token = {};
+  card.tallyToken = token;
+  let i = 0, won = 0;
+  const step = () => {
+    if (card.tallyToken !== token || overlayMode !== 'summary') return;
+    rows.forEach((r, j) => r.classList.toggle('scan', j === i));
+    if (i >= rows.length) return;
+    const cell = rows[i].querySelector('td.rw[data-mats]');
+    let wait = 260;
+    if (cell) {
+      const got = cell.dataset.got === '1';
+      cell.innerHTML = cell.dataset.mats.split(' ').map(m => `<img class="${got ? 'pop' : 'missed'}" src="${chainIcon(m)}" alt="">`).join('');
+      if (got) {
+        sfx.reward(won++);
+        for (let k = 0; k < 10; k++) {   // a burst of sparkles out of it
+          const s = document.createElement('span'), a = k / 10 * Math.PI * 2 + Math.random() * 0.4, r = 22 + Math.random() * 14;
+          s.className = 'spark'; s.style.setProperty('--dx', `${Math.cos(a) * r}px`); s.style.setProperty('--dy', `${Math.sin(a) * r}px`);
+          if (k % 2) s.style.background = '#fff';
+          cell.appendChild(s); setTimeout(() => s.remove(), 700);
+        }
+        wait = 700;
+      } else { sfx.tick(); wait = 450; }
+    } else sfx.tick();
+    i++;
+    setTimeout(step, wait);
+  };
+  setTimeout(step, 500);
+}
+// Christmas Eve's last card, once the elves have danced round the tree: how it turned out.
+function showTreeCard() {
+  showCard('summary', `<h2>🎅 Merry Christmas!</h2>${treeLine()}<button id="nextBtn">Next level →</button>`);
   $('nextBtn').onclick = nextRound;
 }
 
-// How the tree is coming along: on Christmas Eve, the season's tally.
+// How the tree turned out: the season's tally, for Christmas Eve's last card.
 function treeLine() {
-  const n = tree.hung.length, loose = items.filter(isOrnament).length, max = TREE_HOOKS.length;
-  const orn = k => `${k} ornament${k === 1 ? '' : 's'}`;
-  const waiting = loose ? ` (and ${orn(loose)} still waiting to be hung)` : '';
-  if (round.n === MAX_LEVEL) {
-    const top = tree.star ? ' <b>and the star on top</b> ⭐' : '';
-    const verdict = n === max && tree.star ? 'A perfect tree — every ornament and the star! The tidiest workshop at the North Pole!'
-      : n === 0 && !tree.star ? 'No ornaments this year… keep the workshop tidier next Christmas!'
+  const n = tree.hung.length, k = tree.lit.length, maxN = TREE_HOOKS.length, maxK = LIGHT_SOCKETS.length;
+  const orn = c => `${c} ornament${c === 1 ? '' : 's'}`, lights = c => `${c} light${c === 1 ? '' : 's'}`;
+  const looseN = items.filter(isOrnament).length, looseK = items.filter(isBulb).length;
+  const loose = [looseN && orn(looseN), looseK && lights(looseK)].filter(Boolean).join(' and ');
+  {
+    const top = tree.star ? ', <b>and the star on top</b> ⭐' : '';
+    const all = n === maxN && k === maxK;
+    const verdict = all && tree.star ? 'A perfect tree — every ornament, every light and the star! The finest workshop at the North Pole!'
+      : n + k === 0 && !tree.star ? 'A bare tree this year… earn the day’s bonuses to decorate it next Christmas!'
+      : all ? 'Every ornament and every light! (No star this year — the floor wasn’t tidy enough on Christmas Eve.)'
       : tree.star ? 'Merry Christmas from the elves!' : 'No star this year — the floor wasn’t tidy enough on Christmas Eve.';
-    return `<p style="margin:4px 0 12px;font-size:18px">🎄 <b>Your Christmas tree:</b> ${orn(n)} of ${max}${top}${waiting}<br><small style="font-size:15px">${verdict}</small></p>`;
+    // the season's decorations, pictured: what's on the tree, and the empty places greyed out
+    const pics = (mats, max, empty) => mats.concat(Array(Math.max(0, max - mats.length)).fill(null)).map(m =>
+      `<img src="${chainIcon(m || empty)}" alt="" style="height:1.5em;vertical-align:middle${m ? '' : ';filter:grayscale(1);opacity:.25'}">`).join('');
+    return `<p style="margin:4px 0 12px;font-size:18px">🎄 <b>Your Christmas tree:</b> ${orn(n)} of ${maxN}, ${lights(k)} of ${maxK}${top}${loose ? ` (and ${loose} never put on it)` : ''}<br>
+      <span style="display:inline-block;margin:6px 0 2px">${pics(tree.hung.map(h => h.mat), maxN, 'ornament_s')}</span><br>
+      <span style="display:inline-block;margin:0 0 4px">${pics(tree.lit.map(h => h.mat), maxK, 'bulb_y')}</span><br>
+      <small style="font-size:15px">${verdict}</small></p>`;
   }
-  const sofar = n ? ` (${orn(n)} on the tree so far)` : '';
-  if (round.gift === 'treestar') return `<p style="margin:0 0 8px">⭐ Santa put the star on top of the tree!${sofar}</p>`;
-  if (round.gift) return `<p style="margin:0 0 8px">🎄 The tidy workshop earned a new ornament for the tree!${sofar}</p>`;
-  return n || tree.star || loose ? `<p style="margin:0 0 8px">🎄 Tree: ${orn(n)}${tree.star ? ' and the star' : ''}${waiting}</p>` : '';
 }
 function nextRound() {
   closeCard();
@@ -6294,8 +6470,8 @@ const LEVELS = [
   { title: 'The Big Night', add: ['mm', 'vacuum', 'stool'], quota: { ball: 24, bear: 8, set: 10, stocking: 8, car: 6, piano: 1, naughty: 8 },
     bullets: ['drop a wish cloud on the Machine Machine to get what you need to make that toy',
               chain('', 'rubber > @press:tire > wheels'),
-              chain('', 'wood > @cutter:carbody > @paint + wheels > @assembly:car > car_r'),
-              chain('', 'wood > @cutter:pianokeys > @paint > @assembly:piano > piano', 'one key at a time')] },
+              chain('', 'wood > @cutter:carbody > @paint + wheels > @assembly > car_r'),
+              chain('', 'wood > @cutter:pianokeys > @paint > @assembly > piano', 'one key at a time')] },
 ];
 const MAX_LEVEL = LEVELS.length;
 const levelDef = n => n === 0 ? LEVEL0 : LEVELS[Math.min(n, MAX_LEVEL) - 1];
@@ -6416,7 +6592,7 @@ function resetWorkshop() {
   giftHopper.gifts = []; giftHopper.out = 'E'; giftHopper.outSet = false; giftHopper.build = null;   // (put away with the rest, above)
   for (const o of [cocoa, bed, stool, ...bins]) removeFixture(o);
   bed.sleepers = [];
-  items.length = 0; tree.hung = []; tree.star = false;
+  items.length = 0; tree.hung = []; tree.lit = []; tree.star = false;
   for (const o of [bag, pad, giftHopper, runway, tree, cocoa, bed, stool, ...bins]) { Object.assign(o, { tx: o.home0.tx, ty: o.home0.ty, x: o.home0.tx * T, y: o.home0.ty * T }); finishPlace(o); }
   for (const b of bins) b.count = 0;
   bag.counts = emptyCounts(); bag.bySide = { L: emptyCounts(), R: emptyCounts() };
@@ -6438,7 +6614,7 @@ function startLevel(n, fresh) {
   $('sideChip').style.display = 'none';   // no purple-vs-green score: the two players share the work
   if ((players === 2 || round.n === 0) && cam.z > 1.02) zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
   if (n === 0) focusTutorial();
-  Object.assign(round, { n, quota: levelQuota(n), made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null, gift: null, extra: 0, kept: 0 });
+  Object.assign(round, { n, quota: levelQuota(n), made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null, gifts: [], bonuses: null, extra: 0, kept: 0 });
   const carry = n === 1 ? (carriedWishes && carriedWishes.length ? carriedWishes : Array(TUTORIAL_WISHES).fill('ball')) : null;
   carriedWishes = null;
   // Day one: the wishes read in the tutorial, plus whatever is in its letters still unread.
@@ -6772,7 +6948,7 @@ function frame(now) {
   for (const b of bins) b.lid = Math.max(0, b.lid - dt * 2.5);
   bag.bump = Math.max(0, bag.bump - dt * 4);
   tree.twinkle = Math.max(0, tree.twinkle - dt / 3);
-  for (const h of tree.hung) h.swing = Math.max(0, h.swing - dt / 1.5);
+  for (const h of [...tree.hung, ...tree.lit]) h.swing = Math.max(0, h.swing - dt / 1.5);
   if (bag.launch > 0 && bag.launch < 1) bag.launch = Math.min(1, bag.launch + dt * 1.6);
   if (sleighT >= 0 && sleighT < 1) sleighT = Math.min(1, sleighT + dt / 2.5);
   for (const f of snow) { f.y += f.v * dt / WIN.h; f.x += Math.sin(now / 900 + f.v) * 0.0015; if (f.y > 1) { f.y = 0; f.x = Math.random(); } }
