@@ -1106,7 +1106,7 @@ const stationOf = (type, side) => stations.find(s => s.type === type && s.side =
 // one at each end of the front row).
 const bins = ['L', 'R'].map(side => {
   const b = { ...placed({ tx: side === 'L' ? 8 : COLS - 9, ty: ROWS - 1, tw: 1, th: 1 }), kind: 'bin', type: 'bin', name: 'Trash Can', side, count: 0, lid: 0,
-              help: 'Trash Can — drop an elf here and throw something away to teach them cleanup' };
+              help: 'Trash Can — drop an elf here and throw something at it to teach them cleanup' };
   b.cx = b.x + b.w / 2; b.cy = b.y + b.h / 2;
   return b;
 });
@@ -1150,6 +1150,18 @@ function wakeElf(e = bed.sleepers[bed.sleepers.length - 1]) {
 // on Letter Reading, the next on the Envelopener. Until a player has shown them the job they
 // stand there with a "?", which is how players find out that elves learn by watching.
 const LETTER_JOBS = ['nicelist', 'opener'];
+// The morning after the sleigh: the elves sent to cleanup go back to the job they had, if
+// that machine's still in the workshop; if it isn't (or they had none), they wait at the
+// Sleigh Landing for a job.
+function backToJobs() {
+  for (const e of elves) {
+    if (!('prevJob' in e)) continue;
+    const j = e.prevJob; delete e.prevJob;
+    if (!e.station || e.station.kind !== 'bin') continue;   // (given another job since, by a player)
+    const still = j && (stations.includes(j) || hoppers.includes(j) || j === bag) && isPlaced(j) && !j.build;
+    e.station = still ? j : null; e.home = null; e.path = null; e.crating = false;
+  }
+}
 function letterElves() {
   LETTER_JOBS.forEach((type, i) => {
     const e = elves[i], st = stations.find(s => s.type === type);
@@ -1958,6 +1970,11 @@ function updateWishes(dt) {
       w.x += (s.x - w.x) * k; w.y += (s.y - w.y) * k;
     }
   }
+  // Christmas Eve: the first wish for a toy the workshop has no machines for yet (a car or a
+  // piano) to settle over the bag brings up a card on what the Machine Machine is for.
+  const newToy = round.n === CAR_LEVEL && !round.mmTip && !overlayMode && mmachine()
+    && wishes.find(w => w.state === 'hover' && MM_TIP_TOYS.includes(w.toy) && mmTipPlans(w.toy).length);   // (only if there's something to print)
+  if (newToy) { round.mmTip = true; showMMTip(newToy.toy); }
   // a wish that has settled over the bag is answered by any gift of its kind not already spoken for
   // (newest first, so the cloud showing the count stays put and just counts down)
   for (let j = wishes.length - 1; j >= 0; j--) {
@@ -2398,6 +2415,9 @@ function reject(it, c) {
   else { it.x = Math.min(W - 12, Math.max(12, it.x)); it.y = Math.min(H - 12, o.y + o.h + 10); it.vx = rand(-60, 60); it.vy = rand(60, 120); }
   it.z = 20; it.vz = 160;
   o.shake = 1; sfx.reject();
+  // A try at the trash, even with something that can't go in, shows an apprentice there the job
+  // (what they learn is to throw away only what may be thrown away).
+  if (o.kind === 'bin') for (const e of elves) if (e.station === o && e.state === 'w_learn') learnStation(e, 'bin');
   if (o.kind === 'bin' && (isDeco(it) || it.mat === 'treestar')) { hintEl.textContent = 'Not in the trash! Hang it on the Christmas tree 🎄'; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
   else if (o === bag && bagGift(it.mat)) { hintEl.textContent = `No child has wished for that yet — ${isPlaced(giftHopper) ? 'keep it in the Gift hopper' : 'leave it on the floor'} until a letter asks for one`; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
   else if (o === bag) { hintEl.textContent = 'Only wrapped gifts (and candy stockings) go in the Toy Bag'; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
@@ -2722,8 +2742,8 @@ function machineSpot(st, e) {
   const i = e ? Math.max(0, elves.filter(o => o.station === st).indexOf(e)) : 0;
   return ranked[i % ranked.length].p;
 }
-// Where an elf stands to work: on the clearest side of a machine, or just above the bag.
-const workSpot = (st, e) => st === bag ? { x: bag.cx + ((e ? e.id : 0) % 3 - 1) * 20, y: bag.y - 16 }
+// Where an elf stands to work: on the clearest side of a machine, or just below the bag.
+const workSpot = (st, e) => st === bag ? { x: bag.cx + ((e ? e.id : 0) % 3 - 1) * 20, y: Math.min(H - 14, bag.y + bag.h + 54) }
   : st.kind === 'bin' ? { ...binCs.find(c => c.obj === st).approach(), y: st.cy + 4 + ((e ? e.id : 0) % 3 - 1) * 14 }
   : machineSpot(st, e);
 const jobName = t => t === 'bag' ? 'Toy Bag' : t === 'bin' ? 'Trash Can' : t === 'hopper' ? 'Hoppers' : t === 'crate' ? 'Unpacking crates'
@@ -2770,14 +2790,32 @@ function assignElf(e, st) {
   e.state = st.build ? (e.knows.has('crate') ? 'w_plan' : 'w_learn') : e.knows.has(st.type) ? 'w_plan' : 'w_learn';
 }
 
-// Nearest loose piece that fits one of the station's empty slots.
+// A claim is only a promise: the elf is still on the way to the piece (a piece in hand isn't
+// on the floor at all). So an elf who needs a piece for their machine can race for one another
+// elf is merely heading to — if they're clearly nearer to it than that elf is.
+const CLAIM_EDGE = 12;   // (how much nearer: no snatching back and forth over a step or two)
+const RACING = ['fetch', 'w_fetch', 'n_grab'];   // on the way to a piece, not yet bending to pick it up
+const claimerOf = it => elves.find(o => o.target === it);
+function raceable(it, e, d) {
+  const c = claimerOf(it);
+  return !!c && c !== e && RACING.includes(c.state) && Math.hypot(it.x - c.x, it.y - c.y) > d + CLAIM_EDGE;
+}
+// The piece is taken over: whoever was heading for it lets it go and thinks again.
+function takeClaim(it, e) {
+  const c = claimerOf(it);
+  if (c && c !== e) { c.target = null; c.path = null; c.state = c.state === 'n_grab' ? 'n_wander' : c.station ? 'w_plan' : 'idle'; }
+  it.claimed = true; e.target = it;
+}
+// Nearest loose piece that fits one of the station's empty slots (one another elf is only
+// heading for counts too, if this elf can beat them to it: see raceable).
 function nearestInput(e, st, now, skip = null) {
   let best = null, bd = Infinity;
   for (const it of items) {
-    if (it.state !== 'floor' || it.claimed || it.z > 0 || it.skipUntil > now) continue;
+    if (it.state !== 'floor' || it.z > 0 || it.skipUntil > now) continue;
     if (!wants(st, it.mat) || (skip && skip.has(it.mat))) continue;
     const d = Math.hypot(it.x - e.x, it.y - e.y);
-    if (d < bd) { bd = d; best = it; }
+    if (d >= bd || (it.claimed && !raceable(it, e, d))) continue;
+    bd = d; best = it;
   }
   return best;
 }
@@ -2889,7 +2927,7 @@ function workerPlan(e, now) {
   const gift = st === bag && hoppers.includes(giftHopper) ? pickGift(giftHopper, giftsOnTheWay(), true) : null;
   if (gift && feedNet(bag).includes(giftHopper)) { e.hopper = giftHopper; e.giftMat = gift; e.state = 'w_remote'; e.timer = 0.35; return; }
   const it = nearestInput(e, st, now, skip);
-  if (it) { it.claimed = true; e.target = it; e.state = 'w_fetch'; e.stuckT = 0; e.path = null; return; }
+  if (it) { takeClaim(it, e); e.state = 'w_fetch'; e.stuckT = 0; e.path = null; return; }
   if (skip && skip.size) { e.state = 'w_wait'; e.timer = 0.4; return; }   // the rest is on its way
   if (gift) { e.hopper = giftHopper; e.giftMat = gift; e.state = 'w_hopper'; e.path = null; return; }
   const h = rawHopperFor(st);
@@ -3448,11 +3486,12 @@ const planks = (() => {
 
 const snow = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: rand(0.5, 1.8), v: rand(8, 22) }));
 // Two windows onto the snow, each four tiles wide with four tiles of wall between them, the
-// pair centred on the back wall. The sleigh flies past behind both, on one path from before the
-// left window to past the right one (seen only through the glass), taking SLEIGH_PAST seconds.
+// pair centred on the back wall. In the last SLEIGH_PAST seconds before it lands, the sleigh flies
+// past behind both, on one path from beyond the right window to past the left one (seen only
+// through the glass), facing the way it's going.
 const WIN_GAP = 4, WINS = [0, 1].map(i => ({ x: ((COLS - 12) / 2 + i * (4 + WIN_GAP)) * T + 4, y: 6, w: 4 * T - 8, h: 58 }));
 const WIN = WINS[0];   // (their shared top and size)
-const SLEIGH_PAST = 6, SLEIGH_X0 = WINS[0].x - 50, SLEIGH_X1 = WINS[1].x + WINS[1].w + 10;
+const SLEIGH_PAST = 5, SLEIGH_X0 = WINS[1].x + WINS[1].w + 50, SLEIGH_X1 = WINS[0].x - 10;
 const inWindow = p => WINS.some(w => inBox(p, w.x, w.y, w.w, w.h));
 let sleighT = -1;
 
@@ -3490,7 +3529,12 @@ function drawWindow(win, i) {
   }
   ctx.fillStyle = '#dfe9ff';
   for (const f of snow) { ctx.beginPath(); ctx.arc(x + ((f.x + i * 0.5) % 1) * w, y + f.y * h, f.s, 0, 7); ctx.fill(); }
-  if (sleighT >= 0) drawSleigh(SLEIGH_X0 + (SLEIGH_X1 - SLEIGH_X0) * sleighT, y + 40 - Math.sin(sleighT * Math.PI) * 22);
+  if (sleighT >= 0) {   // (drawn mirrored: the reindeer lead it leftwards)
+    const sx = SLEIGH_X0 + (SLEIGH_X1 - SLEIGH_X0) * sleighT;
+    ctx.save(); ctx.translate(sx, 0); ctx.scale(-1, 1);
+    drawSleigh(0, y + 40 - Math.sin(sleighT * Math.PI) * 22);
+    ctx.restore();
+  }
   ctx.fillStyle = '#f4f7ff'; ctx.beginPath();
   ctx.moveTo(x, y + h); ctx.quadraticCurveTo(x + w * .4, y + h - 16, x + w, y + h - 6);
   ctx.lineTo(x + w, y + h); ctx.fill();
@@ -3964,8 +4008,8 @@ function drawSite(o) {
     ctx.strokeStyle = '#6b4320'; ctx.lineWidth = 1.2; ctx.strokeRect(q.x + 0.6, q.y + 0.6, q.w - 1.2, q.h - 1.2);
     ctx.fillStyle = '#4a3a2a'; for (const nx of [q.x + 5, q.x + q.w - 5]) { ctx.beginPath(); ctx.arc(nx, q.y + q.h / 2, 1.2, 0, 7); ctx.fill(); }   // nails
   }
-  // the machine's name stencilled corner to corner, big
-  const name = machineName(o).toUpperCase(), ang = -Math.atan2(bh, bw), diag = Math.hypot(bw, bh);
+  // the machine's name stencilled corner to corner, big (just TURN on the little Conveyor Turn's)
+  const name = (o.type === 'turn' ? 'Turn' : machineName(o)).toUpperCase(), ang = -Math.atan2(bh, bw), diag = Math.hypot(bw, bh);
   ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate(ang);
   let fs = 26; ctx.font = `900 ${fs}px Andika, sans-serif`;
   fs = Math.min(fs, fs * diag * 0.82 / ctx.measureText(name).width); ctx.font = `900 ${fs}px Andika, sans-serif`;
@@ -5556,7 +5600,7 @@ function moveDrag(d, p) {
         : e.knows.has(d.hover.type) ? `${e.name} knows the ${machineName(d.hover)} — drop to start working`
         : d.hover.kind === 'hopper' ? `Drop to teach ${e.name} the ${machineName(d.hover)} — then tap it yourself while they watch. They’ll keep it going as fast as the belt can take`
         : d.hover === bag ? `Drop to teach ${e.name} the Toy Bag — then put a wrapped gift in yourself while they watch`
-        : d.hover.kind === 'bin' ? `Drop to teach ${e.name} cleanup — then throw something in the trash yourself while they watch`
+        : d.hover.kind === 'bin' ? `Drop to teach ${e.name} cleanup — then throw something at the trash yourself while they watch`
         : `Drop to teach ${e.name} the ${machineName(d.hover)} — then make one yourself while they watch`;
       hintHoldUntil = performance.now() + HINT_HOLD * 2500;
     }
@@ -5815,7 +5859,7 @@ window.appPause = autoPause;
 window.appBack = () => {
   if (overlayMode === 'pause') return false;            // Back on the pause card leaves the app
   if (overlayMode === 'levels') { levelMenuBack(); return true; }   // back to the card it came from
-  if (overlayMode === 'intro') { closeCard(); return true; }
+  if (overlayMode === 'intro' || overlayMode === 'tip') { closeCard(); return true; }
   if (overlayMode === 'confirm') { showPause(); return true; }   // Back from "Switch to …?" to the pause card
   if (!overlayMode && !round.over) { showPause(); return true; }
   return false;
@@ -5827,6 +5871,22 @@ loadBtn.onclick = () => { audio(); loadSleigh(); };
 document.getElementById('santaBanner').addEventListener('pointerdown', e => { e.preventDefault(); e.currentTarget.classList.add('faded'); });
 // Pull every elf off the production machines so they stop making things (and mess).
 // Cleanup (Trash Can) and Toy Bag elves keep going: they only ever reduce the mess.
+// The sleigh's on its way: every elf drops what they're doing and tidies up for it, at the
+// nearest trash can (the Toy Bag crew keeps at the bag). An elf who's never been shown cleanup
+// picks it up from the others. One having a cocoa or a nap gets to it once they're done.
+// Each remembers the job they had (e.prevJob: null for none) for the morning: see backToJobs.
+function allHandsCleanup() {
+  const cans = bins.filter(isPlaced);
+  if (!cans.length) return;
+  for (const e of elves) {
+    if (e.state === 'held' || e.station === bag || (e.station && e.station.kind === 'bin')) continue;
+    e.prevJob = e.station && !e.station.build ? e.station : null;   // (a crate will have been unpacked, or gone)
+    const can = cans.reduce((a, b) => Math.hypot(a.cx - e.x, a.cy - e.y) <= Math.hypot(b.cx - e.x, b.cy - e.y) ? a : b);
+    e.knows.add('bin');
+    if (e.state === 'toCocoa' || e.state === 'drink' || e.state === 'sleep' || e.state === 'joyDance') { e.station = can; e.crating = false; continue; }
+    assignElf(e, can);
+  }
+}
 document.getElementById('offBtn').onclick = () => {
   audio();
   for (const e of elves) {
@@ -5868,7 +5928,7 @@ function updateHud() {
   // Nice List full → Santa is on his way; whatever is on the floor when he lands is what he sees.
   if (!round.over && round.santaT === null && quotaMet()) {
     round.santaT = SANTA_DELAY; sfx.sleigh();   // (cut short below as soon as the floor is spotless)
-    sleighT = 0;   // Santa streaks past the window as the countdown starts
+    allHandsCleanup();
   }
   const coming = !round.over && round.santaT !== null;
   // Santa only rides along on the last night; before that it's just the sleigh
@@ -5923,7 +5983,7 @@ function awardBonuses() {
   return { bonuses: bs, gifts: out };
 }
 const SANTA_DELAY = 60;       // seconds from a full Nice List to Santa landing
-const SANTA_TIDY_DELAY = 3;   // ...cut to this the moment the floor is spotless: the sleigh is called straight away
+const SANTA_TIDY_DELAY = 5;   // ...cut to this the moment the floor is spotless: the sleigh is called straight away
 
 // ---------------------------------------------------------------------------
 // Santa's pickup. When Santa arrives the sleigh and reindeer fly in and land on the
@@ -6730,6 +6790,11 @@ const LEVELS = [
     add: ['hopper:cloth', 'hopper:cloth', 'cutter', 'cutter', 'sew', 'sew', 'hopper:stuffing', 'hopper:sugar', 'candy', 'boxer', 'wrap', 'gifthopper', 'turn'],
     at: { cloth: [[6, 2], [20, 2]], cutter: [[6, 5], [20, 5]], sew: [[6, 8], [20, 8]], stuffing: [[3, 8]], sugar: [[23, 5]], candy: [[23, 8]] },   // (the rubber and block lines' columns)
     modes: { cutter: [null, 'stocking'] },
+    // one finger: just the left-hand cloth column, and a Stocking pattern card by the Candy
+    // Machine for switching its cutter over between teddies and stockings
+    solo: { only: { cloth: 1, cutter: 1, sew: 1 }, cards: { stocking: 'candy' },
+            bullets: [chain('drop a pattern card on a Cutting Station to change what it cuts', '@cutter:bear + card_stocking > @cutter:stocking')] },
+    duoLetters: 3,   // two fingers: three times the letters
     quota: { bear: 10, stocking: 8, naughty: 6 },
     bullets: ['tap a crate to unpack it — or teach an elf, who’ll unpack the rest',
               chain('', 'cloth > @cutter:bear + stuffing > @sew > teddy > @boxer > @wrap > @bag'),
@@ -6768,6 +6833,7 @@ function levelQuota(n) {
   const extra = Math.max(0, n - MAX_LEVEL);   // encore levels after Christmas Eve keep growing
   for (const k in q) q[k] += k === 'ball' ? 5 * extra : 2 * extra;
   if (players === 1) for (const k in q) q[k] = Math.max(1, Math.ceil(q[k] * 2 / 3));
+  else if (levelDef(n).duoLetters && n <= MAX_LEVEL) for (const k in q) q[k] *= levelDef(n).duoLetters;   // (two players, some days: more letters)
   return q;
 }
 const levelTitle = n => n <= MAX_LEVEL ? levelDef(n).title : `Encore ${n - MAX_LEVEL}`;
@@ -6831,13 +6897,14 @@ function addLevelMachines(n, fixturesOnly = false, crated = false) {
     else if (tok === 'bins') bins.filter(b => SIDES_IN_PLAY().includes(b.side)).forEach(placeFixture);
     else if (tok === 'bed') placeFixture(bed);
     else if (tok === 'stool') placeFixture(stool);
-    // the Machine Machine stands in the middle near the front, with open floor below it for its sheets to land on
-    else if (tok === 'mm') { if (!mmachine()) { const o = makeStation('mm', 13, 11, 'R'); o.queue = []; if (placeNear(o, 13, 11)) addMachine(o); } }
+    // the Machine Machine stands right beside the Toy Bag, on its right
+    else if (tok === 'mm') { if (!mmachine()) { const tx = bag.tx + bag.tw, ty = bag.ty, o = makeStation('mm', tx, ty, 'R'); o.queue = []; if (placeNear(o, tx, ty)) addMachine(o); } }
     else if (tok === 'gifthopper') { if (!hoppers.includes(giftHopper) && placeNear(giftHopper, giftHopper.home0.tx, giftHopper.home0.ty)) { addMachine(giftHopper); crate(giftHopper); } }
     // the letter machines always come back: every day starts with letters to read
     else if (!fixturesOnly || tok === 'opener' || tok === 'nicelist') for (const side of players === 1 ? ['L'] : [...(TEAM_SIDE[tok.replace('hopper:', '')] || 'L')]) {
       const mat = tok.startsWith('hopper:') ? tok.slice(7) : null;
       const key = mat || tok, k = copies[key + side] = (copies[key + side] || 0) + 1;
+      if (players === 1 && def.solo && def.solo.only[key] && k > def.solo.only[key]) continue;   // (fewer copies for one finger)
       let [tx, ty] = (def.at && def.at[key] && def.at[key][k - 1]) || SPOT[key];
       if (side === 'R' && side !== TEAM_SIDE[key]) tx = mirrorTx(tx, 2);   // green's copy of a machine both sides get
       const o = mat ? makeHopper(mat, tx, ty) : makeStation(tok, tx, ty, side);
@@ -6845,6 +6912,12 @@ function addLevelMachines(n, fixturesOnly = false, crated = false) {
       if (mode) setMode(o, mode);
       if (placeNear(o, tx, ty)) { addMachine(o); crate(o); }
     }
+  }
+  // one finger's pattern cards for the day, on the floor beside the machine named (on its side
+  // towards the middle of the room)
+  if (!fixturesOnly && players === 1 && def.solo && def.solo.cards) for (const [kind, type] of Object.entries(def.solo.cards)) {
+    const m = stations.find(o => o.type === type);
+    if (m) spawn('card_' + kind, m.cx < W / 2 ? m.x + m.w + 26 : m.x - 26, m.cy, 0, 0, 0, 0);
   }
   clearElvesFromMachines();
 }
@@ -6886,6 +6959,8 @@ function startLevel(n, fresh) {
   if (fresh) { resetWorkshop(); const c = lastClear(n); for (let k = 1; k <= Math.min(n, MAX_LEVEL); k++) addLevelMachines(k, k < c, k === n && levelDef(n).crated); }
   else if (n <= MAX_LEVEL) { if (levelDef(n).clear) clearFloor(); addLevelMachines(n, false, levelDef(n).crated); }
   while (elves.length < elfCount(n) && !opening) addLevelElf();   // (day one's elf comes on the sleigh)
+  if (fresh) for (const e of elves) delete e.prevJob;
+  else backToJobs();
   morningBed(n);
   letterElves();
   calmMusic();
@@ -6895,7 +6970,7 @@ function startLevel(n, fresh) {
   // level menu, say, even out of day one's close-up); day one's opening then zooms in
   if ((players === 2 || opening || fresh) && cam.z > 1.02) zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
   if (opening) focusOpening();
-  Object.assign(round, { n, quota: levelQuota(n), made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null, gifts: [], bonuses: null, extra: 0, kept: 0 });
+  Object.assign(round, { n, quota: levelQuota(n), mmTip: false, made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null, gifts: [], bonuses: null, extra: 0, kept: 0 });
   // The day's letters: already tipped onto the pad by last night's sleigh, or (a fresh start,
   // the encores) waiting on it now — or, on day one, on their way by sleigh (startDelivery).
   // The list starts empty until they're read.
@@ -6933,7 +7008,8 @@ function closeCard() {
   $('overlay').style.display = 'none';
 }
 // The day's card: a title, a few short bullets, and the countdown pinned up in the corner.
-const levelBullets = n => n <= MAX_LEVEL ? [...levelDef(n).bullets] : ['an even longer Nice List'];
+const levelBullets = n => n > MAX_LEVEL ? ['an even longer Nice List']
+  : [...levelDef(n).bullets, ...(players === 1 && levelDef(n).solo && levelDef(n).solo.bullets || [])];
 // What today's card says right now: day one's opening has its own title and bullets.
 const todayTitle = () => round.opening ? levelDef(round.n).opening.title : levelTitle(round.n);
 const todayBullets = () => round.opening ? [...levelDef(round.n).opening.bullets] : levelBullets(round.n);
@@ -6950,6 +7026,21 @@ function showLevelIntro(n) {
   $('card').classList.add('intro');
   $('nextBtn').onclick = () => { audio(); closeCard(); };
   if ($('lvlBtn')) $('lvlBtn').onclick = () => showLevelMenu(false, () => showLevelIntro(n));
+}
+// The Machine Machine card (see updateWishes): a wish cloud → the Machine Machine → the plans it prints.
+const MM_TIP_TOYS = ['car', 'piano'];
+const mmTipPlans = toy => (PLAN_CHAIN[toy] || []).filter(t => planWanted(t)).map(planMat);   // (the sheets it would print now)
+function showMMTip(toy) {
+  const pic = (src, alt) => `<img src="${src}" alt="${alt}" title="${alt}">`;
+  const plans = mmTipPlans(toy);
+  const html = [pic(wishSprite(toy).toDataURL(), 'a wish cloud'), pic(chainIcon('@mm'), 'Machine Machine'), ...plans.map(m => pic(chainIcon(m), MATS[m].name.split(' — ')[0]))]
+    .map((img, i) => i === 0 ? `<span>${img}</span>` : `<span><span class="cj">${i === 2 ? '→' : i === 1 ? '→' : '+'}</span>${img}</span>`).join('');
+  showCard('tip', `<h2>💭 A wish for something new!</h2>
+    <p style="margin:0 0 10px">Nobody in the workshop knows how to make a ${toy === 'car' ? 'toy car' : 'piano'} yet. Drag the wish cloud off the Toy Bag and drop it on the <b>Machine Machine</b>: it prints the plans for the machines and pattern cards that make it.</p>
+    <div class="todo"><span class="chain">${html}</span></div>
+    <div class="cardBtns"><button id="nextBtn">Got it →</button></div>`);
+  $('card').classList.add('intro');
+  $('nextBtn').onclick = () => { audio(); closeCard(); };
 }
 function showPause() {
   const other = players === 1 ? 2 : 1;
@@ -6982,8 +7073,8 @@ function showModeCard() {
       <button id="p2Btn" class="${players === 2 ? 'cur' : ''}">☝️☝️ 2-Finger<small>co-op the workshop<br>disables pinch-zoom<br>two wrapping stations</small></button>
     </div>
     ${bestLevel > 1 ? `<p style="margin:14px 0 0;font-size:14px"><button id="lvlBtn">📅 Pick a day</button><br><small>go back to a day you've reached (${players === 1 ? '1-finger' : '2-finger'})</small></p>` : ''}`);
-  $('p1Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(1, 1); };
-  $('p2Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(2, 1); };
+  $('p1Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(1, bestLevel); };   // (back to the furthest day reached)
+  $('p2Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(2, bestLevel); };
   if ($('lvlBtn')) $('lvlBtn').onclick = () => { if (touchFirst) enterFullscreen(); showLevelMenu(false, showModeCard); };
 }
 // The level menu: from the pause card (and the day's card, once a later day has been reached),
@@ -7011,7 +7102,7 @@ window.addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === 'Escape') {
     if (overlayMode === 'levels') levelMenuBack();
-    else if (overlayMode === 'intro' || overlayMode === 'pause') closeCard();
+    else if (overlayMode === 'intro' || overlayMode === 'pause' || overlayMode === 'tip') closeCard();
     else if (overlayMode === 'confirm') showPause();
     else if (!overlayMode && !round.over) showPause();
   } else if (/^[1-6]$/.test(e.key)) {   // secret level select (6: an encore)
@@ -7236,6 +7327,7 @@ function frame(now) {
     if (!round.over && round.santaT !== null) {
       if (round.santaT > SANTA_TIDY_DELAY && !items.some(isMess)) round.santaT = SANTA_TIDY_DELAY;   // spotless: no need to wait
       round.santaT = Math.max(0, round.santaT - dt);
+      if (sleighT < 0 && round.santaT <= SLEIGH_PAST) sleighT = 0;   // the last few seconds: the sleigh streaks past the windows
       if (round.santaT === 0) loadSleigh();
     }
   }
@@ -7254,7 +7346,7 @@ function wakeLoop() {
 }
 hideHint();   // (until the first day starts)
 resize();
-startLevel(1, true);
+startLevel(bestLevel, true);   // the furthest day reached (remembered from last time), behind the opening card
 showModeCard();
 requestAnimationFrame(t => { last = t; frame(t); });
 </script>
