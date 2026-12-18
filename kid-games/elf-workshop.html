@@ -73,6 +73,7 @@
     cursor: pointer; transition: opacity .25s;
   }
   /* tapped: see-through, and taps and drags go straight through it to the floor beneath */
+  #santaBanner.tidy { background: #2e8a47; }   /* a spotless floor: nothing left to clean */
   #santaBanner.faded { opacity: .3; pointer-events: none; }
   #santaBanner small { display: block; font-size: 12px; opacity: .75; }
   #santaBanner b { color: #ffe36a; font-size: 22px; }
@@ -81,9 +82,11 @@
   @keyframes pulse { 50% { filter: brightness(1.25); transform: scale(1.04); } }
   .hint {
     position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(6px + env(safe-area-inset-bottom));
-    font-size: 14px; padding: 4px 12px; border-radius: 10px;
+    font-size: calc(14px + 4pt); padding: 4px 12px; border-radius: 10px;
     background: rgba(30, 15, 12, .65); pointer-events: none; width: max-content; max-width: 94%; text-align: center;
+    transition: opacity .6s;
   }
+  .hint.gone { opacity: 0; }   /* a hint whose time is up fades away */
   #overlay {
     position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
     background: rgba(10, 6, 5, .55);
@@ -129,6 +132,9 @@
   #overlay .lvlList { display: flex; flex-direction: column; gap: 6px; text-align: left; }
   #overlay .lvlList button { font-size: 16px; padding: 8px 14px; }
   #overlay .lvlList button.cur { outline: 3px solid #e8b923; }
+  #overlay .lvlList button:disabled { opacity: .4; cursor: default; }
+  #overlay .cardBtns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  #overlay .card.intro .cardBtns button { margin: 0; }
   #overlay .card { max-width: 94vw; max-height: 92vh; overflow: auto; }
   #fitBtn { display: none; }
   /* the day's card: title and bullets, left-aligned, with the countdown pinned in the corner */
@@ -187,7 +193,7 @@
     .meter { display: none; }
     button { font-size: 14px; padding: 4px 9px; border-bottom-width: 3px; }
     button .lbl { display: none; }
-    .hint { font-size: 11px; padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hint { font-size: calc(11px + 4pt); padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #overlay .card { padding: 12px 16px; min-width: 0; }
     #overlay .news { font-size: 22px; margin-bottom: 10px; }
     #overlay .modes { gap: 10px; }
@@ -927,7 +933,7 @@ const STATION_TYPES = {
   press: {
     name: 'Rubber Stamp', need: 5, bodyRise: 52,   // pillars + ram stand above the table
     front: '#a63c32', top: '#c95a4c', ink: '#4a1712',
-    help: 'Rubber Stamp — drop in rubber, then tap 5 times to stamp it. The ball pattern makes a ball; the wheels pattern makes a set of wheels',
+    help: 'Rubber Stamp — drop in rubber, then tap 5 times to stamp it, and once more to send it out. The ball pattern makes a ball; the wheels pattern makes a set of wheels',
     // the pattern pinned to the stamp decides what it presses (and the colour of the ram)
     modes: ['ball', 'tire'],
     looks: { ball: { front: '#a63c32', top: '#c95a4c' }, tire: { front: '#4a4f57', top: '#6b717b' } },
@@ -936,13 +942,13 @@ const STATION_TYPES = {
   paint: {
     name: 'Paint Station', need: 2,
     front: '#3d6b4f', top: '#5f9472', ink: '#1b3324',
-    help: 'Paint Station — drop in a wood block or a bare car body, then tap a paint pot twice (two coats). Or tap the station anywhere else to paint the next colour in turn: red, yellow, blue. A piano key gets black and white pots instead: tap twice and it’s painted its own colour',
+    help: 'Paint Station — drop in a wood block or a bare car body, then tap a paint pot twice (two coats), and once more to send it out. Or tap the station anywhere else to paint the next colour in turn: red, yellow, blue. A piano key gets black and white pots instead: tap twice and it’s painted its own colour',
     slots: { in: m => m === 'wood' || isBareBody(m) || isBareKey(m) }, onClick: paintClick, decor: drawPaintDecor,
   },
   cutter: {
     name: 'Cutting Station', need: 3,
     front: '#8a5a7a', top: '#b07c9e', ink: '#3a1f33',
-    help: 'Cutting Station — drop in cloth (or a bare wood block, for the car body and piano keys patterns), then tap 3 times to cut out the pattern (it drops a few scraps). The piano keys pattern cuts one block into five keys. Drop a pattern card on it to change shape',
+    help: 'Cutting Station — drop in cloth (or a bare wood block, for the car body and piano keys patterns), then tap 3 times to cut out the pattern, and once more to send it out (it drops a few scraps). The piano keys pattern cuts one block into five keys. Drop a pattern card on it to change shape',
     scrapChance: 1 / 3,   // now and then a cut leaves offcuts, always out of the same side
     // the pattern pinned to the cutter decides the shape (and the bench colour)
     modes: ['bear', 'stocking', 'carbody', 'pianokeys'],
@@ -957,7 +963,7 @@ const STATION_TYPES = {
   sew: {
     name: 'Sewing', need: 3,
     front: '#4f6d8a', top: '#7593b0', ink: '#1c2a3a',
-    help: 'Sewing — a bear cutout + stuffing makes a teddy; a stocking cutout + candy makes a candy stocking. Tap 3 times to sew',
+    help: 'Sewing — a bear cutout + stuffing makes a teddy; a stocking cutout + candy makes a candy stocking. Tap 3 times to sew, and once more to send it out',
     // adapts to whatever goes in first: the shape decides the filling and vice versa
     slots: {
       cloth: (m, st) => st.parts.stuff ? m === SEW_PAIRS[st.parts.stuff.mat] : !!SEW_FILL[m],
@@ -970,7 +976,7 @@ const STATION_TYPES = {
   assembly: {
     name: 'Assembly Table', need: 3,
     front: '#5f7a3a', top: '#86a35c', ink: '#253312',
-    help: 'Assembly Table — the block set pattern: drop in one red, one yellow and one blue block. The toy car pattern: a painted car body and a set of wheels. Then tap 3 times to put it together. Drop a pattern card on it to change what it makes, or just put a part for another pattern on an empty table: it switches by itself. The piano pattern: one painted key at a time, tap once to fit each, 49 keys and then one more for the frame',
+    help: 'Assembly Table — the block set pattern: drop in one red, one yellow and one blue block. The toy car pattern: a painted car body and a set of wheels. Then tap 3 times to put it together, and once more to send it out. Drop a pattern card on it to change what it makes, or just put a part for another pattern on an empty table: it switches by itself. The piano pattern: one painted key at a time, tap once to fit each, 49 keys and then one more for the frame',
     // the pattern pinned to the table decides which slots it has (and the bench colour); a part
     // for another pattern switches an empty table to that pattern by itself (see deposit)
     modes: ['blockset', 'car', 'piano'], looks: { blockset: { front: '#6a4a8c', top: '#8c6cae' }, car: { front: '#5f7a3a', top: '#86a35c' }, piano: { front: '#4a3a30', top: '#7a6252' } },
@@ -984,13 +990,13 @@ const STATION_TYPES = {
   candy: {
     name: 'Candy Machine', need: 3, bodyRise: 14,
     front: '#b0456e', top: '#de7fa4', ink: '#4a1530',
-    help: 'Candy Machine — drop in a spoonful of sugar, then turn the crank 3 times for a handful of candy',
+    help: 'Candy Machine — drop in a spoonful of sugar, then turn the crank 3 times for a handful of candy, and once more to send it out',
     slots: { in: m => m === 'sugar' }, produce: () => 'candy', decor: drawCandyDecor, icon: 'candy',
   },
   opener: {
     name: 'Envelopener', need: 3,
     front: '#6f6a2e', top: '#9c9650', ink: '#2e2c0c',
-    help: 'Envelopener — drop in a letter to Santa, then tap 3 times: slit it, open the flap, pull the letter out (the envelope leaves scraps now and then)',
+    help: 'Envelopener — drop in a letter to Santa, then tap 3 times: slit it, open the flap, pull the letter out, and once more to send it out (the envelope leaves scraps now and then)',
     scrapChance: 1 / 3, out: 'E',   // (its chute starts on the right, like the Letters hopper's, so letters stay in day one's opening close-up)
     slots: { in: m => m === 'letter' }, produce: () => 'note', decor: drawOpenerDecor,
   },
@@ -1001,9 +1007,9 @@ const STATION_TYPES = {
     slots: { in: m => m === 'note' }, produce: () => null, complete: fileLetter, decor: drawNiceDecor,
   },
   boxer: {
-    name: 'Box Station', need: 4,
+    name: 'Box Station', need: 5,
     front: '#8a6a3c', top: '#b38d5d', ink: '#3e2a12',
-    help: 'Box Station — drop in a ball, a teddy, a toy car or a piano (or a lump of coal for a naughty child), then tap 4 times to fold in the four flaps',
+    help: 'Box Station — drop in a ball, a teddy, a toy car or a piano (or a lump of coal for a naughty child), then tap 5 times to fold in the four flaps and tape it shut, and once more to send it out',
     slots: { in: m => !!BOX_OF[m] }, noHopper: true, produce: p => BOX_OF[p.in.mat], decor: drawBoxerDecor,
   },
   vacuum: {
@@ -1030,7 +1036,7 @@ const STATION_TYPES = {
   wrap: {
     name: 'Gift Wrap', need: 4,
     front: '#2f6fb0', top: '#5592d0', ink: '#132f50',
-    help: 'Gift Wrap — drop in a boxed toy, then tap 4 times: paper, ribbon, bow, name tag',
+    help: 'Gift Wrap — drop in a boxed toy, then tap 4 times: paper, ribbon, bow, name tag, and once more to send it out',
     slots: { in: m => !!GIFT_OF[m] }, produce: p => GIFT_OF[p.in.mat], decor: drawWrapDecor,
   },
 };
@@ -1283,7 +1289,7 @@ tree.cx = tree.x + tree.w / 2; tree.cy = tree.y + tree.h / 2;
 const TIMEOUT = 10, POUT = 10, FOCUS_GAIN = 10;
 const pep = e => Math.max(0, Math.min(1, e.stamina / NAUGHTY.max));   // Rascal's stamina bar, 0..1
 const naughtiness = e => (e.mischief ?? 1) * (1 - pep(e));   // the odds of his mischief landing, 0..1
-const stool = { ...placed({ tx: 0, ty: 3, tw: 1, th: 1 }), kind: 'stool', name: 'Timeout stool', ht: 20,
+const stool = { ...placed({ tx: 0, ty: 2, tw: 1, th: 1 }), kind: 'stool', name: 'Timeout stool', ht: 20,
                 help: 'Timeout stool — drop Rascal here to sit and think for 10 seconds. Each timeout makes him stick at a job 10 seconds longer, and he gets up to half as much mischief' };
 stool.cx = stool.x + stool.w / 2; stool.cy = stool.y + stool.h / 2;
 
@@ -1332,12 +1338,12 @@ const onAnyBody = (o, p) => bodiesOf(o).some(b => inBox(p, b.x, b.y, b.w, b.h));
 // --- Conveyor belts. Drag a machine's output chute to pull a straight belt out of it,
 // a whole tile at a time (hoppers pour downward, stations sideways). Whatever the
 // machine makes rides the belt, and the belt drops it into the machine at its far end
-// as soon as that machine has room; until then pieces queue up behind each other and
-// pile up at the chute. A belt that doesn't run into anything drops pieces off its end.
+// as soon as that machine has room; until then pieces queue up behind each other, back to
+// the chute, where one more can wait: past that, what comes out tumbles onto the floor. A belt that doesn't run into anything drops pieces off its end.
 // A belt can bridge across another belt; one that ends on another belt merges into it. A loose
 // piece lying on a belt gets picked up. Belts stop at walls, machines and Santa's landing pad;
 // machines can't be put down on a belt, but elves just step over them.
-const BELT_SPEED = 55, BELT_GAP = 26, BELT_W = 24, BELT_END = 10;
+const BELT_SPEED = 55, BELT_GAP = 21, BELT_W = 24, BELT_END = 10;   // (BELT_GAP: from one piece's middle to the next's, nearly touching)
 let beltSeq = 0;
 const SIDE_VEC = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 function beltStart(o) { return sideStart(o, o.out); }
@@ -1420,6 +1426,10 @@ function beltPos(o, d) {
   const s = beltStart(o), dd = Math.max(0, d);
   return { x: s.x + s.dx * dd, y: s.y + s.dy * dd };
 }
+// Is there room at the chute end for one more piece? (No piling up: when the belt's backed up
+// right to the chute, or the machine the chute feeds directly is busy with one already waiting,
+// the next piece out lands on the floor instead.)
+const chuteRoom = o => !beltItems(o).some(i => i.d < BELT_GAP);
 // A new piece lands at the chute end, behind whatever is already queued there.
 function beltAdd(o, it) {
   const minD = Math.min(Infinity, ...beltItems(o).map(i => i.d));
@@ -1432,6 +1442,11 @@ function putOnBelt(it, o, d) {
   const others = beltItems(o).map(i => i.d).sort((a, b) => b - a);
   let at = d;
   for (const od of others) if (Math.abs(od - at) < BELT_GAP) at = od - BELT_GAP;
+  if (at < 0) {   // backed up all the way to the chute: no room for it, so it stays on the floor beside the belt
+    const p = beltPos(o, 0), s = beltStart(o);
+    Object.assign(it, { state: 'floor', on: null, x: p.x + s.dy * 22, y: p.y + 6 + s.dx * 22, z: 10, vx: s.dy * 40, vy: s.dx * 40, vz: 60, claimed: false });
+    return;
+  }
   Object.assign(it, { state: 'belt', on: o, d: at, claimed: false, vx: 0, vy: 0, vz: 0, va: 0 });
   placeOnBelt(it);
 }
@@ -1725,8 +1740,22 @@ function addMachine(o) {
 // Put a machine away: its pieces tumble out and anyone working it loses the job.
 // Whatever is loaded in a station (and anything riding through a Conveyor Turn) tumbles
 // out onto the floor in front of it: when it's put away, or picked up to be moved.
+// A station with its work done (green lights): what it'll send out, or null.
+function finishedMat(o) {
+  if (o.kind !== 'station') return null;
+  if (o.type === 'paint') return o.color && o.clicks >= o.need && isFull(o) ? paintedOf(o.parts.in.mat, o.color) : null;
+  return workDone(o) ? o.produce(o.parts, o) : null;
+}
+// Take the finished piece off it, onto the floor in front (the first piece, if it makes several).
+function takeFinished(o) {
+  const mat = finishedMat(o);
+  if (!mat) return null;
+  if (o.type === 'paint') o.color = null;
+  return finish(o, mat, true);
+}
 function ejectMachine(o) {
   if (o.kind !== 'station') return;
+  takeFinished(o);   // finished and waiting for its send-off tap (green lights): out comes the finished piece, not its parts
   for (const k in o.parts) {
     const it = o.parts[k]; if (!it) continue;
     o.parts[k] = null;
@@ -1998,7 +2027,7 @@ function emitHopper(h, quiet = false, giftMat = null) {
     if (!quiet) { sfx.reject(); hintEl.textContent = h.letters ? 'No letters waiting in the Letters hopper — the sleigh brings more at the end of the day'
       : h.gifts ? 'The Gift hopper is empty — drop a spare gift (or a naughty box) in to keep it for later'
       : h.fire ? 'No more coal today — toss a spare lump back on the fire to reuse it'
-      : `The ${hopperName(h.mat)} is empty for today — drop spare ${(MATS[h.mat].label || MATS[h.mat].name).toLowerCase()} back in to reuse it`; hintHoldUntil = performance.now() + 2500; }
+      : `The ${hopperName(h.mat)} is empty for today — drop spare ${(MATS[h.mat].label || MATS[h.mat].name).toLowerCase()} back in to reuse it`; hintHoldUntil = performance.now() + HINT_HOLD * 2500; }
     return;
   }
   const s = beltStart(h);
@@ -2007,12 +2036,13 @@ function emitHopper(h, quiet = false, giftMat = null) {
   let it;
   if (h.gifts) it = unstashGift(h, giftMat || pickGift(h, giftsOnTheWay()), ...at);
   else { it = spawn(h.mat, ...at); takeFromHopper(h, it); }
-  if (h.halted || !feedsOut(h, it)) aimAtOpenFloor(it, h);
+  const fed = feedsOut(h, it) && chuteRoom(h);   // (backed up to the chute: it tumbles onto the floor)
+  if (h.halted || !fed) aimAtOpenFloor(it, h);
   if (h.halted) {   // its elf is holding it back: the piece pops out onto the floor, not the belt
-    if (!quiet) { hintEl.textContent = `The ${hopperName(h.mat)}’s elf is holding back — there’s enough ${(MATS[h.mat].label || MATS[h.mat].name).toLowerCase()} out for today’s Nice List, so its belt is stopped`; hintHoldUntil = performance.now() + 3000; }
+    if (!quiet) { hintEl.textContent = `The ${hopperName(h.mat)}’s elf is holding back — there’s enough ${(MATS[h.mat].label || MATS[h.mat].name).toLowerCase()} out for today’s Nice List, so its belt is stopped`; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
     return;
   }
-  if (feedsOut(h, it)) beltAdd(h, it);
+  if (fed) beltAdd(h, it);
 }
 
 // A piece popping loose out of a chute flies on the angle it was given, unless a machine
@@ -2036,12 +2066,12 @@ function aimAtOpenFloor(it, from) {
   }
 }
 
-function emitFromStation(st, mat) {
+function emitFromStation(st, mat, batch) {   // (batch: the rest of a batch coming out together, e.g. piano keys: they queue behind the first)
   const s = beltStart(st);
   const it = spawn(mat, s.x + s.dx * 8, s.dy < 0 ? st.body.y - 6 : s.dy > 0 ? s.y + 6 : st.cy + 6, 10,
                    Math.atan2(s.dy, s.dx) + rand(-0.5, 0.5), rand(90, 170), rand(160, 240));
   it.a = rand(-0.4, 0.4);
-  if (feedsOut(st, it)) beltAdd(st, it); else aimAtOpenFloor(it, st);
+  if (feedsOut(st, it) && (batch || chuteRoom(st))) beltAdd(st, it); else aimAtOpenFloor(it, st);   // (backed up to the chute: onto the floor)
   sfx.pop();
   return it;
 }
@@ -2056,8 +2086,9 @@ function emitScraps(st) {
         Math.atan2(s.dy, s.dx) + rand(-0.6, 0.6), rand(50, 110), rand(70, 150)), st);
 }
 
-// Consume all the station's parts and emit its product.
-function finish(st, outMat) {
+// Consume all the station's parts and emit its product (out of its chute, or with drop, onto
+// the floor in front of it: a machine picked up with its work done).
+function finish(st, outMat, drop) {
   const used = Object.values(st.parts).filter(Boolean);
   const letter = used.map(it => it.letter).find(Boolean);   // the opener passes it on
   // a box (and the gift wrapped round it) remembers what went in, for the X-ray
@@ -2067,7 +2098,8 @@ function finish(st, outMat) {
   for (const k in st.parts) st.parts[k] = null;
   st.clicks = 0;
   // (a list of pieces comes out one after another, in that order: the first carries what went in)
-  const outs = [].concat(outMat).map(m => emitFromStation(st, m)), out = outs[0];
+  const outs = [].concat(outMat).map((m, i) => drop ? spawn(m, st.cx + rand(-8, 8), Math.min(H - 14, st.y + st.h + 12), 20, Math.PI / 2 + rand(-0.6, 0.6), rand(30, 70), 120)
+    : emitFromStation(st, m, i > 0)), out = outs[0];
   if (letter) out.letter = letter;
   if (inner) out.inner = inner;
   out.raws = raws;
@@ -2131,10 +2163,10 @@ function printFrom(src) {
         : `${maxOf(planEntry(tok)) === 2 ? 'Both' : 'All ' + maxOf(planEntry(tok))} ${plural(planName(tok))} are out already`;
     }
   }
-  if (!toks.length) { m.shake = 1; sfx.reject(); hintEl.textContent = why; hintHoldUntil = performance.now() + 3000; return; }
+  if (!toks.length) { m.shake = 1; sfx.reject(); hintEl.textContent = why; hintHoldUntil = performance.now() + HINT_HOLD * 3000; return; }
   m.queue.push(...toks.map(planMat)); m.anim = 1; sfx.learn();
   hintEl.textContent = 'Printing the plans: ' + toks.map(planName).join(', ');
-  hintHoldUntil = performance.now() + 3500;
+  hintHoldUntil = performance.now() + HINT_HOLD * 3500;
 }
 // Its belt only runs while it's printing, one sheet's length per sheet: so the sheets on it
 // wait there like a tool rack, and with the belt run into a trash can the oldest drops off the
@@ -2167,7 +2199,7 @@ function applyCard(st, it) {
   const k = MATS[it.mat].card, prev = st.mode;
   removeItem(it);
   setMode(st, k); st.clicks = 0; st.anim = 1; st.shake = 0.4; sfx.learn();
-  hintEl.textContent = `This ${st.name} now makes: ${PATTERNS[k].name.toLowerCase()}`; hintHoldUntil = performance.now() + 2500;
+  hintEl.textContent = `This ${st.name} now makes: ${PATTERNS[k].name.toLowerCase()}`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
   if (prev && PATTERNS[prev] && prev !== k && !paperOut('card_' + prev)) {
     const c = spawn('card_' + prev, st.cx, Math.min(H - 14, st.y + st.h + 12), 20, Math.PI / 2 + rand(-0.8, 0.8), rand(40, 90), 120);
     c.a = rand(-0.3, 0.3);
@@ -2185,16 +2217,30 @@ function buildTap(o) {
   sfx.hammer();
   if (o.build.n < BUILD_TAPS) return;
   o.build = null; o.anim = 1; o.shake = 0.4; sfx.learn();
-  hintEl.textContent = `The ${machineName(o)} is built and ready to work`; hintHoldUntil = performance.now() + 2500;
+  hintEl.textContent = `The ${machineName(o)} is built and ready to work`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
 }
 const sites = () => [...stations, ...hoppers].filter(o => o.build);
 const siteHelp = o => `${machineName(o)} — still in its crate (${o.build.n}/${BUILD_TAPS}): tap it to prise off a plank. Drop an elf on it and unpack it while they watch, and they’ll unpack every crate${mmachine() ? ' (a mechanic from the Machine Machine knows how already)' : ''}`;
+// Each tap does one step of the work. When the last step's done the finished piece stays on
+// show (its pips turn green), and one more tap sends it out. (Letter Reading's last step,
+// filing the letter away, is its send-off: its wish floats out there and then.)
+// The work's all done and waiting for its send-off tap: the station shows the finished piece,
+// just as it'll come out. doneK: how far the last step's reveal has got (0 → 1 as it plays).
+const workDone = st => !st.complete && st.clicks >= st.need && isFull(st);
+const doneK = st => workDone(st) ? smooth(Math.max(0, Math.min(1, 1 - st.anim))) : 0;
+// The work's done (green lights): the chime, and any apprentice watching has seen enough to
+// take the job over (the send-off tap is nothing to learn).
+function workReady(st) {
+  sfx.ready();
+  for (const e of elves) if (e.station === st && e.state === 'w_learn') learnStation(e, st.type);
+}
 function workStation(st) {
   if (st.mode === 'piano') return pianoWork(st);
   if (!isFull(st)) { st.shake = 1; sfx.reject(); return; }
+  if (st.clicks >= st.need && !st.complete) { bustle(st); finish(st, st.produce(st.parts, st)); return; }
   st.clicks++; st.anim = 1; bustle(st);
   sfx.work(st.type, st.clicks);
-  if (st.clicks >= st.need) st.complete ? st.complete(st) : finish(st, st.produce(st.parts, st));
+  if (st.clicks >= st.need) st.complete ? st.complete(st) : workReady(st);
 }
 
 function clickStation(st, p) { st.onClick ? st.onClick(st, p) : workStation(st); }
@@ -2275,9 +2321,11 @@ function nextPaint(st) {
   return c;
 }
 function paintTap(st, c) {
+  // painted all over: any tap now sends it out (whichever pot)
+  if (st.color && st.clicks >= st.need) { const k = st.color; st.color = null; bustle(st); finish(st, paintedOf(st.parts.in.mat, k)); return; }
   if (st.color !== c) { st.color = c; st.clicks = 0; }
   st.clicks++; st.anim = 1; bustle(st); sfx.paint(st.clicks);
-  if (st.clicks >= st.need) { const c = st.color; st.color = null; finish(st, paintedOf(st.parts.in.mat, c)); }
+  if (st.clicks >= st.need) workReady(st);
 }
 
 // Put an item into a container (by hand or by an elf). Returns false if refused.
@@ -2350,10 +2398,10 @@ function reject(it, c) {
   else { it.x = Math.min(W - 12, Math.max(12, it.x)); it.y = Math.min(H - 12, o.y + o.h + 10); it.vx = rand(-60, 60); it.vy = rand(60, 120); }
   it.z = 20; it.vz = 160;
   o.shake = 1; sfx.reject();
-  if (o.kind === 'bin' && (isDeco(it) || it.mat === 'treestar')) { hintEl.textContent = 'Not in the trash! Hang it on the Christmas tree 🎄'; hintHoldUntil = performance.now() + 3000; }
-  else if (o === bag && bagGift(it.mat)) { hintEl.textContent = `No child has wished for that yet — ${isPlaced(giftHopper) ? 'keep it in the Gift hopper' : 'leave it on the floor'} until a letter asks for one`; hintHoldUntil = performance.now() + 3000; }
-  else if (o === bag) { hintEl.textContent = 'Only wrapped gifts (and candy stockings) go in the Toy Bag'; hintHoldUntil = performance.now() + 3000; }
-  else if (o.kind === 'bin' && MATS[it.mat].keep) { hintEl.textContent = 'Letters to Santa never go in the trash — every child’s letter gets read!'; hintHoldUntil = performance.now() + 3000; }
+  if (o.kind === 'bin' && (isDeco(it) || it.mat === 'treestar')) { hintEl.textContent = 'Not in the trash! Hang it on the Christmas tree 🎄'; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
+  else if (o === bag && bagGift(it.mat)) { hintEl.textContent = `No child has wished for that yet — ${isPlaced(giftHopper) ? 'keep it in the Gift hopper' : 'leave it on the floor'} until a letter asks for one`; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
+  else if (o === bag) { hintEl.textContent = 'Only wrapped gifts (and candy stockings) go in the Toy Bag'; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
+  else if (o.kind === 'bin' && MATS[it.mat].keep) { hintEl.textContent = 'Letters to Santa never go in the trash — every child’s letter gets read!'; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
 }
 
 function pointInRect(x, y, r, pad = 0) {
@@ -2420,7 +2468,7 @@ function updateItems(dt, now) {
     if (it.x > X1 - r) { it.x = X1 - r; it.vx = -Math.abs(it.vx) * wb; }
     if (it.y < WALL + r * 0.5) { it.y = WALL + r * 0.5; it.vy = Math.abs(it.vy) * wb; }
     if (it.y > Y1 - r) { it.y = Y1 - r; it.vy = -Math.abs(it.vy) * wb; }
-    for (const o of obstacles) for (const b of footsOf(o)) pushOutOfRect(it, b);
+    for (const o of obstacles) if (o !== runway || !it.fromSleigh) for (const b of footsOf(o)) pushOutOfRect(it, b);   // (the sleigh's bonuses may lie on its runway)
   }
   const CELL = 28, grid = new Map();
   for (const it of items) {
@@ -2452,7 +2500,11 @@ function updateTossed(dt) {
     if (it.state !== 'tossed') continue;
     it.t += dt / (it.dur || 0.35); it.a += (it.spin ?? 10) * dt;
     // (a piece in the air keeps the spot it was picked up from: it lands where it was thrown)
-    if (it.t >= 1) { it.t = 1; it.x = it.ex; it.y = it.ey; if (!deposit(it, it.dest)) reject(it, it.dest); }
+    if (it.t >= 1) {
+      it.t = 1; it.x = it.ex; it.y = it.ey;
+      if (!it.dest) { Object.assign(it, { state: 'floor', z: 0, vx: 0, vy: 0, vz: 0 }); sfx.thud(it.mat); }   // aimed at a spot on the floor
+      else if (!deposit(it, it.dest)) reject(it, it.dest);
+    }
   }
 }
 
@@ -2889,14 +2941,14 @@ function startTimeout(e) {
   e.mischief = (e.mischief ?? 1) / 2;   // and half as naughty as before
   sfx.reject();
   hintEl.textContent = `🪑 ${e.name} is in timeout for ${TIMEOUT} seconds — afterwards he’ll stick at a job for ${e.focus[0]}–${e.focus[1]} seconds, and get up to half as much mischief`;
-  hintHoldUntil = performance.now() + 4000;
+  hintHoldUntil = performance.now() + HINT_HOLD * 4000;
 }
 // Time's up: he hops down in front of the stool and goes back to his ways, sulking a while.
 function endTimeout(e) {
   let x = stool.cx, y = stool.y + stool.h + 14;
   for (let r = 0; elfBlocked(x, y) && r < 200; r += 6) { const a = r * 0.7; x = stool.cx + Math.cos(a) * r; y = stool.y + stool.h + 14 + Math.sin(a) * r; }
   Object.assign(e, { x, y, state: santa ? 'idle' : 'n_wander', path: null, goal: null, poutT: santa ? 0 : POUT });
-  if (!santa) { hintEl.textContent = `😤 ${e.name}’s timeout is over — he’s sulking, but he’ll stick at a job longer and behave a bit better now`; hintHoldUntil = performance.now() + 3000; }
+  if (!santa) { hintEl.textContent = `😤 ${e.name}’s timeout is over — he’s sulking, but he’ll stick at a job longer and behave a bit better now`; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
 }
 function elfBrain(e, dt, now) {
   if (e.state === 'held') return;
@@ -2907,7 +2959,7 @@ function elfBrain(e, dt, now) {
         const joy = e === joyWaker;
         wakeElf(e); sfx.refreshed(); e.dream = null;
         if (joy) { Object.assign(e, { state: 'joyDance', danceT: 0, timer: JOY_SHOUT + JOY_DANCE + 0.3, shoutT: JOY_SHOUT, moving: false }); sfx.wakeCall(); }   // their wish came true!
-        if (morningHint) { morningHint = false; hintEl.textContent = joy ? '☀️ Good morning! The elves’ wishes came true — new machines! A happy dance, then cocoa, then unpacking' : '☀️ Good morning! The elves are waking up — cocoa first, then back to work'; hintHoldUntil = performance.now() + 5000; }
+        if (morningHint) { morningHint = false; if (joy) { hintEl.textContent = '☀️ Good morning! The elves’ wishes came true — new machines! A happy dance, then cocoa, then unpacking'; hintHoldUntil = performance.now() + HINT_HOLD * 5000; } }   // (an ordinary morning: no message)
       }
       return;
     }
@@ -3211,7 +3263,7 @@ function naughtyHabits(e, dt) {
     if (e.attnT <= 0 && !['dump', 'w_pickup', 'w_tapHopper'].includes(e.state)) {
       dropCarry(e); releaseTarget(e); e.station = null; e.hopper = null;
       e.state = 'n_wander'; e.path = null; e.goal = null; e.flash = 1;
-      hintEl.textContent = `💃 ${e.name} got bored and wandered off to dance!`; hintHoldUntil = performance.now() + 2500;
+      hintEl.textContent = `💃 ${e.name} got bored and wandered off to dance!`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
     }
     return;
   }
@@ -3345,7 +3397,7 @@ function danceBump(e, side) {
       spawn(h.mat, top.x + hx, top.y + 6, -hy, a, rand(60, 120), rand(60, 140));
     }
     tree.twinkle = Math.max(tree.twinkle, 0.5); hit = true;
-    hintEl.textContent = `💃 ${e.name} danced into the tree and knocked an ornament off! Drag it back onto the tree`; hintHoldUntil = performance.now() + 3500;
+    hintEl.textContent = `💃 ${e.name} danced into the tree and knocked an ornament off! Drag it back onto the tree`; hintHoldUntil = performance.now() + HINT_HOLD * 3500;
   }
   // the bed: his singing wakes an elf asleep in it, or in a sleeping bag beside him (still tired)
   if (isPlaced(bed) && bed.sleepers.length && Math.random() < WAKE_CHANCE) {
@@ -3353,7 +3405,7 @@ function danceBump(e, side) {
     const near = bed.sleepers.filter((o, i) => o !== e && (i < 3 ? distToRect(e.x, e.y, bed.body) <= 40 : spots[i - 3] && Math.hypot(spots[i - 3].x - e.x, spots[i - 3].y - e.y) <= 50));
     if (near.length) {
       const o = wakeElf(near[Math.random() * near.length | 0]); o.flash = 1.2; hit = true;
-      hintEl.textContent = `🎶 ${e.name}’s singing woke ${o.name} up!`; hintHoldUntil = performance.now() + 3000;
+      hintEl.textContent = `🎶 ${e.name}’s singing woke ${o.name} up!`; hintHoldUntil = performance.now() + HINT_HOLD * 3000;
     }
   }
   // an elf carrying something: it goes flying out of their hands
@@ -3952,7 +4004,7 @@ function drawStation(st) {
   }
   else for (let i = 0; i < st.need; i++) {
     ctx.beginPath(); ctx.arc(st.cx + (i - (st.need - 1) / 2) * 9, py, 3, 0, 7);
-    ctx.fillStyle = i < st.clicks ? '#ffe36a' : '#00000044'; ctx.fill();
+    ctx.fillStyle = st.clicks >= st.need && !st.complete ? '#6fdc6a' : i < st.clicks ? '#ffe36a' : '#00000044'; ctx.fill();   // (green: done, tap to send it out)
     ctx.lineWidth = 1; ctx.strokeStyle = '#00000066'; ctx.stroke();
   }
   if (!st.noPlate) plate(st.name, st.cx, y + hh - ht - 10, 84, ink);
@@ -4004,6 +4056,8 @@ function drawMMDecor(st, { topY, topH }) {
   roundRect(cx - 30, cy + 17, 60, 7, 3.5); ctx.fillStyle = '#c9ced8'; ctx.fill(); ctx.strokeStyle = '#0f2040'; ctx.lineWidth = 1.5; ctx.stroke();
   if (busy) { ctx.fillStyle = '#ffe36a'; ctx.beginPath(); ctx.arc(cx + 34, cy - 22, 3, 0, 7); ctx.fill(); }
 }
+// Blend two #rrggbb colours: t = 0 gives a, 1 gives b.
+const mixHex = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
 function drawPressDecor(st, { topY, topH }) {
   const { x, w } = st;
   const mx = st.cx, my = topY + topH / 2 - 4;
@@ -4013,9 +4067,24 @@ function drawPressDecor(st, { topY, topH }) {
     for (const [dx, dy] of [[-6, -3], [6, -3], [-6, 5], [6, 5]]) { ctx.beginPath(); ctx.ellipse(mx + dx, my + dy, 5, 3.6, 0, 0, 7); ctx.fillStyle = '#3a3d44'; ctx.fill(); }
   } else { ctx.beginPath(); ctx.ellipse(mx, my + 1, 13, 9, 0, 0, 7); ctx.fillStyle = '#3a3d44'; ctx.fill(); }
   if (st.parts.in) {
-    ctx.save(); ctx.translate(mx, my - 2); ctx.scale(1 + st.clicks / st.need * 0.24, 1 - st.clicks / st.need * 0.36);
-    drawMat('rubber', 0, 0, 0.2);
-    ctx.restore();
+    // Each blow squashes the rubber flatter and wider. On the ball pattern it also rounds out
+    // and turns redder each time, its yellow band showing through, till the last blow leaves
+    // a ball smashed flat in the die (it springs back round on its way out). The wheels
+    // pattern stays black rubber, and the last blow leaves the set of wheels.
+    const ball = st.mode !== 'tire', k = doneK(st);
+    const q = Math.max(0, Math.min(1, (st.clicks - Math.max(0, st.anim)) / st.need));
+    const t = ball ? q : 0, h = 14 + 8 * t, rad = 7 + 4 * t;
+    ctx.save(); ctx.translate(mx, my - 2); ctx.scale(1 + q * 0.65, 1 - q * 0.55);
+    ctx.globalAlpha = 1 - k;
+    slab(0, 0, ball ? 0.2 * (1 - t) : 0.2, 1, 22, h, rad, 3 * (1 - t * 0.6), mixHex('#434b58', '#e0413c', t), mixHex('#1f242c', '#9e2a26', t), mixHex('#15181d', '#6e1a17', t), (w, hh) => {
+      ctx.strokeStyle = '#8994a6'; ctx.globalAlpha = (1 - k) * (1 - t); ctx.lineWidth = 2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-6, -3); ctx.lineTo(2, -3); ctx.stroke();
+      if (t > 0) { ctx.globalAlpha = (1 - k) * t * t; ctx.fillStyle = '#f7d046'; ctx.fillRect(-w / 2 + 1, -hh * 0.14, w - 2, hh * 0.28); }
+      ctx.globalAlpha = 1 - k;
+    });
+    if (ball && k > 0) { ctx.globalAlpha = k; drawMat('ball', 0, 0, 0, 1); }   // (squashed flat like the rubber was)
+    ctx.restore(); ctx.globalAlpha = 1;
+    if (!ball && k > 0) { ctx.globalAlpha = k; drawMat('wheels', mx, my - 2, 0, 1.05); ctx.globalAlpha = 1; }
   }
   const barY = topY - 34;   // (kept low, so it hides less of the floor behind it)
   ctx.fillStyle = '#8a929e'; ctx.strokeStyle = '#2a2d33'; ctx.lineWidth = 2;
@@ -4075,7 +4144,8 @@ function drawCutterDecor(st, { topY, topH }) {
   ctx.save(); ctx.translate(cx, cy); ctx.scale(CUT_TRACE, CUT_TRACE); patternShape(st.mode); ctx.restore();
   if (st.parts.in) {
     // the cloth (or wood) gets cut away to reveal the shape, one snip at a time
-    ctx.globalAlpha = 1 - st.clicks / st.need * 0.8; drawMat(st.parts.in.mat, cx, cy, 0, 1.35); ctx.globalAlpha = 1;
+    const k = doneK(st);   // (once it's cut, the offcut's gone: just the cutout)
+    ctx.globalAlpha = (1 - st.clicks / st.need * 0.8) * (1 - k); drawMat(st.parts.in.mat, cx, cy, 0, 1.35); ctx.globalAlpha = 1;
     ctx.globalAlpha = 0.35 + st.clicks / st.need * 0.65;
     const made = st.produce(st.parts, st);
     if (Array.isArray(made)) made.forEach((m, i) => drawMat(m, cx - 16 + i * 8, cy + (MATS[m].key === 'nat' ? 0 : -4), 0, 0.9));   // the piano keys, side by side
@@ -4134,7 +4204,7 @@ function drawCandyDecor(st, { topY, topH }) {
   const sx = st.cx + st.dir * 22, sy = topY + 26;
   ctx.beginPath(); ctx.ellipse(sx, sy, 15, 11, 0, 0, 7); ctx.fillStyle = '#00000022'; ctx.fill();
   ctx.globalAlpha = 1 - p; slotPiece(st, 'in', 'sugar', sx, sy, 0.85); ctx.globalAlpha = 1;
-  if (p > 0) { ctx.globalAlpha = p; drawMat('candy', gx, gy + 22, 0, 0.6); ctx.globalAlpha = 1; }
+  if (p > 0) { ctx.globalAlpha = p; drawMat('candy', gx, gy + 22 - doneK(st) * 6, 0, 0.6 + doneK(st) * 0.35); ctx.globalAlpha = 1; }   // (done: the whole handful, out in the tray)
 }
 
 function drawSewDecor(st, { topY, topH }) {
@@ -4160,7 +4230,7 @@ function drawSewDecor(st, { topY, topH }) {
   const sy = topY + topH / 2 + 6;
   const ready = isFull(st);
   if (ready && st.clicks > 0) {
-    slotPiece(st, 'cloth', shape, cx - 16, sy, 0.9);
+    ctx.globalAlpha = 1 - doneK(st); slotPiece(st, 'cloth', shape, cx - 16, sy, 0.9); ctx.globalAlpha = 1;
     ctx.globalAlpha = st.clicks / st.need; drawMat(out, cx - 16, sy, 0, 0.95); ctx.globalAlpha = 1;
     ctx.globalAlpha = 1 - st.clicks / st.need; slotPiece(st, 'stuff', fill, cx + 18, sy); ctx.globalAlpha = 1;
   } else {
@@ -4221,7 +4291,7 @@ function drawAssemblyDecor(st, opts) {
   ctx.setLineDash([3, 2]); ctx.strokeStyle = '#7a5a2a'; ctx.lineWidth = 1.5;
   roundRect(cx - 36, ty + 4, 44, 34, 3); ctx.stroke(); roundRect(cx + 11, ty + 4, 25, 34, 3); ctx.stroke(); ctx.setLineDash([]);
   if (st.clicks > 0 && isFull(st)) {   // wheels go on, one tap at a time
-    ctx.globalAlpha = 1 - st.clicks / st.need * 0.7; slotPiece(st, 'body', 'carbody_r', cx - 14, ty + 21, 1); slotPiece(st, 'wheels', 'wheels', cx + 23.5, ty + 21, 0.95);
+    ctx.globalAlpha = (1 - st.clicks / st.need * 0.7) * (1 - doneK(st)); slotPiece(st, 'body', 'carbody_r', cx - 14, ty + 21, 1); slotPiece(st, 'wheels', 'wheels', cx + 23.5, ty + 21, 0.95);
     ctx.globalAlpha = 0.3 + st.clicks / st.need * 0.7; drawMat(st.produce(st.parts, st), cx - 14, ty + 21, 0, 1.05); ctx.globalAlpha = 1;
   } else { slotPiece(st, 'body', 'carbody_r', cx - 14, ty + 21, 1); slotPiece(st, 'wheels', 'wheels', cx + 23.5, ty + 21, 0.95); }
   // the pattern pinned to the table
@@ -4265,13 +4335,16 @@ function drawBlocksetDecor(st, { topY, topH }) {
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
     roundRect(cx - 42, ty - 2, 84, 44, 4); ctx.strokeStyle = `rgba(255,227,106,${0.4 + pulse * 0.6})`; ctx.lineWidth = 3; ctx.stroke();
   }
-  if (st.clicks > 0 && isFull(st)) {   // the lid slides shut, a tap at a time
-    roundRect(cx - 40, ty, 80 * st.clicks / st.need, 40, 3); ctx.fillStyle = '#f3e6cf'; ctx.fill(); ctx.strokeStyle = '#5a3c1c'; ctx.lineWidth = 2; ctx.stroke();
-  }
-  if (st.anim > 0.5) {
-    ctx.globalAlpha = Math.sin((st.anim - 0.5) * 2 * Math.PI);
-    roundRect(cx - 40, ty, 80, 40, 3); ctx.fillStyle = '#f3e6cf'; ctx.fill(); ctx.strokeStyle = '#5a3c1c'; ctx.stroke();
-    ctx.globalAlpha = 1;
+  if (st.clicks > 0 && isFull(st)) {
+    // the boxed set's lid (as it'll come out: a red frame round a block of each colour) slides
+    // in from the left over the tray, a step with each tap, till it's shut
+    const shown = Math.max(0, Math.min(1, (st.clicks - Math.max(0, st.anim)) / st.need));
+    const lx = cx - 40 - 80 * (1 - smooth(shown));
+    ctx.save(); ctx.beginPath(); ctx.rect(cx - 41, ty - 1, 82, 42); ctx.clip();
+    roundRect(lx, ty, 80, 40, 3); ctx.fillStyle = '#f3e6cf'; ctx.fill(); ctx.strokeStyle = '#5a3c1c'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = '#c8333f'; ctx.lineWidth = 2.5; roundRect(lx + 6, ty + 5, 68, 30, 4); ctx.stroke();
+    ['r', 'y', 'b'].forEach((c, i) => { ctx.fillStyle = PAINT[c].top; ctx.fillRect(lx + 40 - 25 + i * 18.5, ty + 13, 13.5, 13.5); });
+    ctx.restore();
   }
 }
 
@@ -4302,6 +4375,14 @@ function drawBoxerDecor(st, { topY, topH }) {
       const [fx, fy, fw, fh] = lerp(open, shut, smooth(Math.max(0, Math.min(1, p))));
       ctx.fillStyle = p >= 1 ? '#c9995f' : '#d2a46a';
       ctx.fillRect(bx + fx, by + fy, fw, fh); ctx.strokeRect(bx + fx, by + fy, fw, fh);
+    }
+    // the fifth tap: a strip of tape unrolls along the seam where the back and front flaps
+    // meet (across the middle), from the tape roll's side
+    const tp = st.clicks > BOX_FLAPS.length + 1 ? 1 : st.clicks === BOX_FLAPS.length + 1 ? smooth(Math.max(0, 1 - st.anim)) : 0;
+    if (tp > 0) {
+      const len = 24 * tp, x0 = st.dir > 0 ? bx + 12 - len : bx - 12;   // (the roll sits on the chute side: it starts from there)
+      ctx.fillStyle = '#efe3c0'; ctx.fillRect(x0, by - 3, len, 6);
+      ctx.strokeStyle = '#b8a77a'; ctx.lineWidth = 1; ctx.strokeRect(x0, by - 3, len, 6);
     }
   }
 }
@@ -4350,7 +4431,12 @@ function drawOpenerDecor(st, { topY, topH }) {
   const it = st.parts.in;
   ctx.save(); ctx.translate(cx, cy + 5);
   if (!it) { ctx.globalAlpha = 0.25; drawEnvelope(1.5, 0, false); ctx.globalAlpha = 1; }
-  else drawEnvelope(1.5, st.clicks >= 2 ? 1 : 0, st.clicks >= 1);
+  else {
+    // the last tap pulls the letter out: the envelope fades away and the opened letter's left
+    const k = doneK(st);
+    ctx.globalAlpha = 1 - k; drawEnvelope(1.5, st.clicks >= 2 ? 1 : 0, st.clicks >= 1); ctx.globalAlpha = 1;
+    if (k > 0) { ctx.globalAlpha = k; drawMat(st.produce(st.parts, st), 0, 4 - 6 * k, 0, 1.5); ctx.globalAlpha = 1; }
+  }
   ctx.restore();
   if (it) {
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
@@ -4940,7 +5026,7 @@ function hangDeco(it) {
   tree.twinkle = Math.max(tree.twinkle, 0.6); sfx.twinkle();
   if (!santa || !santa.finale) {
     const n = tree.hung.length, k = tree.lit.length;
-    hintEl.textContent = `🎄 ${n} ornament${n === 1 ? '' : 's'} and ${k} light${k === 1 ? '' : 's'} on the tree${round.n < MAX_LEVEL ? ' — earn the day’s bonuses for more!' : ''}`; hintHoldUntil = performance.now() + 3500;
+    hintEl.textContent = `🎄 ${n} ornament${n === 1 ? '' : 's'} and ${k} light${k === 1 ? '' : 's'} on the tree${round.n < MAX_LEVEL ? ' — earn the day’s bonuses for more!' : ''}`; hintHoldUntil = performance.now() + HINT_HOLD * 3500;
   }
   return true;
 }
@@ -5234,9 +5320,11 @@ const sfx = {
     else if (type === 'assembly') { tone(520 + n * 90, 0.05, 'square', 0.03, 0.7); tone(260, 0.07, 'triangle', 0.04, 0.8, 0.05); }
     else if (type === 'opener') { tone(2200 - n * 350, 0.09, 'sawtooth', 0.018, 0.45); tone(900, 0.05, 'triangle', 0.025, 1.3, 0.05); }
     else if (type === 'nicelist') { if (n === 1) { tone(110, 0.12, 'square', 0.06, 0.6); tone(900, 0.04, 'triangle', 0.03, 0.7); } else { tone(420 + n * 60, 0.1, 'triangle', 0.04, 1.5); tone(220, 0.08, 'square', 0.03, 0.8, 0.08); } }
+    else if (type === 'boxer' && n === 5) { for (let i = 0; i < 7; i++) tone(1500 - i * 110, 0.035, 'sawtooth', 0.014, 0.6, i * 0.03); }   // tape off the roll
     else if (type === 'sew') { for (let i = 0; i < 4; i++) tone(700 + n * 60, 0.025, 'square', 0.025, 0.8, i * 0.045); }
     else { tone(180 + n * 40, 0.06, 'square', 0.04, 0.7); tone(900, 0.04, 'triangle', 0.03, 0.6, 0.03); }
   },
+  ready: () => { tone(880, 0.07, 'triangle', 0.035, 1.2, 0.08); tone(1320, 0.09, 'triangle', 0.03, 1.2, 0.15); },   // a station's work done: tap to send it out
   paint: n => { tone(300 + n * 80, 0.14, 'sawtooth', 0.02, 1.8); tone(700, 0.06, 'sine', 0.03, 1.2, 0.08); },
   note: f => { tone(f, 0.7, 'triangle', 0.07, 1); tone(f * 2, 0.35, 'sine', 0.02, 1); },   // a piano key going in
   pianoDone: () => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.6, 'triangle', 0.06, 1, i * 0.09)),
@@ -5266,7 +5354,7 @@ const sfx = {
 // ---------------------------------------------------------------------------
 const drags = new Map();   // pointerId -> { it, hist: [{x,y,t}], hover: container|null, touch }
 const draggingOver = c => { for (const d of drags.values()) if (d.hover === c) return d; return null; };
-const DEFAULT_HINT = 'Read the children’s letters, make the toys they wished for, wrap them and put them in the Toy Bag · Keep the floor tidy for the sleigh · Tap an object to see a more specific hint here';
+const DEFAULT_HINT = 'Drag objects. Tap machines to do work and get a more specific hint here.';
 
 function toWorld(e) {
   const r = canvas.getBoundingClientRect();
@@ -5309,6 +5397,19 @@ const containerAt = (p, it) => containers.find(c => c.hit(p)) || (it && treeC.ac
 
 const hintEl = document.getElementById('hint');
 let hintHoldUntil = 0;
+// Hints stay up a while and then fade away (HINT_HOLD: three times as long as they first did).
+// Any new hint brings the bar back; one set without a time of its own gets the usual few seconds.
+const HINT_HOLD = 3;
+const hideHint = () => hintEl.classList.add('gone');
+let hintHover = false;   // (a mouse hovering something: its hint shows just while it's hovered)
+const hoverHint = text => { hintHover = true; hintEl.textContent = text; };
+new MutationObserver(() => {
+  hintEl.classList.remove('gone');
+  if (!hintHover && performance.now() >= hintHoldUntil) hintHoldUntil = performance.now() + HINT_HOLD * 3000;
+  hintHover = false;
+}).observe(hintEl, { childList: true, characterData: true, subtree: true });
+// The general hint: at the start of each day, and whenever the bare floor is touched.
+function showDefaultHint() { hintEl.textContent = DEFAULT_HINT; hintHoldUntil = performance.now() + HINT_HOLD * 4000; }
 function elfInfo(e) {
   const knows = [...e.knows].map(jobName);
   const job = e.station ? (e.knows.has(e.station.type) ? `working the ${machineName(e.station)}${e.station.halted ? ' (holding back — there’s enough out for today’s Nice List)' : e.jammed ? ' (waiting — the belt is bunched up)' : ''}` : `learning the ${machineName(e.station)} — show them once!`) : 'no job';
@@ -5316,8 +5417,10 @@ function elfInfo(e) {
   return `${e.name}: ${job} · knows ${knows.length ? knows.join(', ') : 'nothing yet'} · stamina ${Math.round(e.stamina * 100)}% · drag onto a station`;
 }
 function showHint(t, hold = 0) {
-  hintEl.textContent = t && t.kind === 'elf' ? elfInfo(t) : t && t.build ? siteHelp(t) : t && t.help ? t.help : t && t.mat && !t.kind ? MATS[t.mat].name : DEFAULT_HINT;
-  if (hold) hintHoldUntil = performance.now() + hold;
+  if (!t) { hideHint(); return; }   // (nothing to explain: the bar fades away)
+  hintHover = !hold;
+  hintEl.textContent = t.kind === 'elf' ? elfInfo(t) : t.build ? siteHelp(t) : t.help ? t.help : t.mat && !t.kind ? MATS[t.mat].name : DEFAULT_HINT;
+  if (hold) hintHoldUntil = performance.now() + HINT_HOLD * hold;
 }
 
 canvas.addEventListener('pointerdown', e => {
@@ -5337,7 +5440,7 @@ canvas.addEventListener('pointerdown', e => {
     if (!bo.belt) bo.belt = { len: 0, seq: ++beltSeq };   // (a newer belt bridges over older ones)
     drags.set(e.pointerId, { belt: bo, touch: p.touch });
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    hintEl.textContent = 'Pull the chute out to lay a conveyor belt — push it back in to remove it'; hintHoldUntil = performance.now() + 2500;
+    hintEl.textContent = 'Pull the chute out to lay a conveyor belt — push it back in to remove it'; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
     sfx.lift();
     return;
   }
@@ -5346,7 +5449,7 @@ canvas.addEventListener('pointerdown', e => {
     const d = { wish: wt, x: p.x, y: p.y, hover: false, touch: p.touch };
     drags.set(e.pointerId, d);
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    sfx.grab(); hintEl.textContent = 'Drop the wish on the Machine Machine to print the plans for it'; hintHoldUntil = performance.now() + 2500;
+    sfx.grab(); hintEl.textContent = 'Drop the wish on the Machine Machine to print the plans for it'; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
     moveDrag(d, p);
     return;
   }
@@ -5354,8 +5457,8 @@ canvas.addEventListener('pointerdown', e => {
   const fs = !t || t.kind !== 'elf' ? (isPlaced(bed) && floorSleeperAt(p)) : null;
   if (fs) t = wakeElf(fs);   // tap a sleeping bag to pick that elf up
   else if (t === bed && bed.sleepers.length) t = wakeElf(bed.sleepers[Math.min(2, bed.sleepers.length - 1)]);   // lift a sleeper out of bed
-  if (p.touch && t) showHint(t, 3000);   // no hover on touch, so explain on tap
-  if (!t) { if (inWindow(p)) winPressStart(e); camDown(e); return; }   // empty floor: pinch / pan the view (the window: see winPressStart)
+  if (t) showHint(t, 3000);   // tapped: its hint, in place of whatever was showing, for a fresh while
+  if (!t) { showDefaultHint(); if (inWindow(p)) winPressStart(e); camDown(e); return; }   // empty floor: pinch / pan the view (the window: see winPressStart)
   if (t.kind && t.kind !== 'elf') {
     // A machine: tapping works it when the finger lifts, so a drag can move it instead.
     const d = { machine: t, start: p, moved: false, touch: p.touch, off: { x: p.x - t.x, y: p.y - t.y } };
@@ -5409,10 +5512,21 @@ function moveDrag(d, p) {
   }
   if (d.machine) {
     const o = d.machine;
-    if (round.opening || o.fixed) return;   // everything stays put during day one's opening (and the fireplace always does)
     if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) < (d.touch ? 16 : 9)) return;
+    // green lights: a drag lifts the finished piece off the machine (rather than moving the machine)
+    if (!d.moved && !round.over) {
+      const out = takeFinished(o);
+      if (out) {
+        Object.assign(out, { state: 'dragged', claimed: false, z: 0, x: p.x, y: p.y });
+        delete d.machine; Object.assign(d, { it: out, hist: [], hover: null });
+        if (!d.touch) canvas.style.cursor = 'grabbing';
+        sfx.grab(); moveDrag(d, p);
+        return;
+      }
+    }
+    if (round.opening || o.fixed) return;   // everything stays put during day one's opening (and the fireplace always does)
     const mm = mmachine(), movable = (o.kind === 'station' || o.kind === 'hopper') && !o.pad && !o.stay && !o.fixed;   // the pad (and the Gift hopper, and the Machine Machine) are there to stay
-    if (!d.moved) { d.moved = true; d.from = { tx: o.tx, ty: o.ty }; sfx.lift(); ejectMachine(o); if (!d.touch) canvas.style.cursor = 'grabbing'; hintEl.textContent = o.runway ? 'Moving the Sleigh Landing — the sleigh will land wherever you leave it' : o.pad ? 'Moving the Letters hopper — slide it onto open floor' : o === bag && mm ? 'Moving the Toy Bag — slide it onto open floor, or onto the Machine Machine for the plans of the letter and boxing machines' : o.stay ? `Moving the ${o.name} — slide it onto open floor` : `Moving the ${machineName(o)} — slide it onto open floor${mm && movable ? ', onto the Machine Machine to print a copy, or into a trash can to throw it away' : ''}`; hintHoldUntil = performance.now() + 2000; }
+    if (!d.moved) { d.moved = true; d.from = { tx: o.tx, ty: o.ty }; sfx.lift(); ejectMachine(o); if (!d.touch) canvas.style.cursor = 'grabbing'; hintEl.textContent = o.runway ? 'Moving the Sleigh Landing — the sleigh will land wherever you leave it' : o.pad ? 'Moving the Letters hopper — slide it onto open floor' : o === bag && mm ? 'Moving the Toy Bag — slide it onto open floor, or onto the Machine Machine for the plans of the letter and boxing machines' : o.stay ? `Moving the ${o.name} — slide it onto open floor` : `Moving the ${machineName(o)} — slide it onto open floor${mm && movable ? ', onto the Machine Machine to print a copy, or into a trash can to throw it away' : ''}`; hintHoldUntil = performance.now() + HINT_HOLD * 2000; }
     const tx = Math.round((p.x - d.off.x) / T), ty = Math.round((p.y - d.off.y) / T);
     if ((tx !== o.tx || ty !== o.ty) && canPlace(o, tx, ty)) { moveMachine(o, tx, ty); sfx.place(); }
     // where the finger is asking for (kept on the floor), for the ghost drawn while it's blocked
@@ -5444,7 +5558,7 @@ function moveDrag(d, p) {
         : d.hover === bag ? `Drop to teach ${e.name} the Toy Bag — then put a wrapped gift in yourself while they watch`
         : d.hover.kind === 'bin' ? `Drop to teach ${e.name} cleanup — then throw something in the trash yourself while they watch`
         : `Drop to teach ${e.name} the ${machineName(d.hover)} — then make one yourself while they watch`;
-      hintHoldUntil = performance.now() + 2500;
+      hintHoldUntil = performance.now() + HINT_HOLD * 2500;
     }
     return;
   }
@@ -5463,7 +5577,7 @@ function moveDrag(d, p) {
   d.build = null;
   if (plan && !d.hover && !d.onBelt && !round.over) {
     const tok = plan.kind === 'hopper' ? 'hopper:' + plan.mat : plan.type;
-    if (planCount(tok) >= maxOf(planEntry(tok))) { d.build = { full: true }; if (!d.fullSaid) { d.fullSaid = true; hintEl.textContent = `${maxOf(planEntry(tok)) === 2 ? 'Both' : 'All ' + maxOf(planEntry(tok))} ${plural(planName(tok))} are out already — throw one in a trash can first`; hintHoldUntil = performance.now() + 2500; } return; }
+    if (planCount(tok) >= maxOf(planEntry(tok))) { d.build = { full: true }; if (!d.fullSaid) { d.fullSaid = true; hintEl.textContent = `${maxOf(planEntry(tok)) === 2 ? 'Both' : 'All ' + maxOf(planEntry(tok))} ${plural(planName(tok))} are out already — throw one in a trash can first`; hintHoldUntil = performance.now() + HINT_HOLD * 2500; } return; }
     const g = d.ghostOf || (d.ghostOf = plan.kind === 'hopper' ? makeHopper(plan.mat, 0, 2) : makeStation(plan.type, 0, 2));
     const tx = Math.round(it.x / T - g.tw / 2), ty = Math.round((it.y - 16) / T - g.th / 2);
     Object.assign(g, { tx, ty, x: tx * T, y: ty * T, side: sideAt(tx, g.tw) });
@@ -5478,17 +5592,21 @@ canvas.addEventListener('pointermove', e => {
   if (d) { moveDrag(d, p); return; }
   if (p.touch) return;   // hover only makes sense for a mouse
   hoveredBelt = elfAt(p) ? null : beltHandleAt(p);
+  // Moving onto something new shows its hint straight away, in place of whatever was up (even a
+  // hint still on its timer); moving off onto bare floor lets a timed hint run its course.
+  const fresh = target => { const f = target !== hoverTarget; hoverTarget = target; if (f && target) hintHoldUntil = 0; return f || performance.now() > hintHoldUntil; };
   if (hoveredBelt) {
     hovered = null; canvas.style.cursor = 'grab';
-    if (performance.now() > hintHoldUntil) hintEl.textContent = 'Conveyor belt — drag the yellow tab to pull a belt out of the chute (or push it back in)';
+    if (fresh(hoveredBelt)) hoverHint('Conveyor belt — drag the yellow tab to pull a belt out of the chute (or push it back in)');
     return;
   }
   const t = pickAt(p);
   hovered = t && t.kind ? t : null;
   hoveredPot = hovered && hovered.type === 'paint' ? (potAt(hovered, p) || {}).c : null;
   canvas.style.cursor = !t ? 'default' : t.kind && t.kind !== 'elf' ? 'pointer' : 'grab';
-  if (performance.now() > hintHoldUntil) showHint(t);
+  if (fresh(t || null) && (t || performance.now() > hintHoldUntil)) showHint(t);
 });
+let hoverTarget = null;   // (what the mouse was last over, for the hint)
 canvas.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !drags.size) { hovered = null; hoveredPot = null; } });
 
 // --- Camera gestures, on fingers (or the mouse) that started on empty floor, so a
@@ -5541,7 +5659,7 @@ let winPress = null;
 function winPressStart(e) {
   winPressEnd();
   const q = local(e);
-  winPress = { id: e.pointerId, x: q.x, y: q.y, timer: setTimeout(() => { winPress = null; if (!overlayMode && !round.over) showLevelMenu(); }, WIN_HOLD) };
+  winPress = { id: e.pointerId, x: q.x, y: q.y, timer: setTimeout(() => { winPress = null; if (!overlayMode && !round.over) showLevelMenu(true); }, WIN_HOLD) };
 }
 function winPressEnd(e) {
   if (!winPress || (e && e.pointerId !== winPress.id)) return;
@@ -5570,7 +5688,7 @@ function endDrag(e) {
   if (d.belt) {
     const o = d.belt;
     if (!o.belt.len) clearBelt(o);
-    else { const t = beltTarget(o), mg = beltMerge(o); hintEl.textContent = t && containers.some(c => c.obj === t) ? `The belt feeds the ${machineName(t)}` : mg ? `This belt joins the ${machineName(mg.m)}’s belt` : 'This belt doesn\'t reach a machine yet — pieces will drop off the end'; hintHoldUntil = performance.now() + 2500; }
+    else { const t = beltTarget(o), mg = beltMerge(o); hintEl.textContent = t && containers.some(c => c.obj === t) ? `The belt feeds the ${machineName(t)}` : mg ? `This belt joins the ${machineName(mg.m)}’s belt` : 'This belt doesn\'t reach a machine yet — pieces will drop off the end'; hintHoldUntil = performance.now() + HINT_HOLD * 2500; }
     return;
   }
   if (d.wish) {
@@ -5587,7 +5705,7 @@ function endDrag(e) {
       }
       else if (d.toBin && e.type !== 'pointercancel') {
         removeMachine(o); sfx.trash(); d.toBin.lid = 1;
-        hintEl.textContent = `Threw the ${machineName(o)} away — the Machine Machine can always print another`; hintHoldUntil = performance.now() + 2500;
+        hintEl.textContent = `Threw the ${machineName(o)} away — the Machine Machine can always print another`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
       }
       return;
     }
@@ -5607,7 +5725,7 @@ function endDrag(e) {
   if (d.build && d.build.ok && e.type !== 'pointercancel') {   // the schematic unfolds into its machine
     const g = d.build.g;
     removeItem(it); addMachine(g); g.build = { n: 0 }; clearElvesFromMachines(); sfx.place();
-    hintEl.textContent = `A ${machineName(g)} in its crate — tap it ${BUILD_TAPS} times to unpack it (or let an elf who knows how)`; hintHoldUntil = performance.now() + 3500;
+    hintEl.textContent = `A ${machineName(g)} in its crate — tap it ${BUILD_TAPS} times to unpack it (or let an elf who knows how)`; hintHoldUntil = performance.now() + HINT_HOLD * 3500;
     return;
   }
   if (c) { if (!deposit(it, c)) reject(it, c); return; }
@@ -5696,8 +5814,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) autoP
 window.appPause = autoPause;
 window.appBack = () => {
   if (overlayMode === 'pause') return false;            // Back on the pause card leaves the app
-  if (overlayMode === 'intro' || overlayMode === 'levels') { closeCard(); return true; }
-  if (overlayMode === 'confirm') { showPause(); return true; }   // Back from "Start over?" to the pause card
+  if (overlayMode === 'levels') { levelMenuBack(); return true; }   // back to the card it came from
+  if (overlayMode === 'intro') { closeCard(); return true; }
+  if (overlayMode === 'confirm') { showPause(); return true; }   // Back from "Switch to …?" to the pause card
   if (!overlayMode && !round.over) { showPause(); return true; }
   return false;
 };
@@ -5754,7 +5873,6 @@ function updateHud() {
   const coming = !round.over && round.santaT !== null;
   // Santa only rides along on the last night; before that it's just the sleigh
   const finale = round.n >= MAX_LEVEL;
-  const who = finale ? 'Santa is coming!' : 'the sleigh is coming!';
   loadBtn.style.display = coming ? 'inline-block' : 'none';
   const btnTxt = finale ? '🎅 Call Santa now' : '🛷 Call the sleigh now';
   if (loadBtn.textContent !== btnTxt) loadBtn.textContent = btnTxt;
@@ -5762,10 +5880,13 @@ function updateHud() {
   banner.style.display = coming ? 'block' : 'none';
   if (!coming) banner.classList.remove('faded');
   if (coming) {
-    const s = Math.ceil(round.santaT), clock = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    const mess = items.filter(isMess).length;
-    const txt = `${finale ? '🎅' : '🛷'} The Nice List is full — ${who} <b>${clock}</b><br>Get the workshop tidy: ${finale ? 'he’ll see' : 'it’ll find'} ${mess ? `<b>${mess}</b> piece${mess === 1 ? '' : 's'} of mess` : 'a spotless floor ✨'}${isTidy(mess) && treeGift() ? (treeGift() === 'treestar' ? ' — tidy enough for the ⭐ on the tree!' : ' — tidy enough for a tree ornament 🎄') : ''}<small>tap to see through</small>`;
+    // e.g. "The sleigh is on its way. 52 seconds to clean up 2 messes." (red), or once the floor's
+    // spotless, "The sleigh is on its way. The workshop is tidy." (green)
+    const s = Math.ceil(round.santaT), mess = items.filter(isMess).length;
+    const plural = (n, w) => `<b>${n}</b> ${w}${n === 1 ? '' : (w.endsWith('s') ? 'es' : 's')}`;
+    const txt = `${finale ? '🎅 Santa is on his way.' : '🛷 The sleigh is on its way.'} ${mess ? `${plural(s, 'second')} to clean up ${plural(mess, 'mess')}.` : 'The workshop is tidy. ✨'}<small>tap to see through</small>`;
     if (banner.innerHTML !== txt) banner.innerHTML = txt;
+    banner.classList.toggle('tidy', !mess);
     banner.classList.toggle('soon', s <= 10);
   }
 }
@@ -5847,7 +5968,7 @@ function startSanta() {
   assignCrews();
   hintEl.textContent = (santa.finale ? '🎅 Santa is here! ' : '🛷 The sleigh is here! ')
     + (santa.mail ? 'Half the elves lift the Toy Bag aboard, the other half carry tomorrow’s letters to the Letters hopper!' : 'Everybody — lift the Toy Bag aboard!');
-  hintHoldUntil = performance.now() + 9000;
+  hintHoldUntil = performance.now() + HINT_HOLD * 9000;
   sfx.sleigh();
 }
 // Day one's opening: the sleigh flies in with the very first letters to Santa and the first
@@ -5970,8 +6091,15 @@ function deliverTreeGift(s) {
       toss(t.x + hx, t.y, -hy);
     }
     hintEl.textContent = '🎅 Santa tosses the day’s bonuses onto the tree 🎄';
-  } else hintEl.textContent = '🎄 The day’s bonuses! The sleigh left ornaments and lights — drag them onto the Christmas tree';
-  hintHoldUntil = performance.now() + 6000;
+  } else {
+    // tossed forward onto the Sleigh Landing (not down onto the Letters hopper below it): in the
+    // gap between the sleigh and its reindeer, or past the reindeer, by turns
+    const far = s.giftN = (s.giftN || 0) + 1, R = LANDING.x + LANDING.w - 14;
+    const ex = far % 2 ? s.x + rand(72, 100) : Math.min(R, s.x + rand(185, 270));
+    Object.assign(it, { state: 'tossed', t: 0, sx: s.x - 20, sy: s.y - 2, sz: 40, ex, ey: rand(LANDING.y + 14, LANDING.y + LANDING.h - 8), ez: 0, arc: 70, dur: 0.8, spin: 6, dest: null, fromSleigh: true });
+    hintEl.textContent = '🎄 The day’s bonuses! The sleigh left ornaments and lights — drag them onto the Christmas tree';
+  }
+  hintHoldUntil = performance.now() + HINT_HOLD * 6000;
   sfx.twinkle();
 }
 function updateSanta(dt) {
@@ -5985,7 +6113,7 @@ function updateSanta(dt) {
     s.z = 300 * (1 - p) ** 1.6;
     if (p >= 1) {
       s.phase = 'gather'; s.t = 0; sfx.place();
-      if (s.mail) { hintEl.textContent = `✉ The sleigh brought ${s.letters.length} letters to Santa for tomorrow — carry them to the Letters hopper!`; hintHoldUntil = performance.now() + 4000; }
+      if (s.mail) { hintEl.textContent = `✉ The sleigh brought ${s.letters.length} letters to Santa for tomorrow — carry them to the Letters hopper!`; hintHoldUntil = performance.now() + HINT_HOLD * 4000; }
       if (s.riders.length) {   // the new elves hop off the sleigh and join in
         const rs = s.riders; s.riders = [];
         rs.forEach((e, j) => Object.assign(e, { x: s.land.x + 24 + j * 28, y: Math.min(s.land.y + 22 + j * 6, H - 6 - (j % 2) * 8), flash: 1.8, face: 1 }));
@@ -5994,12 +6122,15 @@ function updateSanta(dt) {
         sfx.learn();
         hintEl.textContent = s.delivery ? `🛷 The sleigh brought the first letters to Santa — ${namesList(s.newElves)} is carrying them to the Letters hopper!`
           : `🧝 ${namesList(s.newElves)} rode in on the sleigh to join the workshop!`;
-        hintHoldUntil = performance.now() + 5000;
+        hintHoldUntil = performance.now() + HINT_HOLD * 5000;
       }
     }
   } else if (s.phase === 'gather') {   // both crews at work
     for (const j of carries()) updateCarry(s, j, dt);
-    if (s.delivery && carries().every(j => j.phase === 'done')) { s.phase = 'depart'; s.t = 0; sfx.sleigh(); }   // (letters in: off it goes)
+    if (s.delivery && carries().every(j => j.phase === 'done') && !items.some(it => it.mail && it.state === 'tossed')) {   // letters in: the day's card, then off it goes
+      s.phase = 'depart'; s.t = 0; sfx.sleigh();
+      if (!overlayMode) showLevelIntro(round.n);
+    }
     else if (carries().every(j => j.phase === 'done')) {
       s.phase = 'cheer'; s.t = 0;
       for (const e of elves) if (e.state !== 'held') { e.state = 'santaCheer'; e.moving = false; e.flash = 1.2; }
@@ -6044,7 +6175,7 @@ function endSanta(s) {
     santa = null; mailFor = null;
     const st = stations.find(o => o.type === 'nicelist');
     for (const e of elves) { if (e.state === 'held') continue; e.flash = 0; e.path = null; if (st) assignElf(e, st); else e.state = 'idle'; }
-    hintEl.textContent = '✉ The letters are in the Letters hopper — tap it for a letter!'; hintHoldUntil = performance.now() + 4000;
+    hintEl.textContent = '✉ The letters are in the Letters hopper — tap it for a letter!'; hintHoldUntil = performance.now() + HINT_HOLD * 4000;
     return;
   }
   for (const e of elves) { if (e.state !== 'held') e.state = e.station ? 'w_plan' : 'idle'; e.path = null; e.flash = 0; }
@@ -6616,6 +6747,15 @@ const levelDef = n => LEVELS[Math.min(n, MAX_LEVEL) - 1];
 // 2 players: the same machines, split between the two sides of the room (see TEAM_SIDE).
 let players = 2;
 try { players = +localStorage.getItem('elfPlayers') === 1 ? 1 : 2; } catch (e) {}
+// The furthest day this player has reached (the encore counts as a day): the level menu
+// lets them go back to any day up to it.
+let bestLevel = 1;
+try { bestLevel = Math.min(MAX_LEVEL + 1, Math.max(1, +localStorage.getItem('elfBestLevel') || 1)); } catch (e) {}
+function noteReached(n) {
+  if (n <= bestLevel) return;
+  bestLevel = n;
+  try { localStorage.setItem('elfBestLevel', n); } catch (e) {}
+}
 const SIDES_IN_PLAY = () => players === 1 ? ['L'] : ['L', 'R'];
 // 2 players share ONE set of machines, split across the room by material: purple (left)
 // reads the letters, stamps rubber balls and makes teddies; green (right) does the wood
@@ -6641,17 +6781,17 @@ const countdown = n => n > MAX_LEVEL ? 'Christmas Day — encore!' : daysLeft(n)
 // Along the back: the Envelopener and Letter Reading either side of the fireplace, with the
 // Sleigh Landing across the middle of the room below them, the Letters hopper under its left
 // end and the Toy Bag under its right. Out to the left, rubber over the stamp; out to the
-// right, its mirror image, the block line (wood over paint, the assembly table below), with a
-// Conveyor Turn on the far left. Along the front row: purple's Box Station and Gift Wrap,
-// then (with two players) green's mirror-image pair — the only machines that get a second
-// copy. The Vacuum stands in the middle, between the Gift Wraps. The teddy and candy spots
+// right, its mirror image, the block line (wood over paint, the assembly table below). Against
+// the far left wall, under the timeout stool: the Vacuum, a square's gap, then the Conveyor
+// Turn. Along the front row: purple's Box Station and Gift Wrap, then (with two players)
+// green's mirror-image pair — the only machines that get a second copy. The teddy and candy spots
 // are only used from day 4 on (see its 'at').
 const SPOT = {
   rubber: [6, 2], press: [6, 6], boxer: [8, 10], wrap: [11, 10],
   opener: [10, 2], nicelist: [16, 2],
-  wood: [20, 2], paint: [20, 6], assembly: [21, 10], turn: [5, 10],
+  wood: [20, 2], paint: [20, 6], assembly: [21, 10], turn: [0, 8],
   cloth: [6, 2], cutter: [6, 5], sew: [6, 8], stuffing: [3, 8],
-  candy: [23, 8], sugar: [23, 5], vacuum: [13, 9],
+  candy: [23, 8], sugar: [23, 5], vacuum: [0, 6],
 };
 // Put a machine at its usual spot, or the nearest free spot if players built there.
 function placeNear(o, tx, ty) {
@@ -6740,6 +6880,7 @@ function resetWorkshop() {
 }
 
 function startLevel(n, fresh) {
+  noteReached(n);
   round.serial++; santa = null; deer = null; zoomTween = null; openingBars = null;
   const opening = !!levelDef(n).opening && n <= MAX_LEVEL;
   if (fresh) { resetWorkshop(); const c = lastClear(n); for (let k = 1; k <= Math.min(n, MAX_LEVEL); k++) addLevelMachines(k, k < c, k === n && levelDef(n).crated); }
@@ -6750,7 +6891,9 @@ function startLevel(n, fresh) {
   calmMusic();
   $('sideChip').style.display = 'none';   // no purple-vs-green score: the two players share the work
   round.opening = opening;
-  if ((players === 2 || opening) && cam.z > 1.02) zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
+  // the whole room in view: always with two players, and on any day started afresh (from the
+  // level menu, say, even out of day one's close-up); day one's opening then zooms in
+  if ((players === 2 || opening || fresh) && cam.z > 1.02) zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
   if (opening) focusOpening();
   Object.assign(round, { n, quota: levelQuota(n), made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null, gifts: [], bonuses: null, extra: 0, kept: 0 });
   // The day's letters: already tipped onto the pad by last night's sleigh, or (a fresh start,
@@ -6766,7 +6909,7 @@ function startLevel(n, fresh) {
   round.found = Object.fromEntries(Object.keys(round.quota).map(k => [k, 0]));
   round.granted = Object.fromEntries(Object.keys(round.quota).map(k => [k, 0]));
   lastQuotaHtml = '';
-  showLevelIntro(n);
+  if (!(santa && santa.delivery)) showLevelIntro(n);   // (day one's card waits till the sleigh's letters are in the hopper)
 }
 
 // --- Overlay cards: level intro, pause, round summary. The game is paused under
@@ -6782,6 +6925,7 @@ function showCard(mode, html) {
 }
 function closeCard() {
   const wasPaused = overlayMode === 'pause';
+  if (overlayMode === 'intro') showDefaultHint();   // the day starts: the general hint, for a while
   overlayMode = null; paused = false;
   if (wasPaused) sleepAudio(false);
   hushMusic(false);
@@ -6802,9 +6946,10 @@ function showLevelIntro(n) {
     <div class="daynote">${note}</div>
     <h2>${todayTitle()}</h2>
     <ul class="todo">${bullets.map(bulletLI).join('')}</ul>
-    <button id="nextBtn">Start →</button>`);
+    <div class="cardBtns"><button id="nextBtn">Start →</button>${bestLevel > n ? '<button id="lvlBtn">📅 Pick a day</button>' : ''}</div>`);
   $('card').classList.add('intro');
   $('nextBtn').onclick = () => { audio(); closeCard(); };
+  if ($('lvlBtn')) $('lvlBtn').onclick = () => showLevelMenu(false, () => showLevelIntro(n));
 }
 function showPause() {
   const other = players === 1 ? 2 : 1;
@@ -6812,10 +6957,10 @@ function showPause() {
     <div class="pauseTodo"><b>Today: ${todayTitle()}</b><ul class="todo">${todayBullets().map(bulletLI).join('')}</ul></div>
     <button id="nextBtn">Resume</button>
     <p style="margin:16px 0 0;font-size:14px"><button id="modeBtn">${other === 1 ? '☝️ Switch to 1-finger' : '☝️☝️ Switch to 2-finger'}</button><br><small>restarts this level</small></p>
-    <p style="margin:12px 0 0;font-size:14px"><button id="resetBtn">🔄 Start the game over</button><br><small>back to the first day</small></p>`);
+    <p style="margin:12px 0 0;font-size:14px"><button id="lvlBtn">📅 Pick a day</button><br><small>go back to a day you've reached</small></p>`);
   $('nextBtn').onclick = closeCard;
   $('modeBtn').onclick = () => showModeConfirm(other);
-  $('resetBtn').onclick = showResetConfirm;
+  $('lvlBtn').onclick = () => showLevelMenu(false, showPause);
 }
 // Are you sure? Switching between 1- and 2-finger lays the workshop out afresh, so today's
 // work is lost: easy to hit by mistake on the pause card.
@@ -6826,15 +6971,6 @@ function showModeConfirm(k) {
   $('noBtn').onclick = showPause;
   $('yesBtn').onclick = () => setPlayers(k, round.n);
 }
-// Are you sure? Starting over throws away the whole season: the workshop, the elves and
-// the tree's ornaments. Back to the title card, as when the game first opens.
-function showResetConfirm() {
-  showCard('confirm', `<h2>🔄 Start over?</h2>
-    <p style="margin:0 0 14px">Go back to the very first day? This workshop, its elves and the ornaments on the tree will all be gone.</p>
-    <div class="modes"><button id="noBtn">Keep playing</button><button id="yesBtn">Yes, start over</button></div>`);
-  $('noBtn').onclick = showPause;
-  $('yesBtn').onclick = () => { audio(); closeCard(); startLevel(1, true); showModeCard(); };
-}
 // Title card: how many players? Picking one (re)starts at the given level with that layout.
 function showModeCard() {
   showCard('mode', `
@@ -6844,20 +6980,26 @@ function showModeCard() {
     <div class="modes">
       <button id="p1Btn" class="${players === 1 ? 'cur' : ''}">☝️ 1-Finger</button>
       <button id="p2Btn" class="${players === 2 ? 'cur' : ''}">☝️☝️ 2-Finger<small>co-op the workshop<br>disables pinch-zoom<br>two wrapping stations</small></button>
-    </div>`);
+    </div>
+    ${bestLevel > 1 ? `<p style="margin:14px 0 0;font-size:14px"><button id="lvlBtn">📅 Pick a day</button><br><small>go back to a day you've reached (${players === 1 ? '1-finger' : '2-finger'})</small></p>` : ''}`);
   $('p1Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(1, 1); };
   $('p2Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(2, 1); };
+  if ($('lvlBtn')) $('lvlBtn').onclick = () => { if (touchFirst) enterFullscreen(); showLevelMenu(false, showModeCard); };
 }
-// The testers' level menu (see winPressStart): jump straight to any day, as the number keys do.
-function showLevelMenu() {
+// The level menu: from the pause card (and the day's card, once a later day has been reached),
+// go back to any day reached so far. The testers' version (all), from holding a window
+// (see winPressStart), opens every day, as the number keys do.
+let levelMenuBack = null;
+function showLevelMenu(all, back) {
   sfx.pick();
+  levelMenuBack = back || closeCard;
   const days = [...Array(MAX_LEVEL + 1).keys()].map(k => k + 1);   // every day, and one encore
-  showCard('levels', `<h2>🔧 Jump to a level</h2>
-    <p style="margin:0 0 10px;font-size:14px">Starts that level fresh (this workshop is replaced).</p>
-    <div class="lvlList">${days.map(n => `<button data-n="${n}" class="${n === round.n ? 'cur' : ''}">${n}. ${levelTitle(n)}</button>`).join('')}</div>
+  showCard('levels', `<h2>${all ? '🔧 Jump to a level' : '📅 Pick a day'}</h2>
+    <p style="margin:0 0 10px;font-size:14px">Starts that day fresh (this workshop is replaced).</p>
+    <div class="lvlList">${days.map(n => `<button data-n="${n}" class="${n === round.n ? 'cur' : ''}"${all || n <= bestLevel ? '' : ' disabled'}>${n}. ${levelTitle(n)}</button>`).join('')}</div>
     <p style="margin:12px 0 0"><button id="nextBtn">Cancel</button></p>`);
   for (const b of $('card').querySelectorAll('.lvlList button')) b.onclick = () => { audio(); closeCard(); startLevel(+b.dataset.n, true); };
-  $('nextBtn').onclick = closeCard;
+  $('nextBtn').onclick = () => levelMenuBack();
 }
 function setPlayers(k, level) {
   players = k;
@@ -6868,7 +7010,8 @@ function setPlayers(k, level) {
 window.addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === 'Escape') {
-    if (overlayMode === 'intro' || overlayMode === 'pause' || overlayMode === 'levels') closeCard();
+    if (overlayMode === 'levels') levelMenuBack();
+    else if (overlayMode === 'intro' || overlayMode === 'pause') closeCard();
     else if (overlayMode === 'confirm') showPause();
     else if (!overlayMode && !round.over) showPause();
   } else if (/^[1-6]$/.test(e.key)) {   // secret level select (6: an encore)
@@ -7109,7 +7252,7 @@ function wakeLoop() {
   loopAsleep = false; last = performance.now();
   requestAnimationFrame(frame);
 }
-hintEl.textContent = DEFAULT_HINT;
+hideHint();   // (until the first day starts)
 resize();
 startLevel(1, true);
 showModeCard();
