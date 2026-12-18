@@ -141,6 +141,8 @@
   .chain { display: inline-flex; flex-wrap: wrap; align-items: center; vertical-align: middle; }
   .chain > span { display: inline-flex; align-items: center; }   /* (an arrow stays with the picture after it) */
   .chain img { height: 2.6em; width: 2.6em; }
+  .todo img.scene { height: 2.6em; width: auto; vertical-align: middle; margin: 2px 0; }
+  .todo img.scene.sym { height: 1.5em; margin: -0.3em 1px; }   /* a symbol in a sentence (not pushing its lines apart) */
   .chain .cj { font-weight: 800; color: #7a5a48; margin: 0 1px; }
   /* a line that's a chain: its bullet dot in the middle of the pictures, not down at their feet */
   .todo li.ch { list-style: none; }
@@ -224,7 +226,7 @@
 // World layout. Machines live on a tile grid; loose items are free-floating.
 // Two mirrored workshops: one for a player on the left, one on the right.
 // ---------------------------------------------------------------------------
-const T = 48, COLS = 24, ROWS = 16;
+const T = 48, COLS = 28, ROWS = 14;   // (28 by 14: shaped more like a laptop or phone screen)
 const W = COLS * T, H = ROWS * T;
 const WALL = 2 * T;                       // back wall height (rows 0-1)
 
@@ -270,9 +272,12 @@ function zoomAt(px, py, s) {
   clampView();
 }
 window.addEventListener('resize', resize);
-// The tutorial's close-up: the Sleigh Landing, the two letter machines, the Toy Bag and the trash can.
+// The tutorial's close-up.
 function focusTutorial() {
-  const things = [pad, bag, ...stations, ...bins.filter(isPlaced)];
+  // the upper middle of the room: the letter machines and the fireplace between them, the Sleigh
+  // Landing the letters arrive on, the Letters hopper and the Toy Bag (the trash cans, down by
+  // the front wall, are a zoom out away)
+  const things = [pad, bag, runway, fireplace, ...stations];
   const x0 = Math.min(...things.map(o => o.x)) - 40, x1 = Math.max(...things.map(o => o.x + o.w)) + 40;
   const y0 = Math.min(...things.map(o => o.body.y)) - 30, y1 = Math.max(...things.map(o => o.y + o.h)) + 20;
   const cw = canvas.clientWidth, top = region.top, bot = region.bottom;
@@ -950,7 +955,7 @@ const STATION_TYPES = {
     name: 'Envelopener', need: 3,
     front: '#6f6a2e', top: '#9c9650', ink: '#2e2c0c',
     help: 'Envelopener — drop in a letter to Santa, then tap 3 times: slit it, open the flap, pull the letter out (the envelope leaves scraps now and then)',
-    scrapChance: 1 / 3,
+    scrapChance: 1 / 3, out: 'E',   // (its chute starts on the right, like the Letters hopper's, so letters stay in the tutorial's close-up)
     slots: { in: m => m === 'letter' }, produce: () => 'note', decor: drawOpenerDecor,
   },
   nicelist: {
@@ -966,13 +971,13 @@ const STATION_TYPES = {
     slots: { in: m => !!BOX_OF[m] }, noHopper: true, produce: p => BOX_OF[p.in.mat], decor: drawBoxerDecor,
   },
   vacuum: {
-    name: 'Vacuum', need: 0, vacuum: true,
+    name: 'Vacuum', need: 0, vacuum: true, tw: 1, th: 1, noPlate: true,   // (one tile: all canister, no name plate)
     front: '#4a7a8c', top: '#6fa3b5', ink: '#173540',
     help: 'Vacuum — sucks up any loose piece within one square. Tap it to empty it into a trash bag (any time, not just when it’s full) (cleanup elves take bags to the trash). Drop an elf here and empty it once to teach them',
     slots: { in: () => false }, produce: () => null, decor: drawVacuumDecor, onClick: vacuumTap,
   },
-  turn: {
-    name: 'Conveyor Turn', need: 0, relay: true, noElf: true,
+  turn: {   // (one tile, not the usual two by two: its top is all X-ray window, with no name plate)
+    name: 'Conveyor Turn', need: 0, relay: true, noElf: true, tw: 1, th: 1, noPlate: true,
     front: '#5b6470', top: '#7d8794', ink: '#1e2a35',
     help: 'Conveyor Turn & X-ray — any belt that runs into it (or a piece dropped on it) rides through and out onto the Turn\'s own belt, and its window shows what\'s inside a box or gift on the way. Drag its yellow tab to aim that belt any way',
     slots: { in: () => true }, produce: () => null, decor: drawTurnDecor, onClick: st => showHint(st, 2500),
@@ -1022,14 +1027,14 @@ const stations = [];   // filled in by addMachine() below
 
 // --- Machine factory. Every hopper and station is made here, so the Machine Machine's
 // schematics can add more later. A machine's side (team colour) comes from where
-// it was first put down. Every output chute starts on the bottom, wherever the machine
+// it was first put down. Every output chute starts on the bottom (the Envelopener's and Letters hopper's on the right), wherever the machine
 // stands (so neither half of the room gets a better-facing layout); players can pull it round.
 const sideAt = (tx, tw) => tx + tw / 2 <= COLS / 2 ? 'L' : 'R';
 let machineSeq = 0;
 function finishPlace(o) {
   o.cx = o.x + o.w / 2; o.cy = o.y + o.h / 2;
   if (o.kind === 'station') o.dir = o.cx < W / 2 ? 1 : -1;
-  if ((o.kind === 'station' || o.kind === 'hopper') && !o.out) o.out = 'S';
+  if ((o.kind === 'station' || o.kind === 'hopper') && !o.out) o.out = (o.kind === 'station' && STATION_TYPES[o.type]?.out) || 'S';
   computeBody(o);
   return o;
 }
@@ -1037,10 +1042,10 @@ function makeHopper(mat, tx, ty) {
   // (two tiles by one: the same size as the Letters hopper)
   return finishPlace({ ...placed({ mat, tx, ty, tw: 2, th: 1 }), dir: [0, 1], side: sideAt(tx, 2), kind: 'hopper', type: 'hopper', press: 0, id: 'hopper-' + mat + '-' + machineSeq++ });
 }
-function makeStation(type, tx, ty, side = sideAt(tx, 2)) {
+function makeStation(type, tx, ty, side = sideAt(tx, STATION_TYPES[type].tw || 2)) {
   const def = STATION_TYPES[type];
   const st = {
-    ...def, ...placed({ tx, ty, tw: 2, th: 2 }),
+    ...def, ...placed({ tx, ty, tw: def.tw || 2, th: def.th || 2 }),   // (two tiles by two, unless it says otherwise)
     type, side, id: type + '-' + side + '-' + machineSeq++, kind: 'station', ht: STATION_HT,
     parts: Object.fromEntries(Object.keys(def.slots).map(k => [k, null])), clicks: 0, anim: 0, shake: 0, color: null,
     fill: 0, scrapTurn: Math.random() < 0.5 ? 1 : -1,
@@ -1055,22 +1060,23 @@ function makeStation(type, tx, ty, side = sideAt(tx, 2)) {
 function makeFresh(st) { setMode(st, st.modes[0]); Object.assign(st, st.freshLook, { fresh: true }); }
 const stationOf = (type, side) => stations.find(s => s.type === type && s.side === side);
 
-// The trash can stands just below the Toy Bag (two side by side with two players).
+// The trash can stands against the front wall, below its side's Box Station (with two players,
+// one at each end of the front row).
 const bins = ['L', 'R'].map(side => {
-  const b = { ...placed({ tx: side === 'L' ? 11 : 12, ty: 9, tw: 1, th: 1 }), kind: 'bin', type: 'bin', name: 'Trash Can', side, count: 0, lid: 0,
+  const b = { ...placed({ tx: side === 'L' ? 8 : COLS - 9, ty: ROWS - 1, tw: 1, th: 1 }), kind: 'bin', type: 'bin', name: 'Trash Can', side, count: 0, lid: 0,
               help: 'Trash Can — drop an elf here and throw something away to teach them cleanup' };
   b.cx = b.x + b.w / 2; b.cy = b.y + b.h / 2;
   return b;
 });
-const bag = { ...placed({ tx: 11, ty: 6, tw: 2, th: 2 }), kind: 'bag', type: 'bag', name: 'Toy Bag',
+const bag = { ...placed({ tx: 16, ty: 6, tw: 2, th: 2 }), kind: 'bag', type: 'bag', name: 'Toy Bag',
              help: 'Toy Bag — only a wrapped gift or candy stocking some child has wished for goes in (a naughty box doesn’t need wrapping); any other gift waits on the floor for its wish. Drop an elf here and bag a gift to teach them',
              counts: emptyCounts(), bySide: { L: emptyCounts(), R: emptyCounts() }, recent: [], bump: 0, launch: 0 };
 bag.cx = bag.x + bag.w / 2; bag.cy = bag.y + bag.h / 2;
 function emptyCounts() { return Object.fromEntries(Object.keys(TOYS).map(k => [k, 0])); }
 const bagTotal = () => Object.values(bag.counts).reduce((a, b) => a + b, 0);
 
-// Cocoa station in the front-left corner: elves refill stamina here.
-const cocoa = { ...placed({ tx: 0, ty: 14, tw: 2, th: 2 }), kind: 'cocoa', ht: 24,
+// Cocoa station against the right-hand wall, halfway down: elves refill stamina here.
+const cocoa = { ...placed({ tx: COLS - 2, ty: 7, tw: 2, th: 2 }), kind: 'cocoa', ht: 24,
                 help: 'Cocoa — tired elves come here for a break. Drop an elf here to send them' };
 cocoa.cx = cocoa.x + cocoa.w / 2; cocoa.cy = cocoa.y + cocoa.h / 2;
 // A triple bed in the front-right corner. Elves left with nothing to do for a while
@@ -1078,7 +1084,7 @@ cocoa.cx = cocoa.x + cocoa.w / 2; cocoa.cy = cocoa.y + cocoa.h / 2;
 // bed to lift the most recent sleeper back out. It holds any number of elves — only
 // three fit on the pillows; the rest sleep in sleeping bags on the floor round it.
 const ELF_NAP = 20;   // seconds of standing about before an idle elf heads to bed
-const bed = { ...placed({ tx: 21, ty: 14, tw: 3, th: 2 }), kind: 'bed', name: 'Bed', ht: 14, sleepers: [],
+const bed = { ...placed({ tx: COLS - 3, ty: ROWS - 2, tw: 3, th: 2 }), kind: 'bed', name: 'Bed', ht: 14, sleepers: [],
               help: 'Bed — elves with nothing to do for a while nap here. Tap the bed to lift a sleepy elf out; drop an elf on it to send them for a nap' };
 bed.cx = bed.x + bed.w / 2; bed.cy = bed.y + bed.h / 2;
 // Where an elf stands to climb in (or hops out): beside the bed, on whichever side has room.
@@ -1098,10 +1104,10 @@ function wakeElf(e = bed.sleepers[bed.sleepers.length - 1]) {
 // Each level is a new morning: every elf starts the day asleep, worn out, and gets up one
 // after another — and the first thing a sleepy elf wants is a mug of cocoa (they wake
 // with low stamina, so they head for the pot, then back to whatever job they had).
-// The first two elves (the pair that arrive for level 2) start every day on the letter machines:
-// Envelopener and Letter Reading. Until a player has shown them the job they stand there with a "?",
-// which is how players find out that elves learn by watching.
-const LETTER_JOBS = ['opener', 'nicelist'];
+// The first two elves start every day on the letter machines: the very first (the tutorial's)
+// on Letter Reading, the next on the Envelopener. Until a player has shown them the job they
+// stand there with a "?", which is how players find out that elves learn by watching.
+const LETTER_JOBS = ['nicelist', 'opener'];
 function letterElves() {
   LETTER_JOBS.forEach((type, i) => {
     const e = elves[i], st = stations.find(s => s.type === type);
@@ -1223,15 +1229,15 @@ const floorSleeperAt = p => {
   return null;
 };
 
-// A Christmas tree by the back wall, just right of the fireplace, strung with lights. It's always there; drag it anywhere
+// A Christmas tree in the front-left corner, strung with lights. It's always there; drag it anywhere
 // (it never goes in a trash can), and tap it to make the lights dance.
 // It starts bare, its strands of lights empty: each day's bonuses earn ornaments to hang on it
 // (tree.hung) and bulbs for its lights (tree.lit), and a tidy Christmas Eve earns the star (tree.star).
-const tree = { ...placed({ tx: 2, ty: 2, tw: 2, th: 1 }),   // two tiles wide, one deep (it towers up past the back wall)
+const tree = { ...placed({ tx: 1, ty: ROWS - 2, tw: 2, th: 1 }),   // two tiles wide, one deep (it towers up past the back wall)
                kind: 'tree', name: 'Christmas Tree', twinkle: 0, hung: [], lit: [], star: false,
                help: 'Christmas tree — drag it anywhere you like. Tap it to make the lights dance! Earn the day’s bonuses for ornaments and light bulbs to put on it' };
 tree.cx = tree.x + tree.w / 2; tree.cy = tree.y + tree.h / 2;
-// Christmas Eve's timeout stool, in the back-left corner by the fireplace. Drop Rascal on it
+// Christmas Eve's timeout stool, in the back-left corner. Drop Rascal on it
 // and he sits there for TIMEOUT seconds (a countdown over his head), then sulks off back to
 // his usual mischief, pouting for POUT seconds. Every timeout makes him stick at a job a
 // little longer (see assignElf / e.focus), and halves the odds of his mischief: snatching
@@ -1262,10 +1268,10 @@ function computeBody(o) {
 }
 obstacles.forEach(computeBody);
 
-// Santa's landing pad, flat on the floor along the front wall: no machines may stand on it, but
+// Santa's landing pad, flat on the floor across the middle of the room: no machines may stand on it, but
 // elves step straight over it (it's where they wait with nothing to do). It can be moved like
 // a machine (the sleigh lands wherever it is) but never put away.
-const LANDING_T = { tx: 8, ty: ROWS - 2, tw: 8, th: 1 };   // one row up from the bottom, in the middle (long enough for the sleigh and its team)
+const LANDING_T = { tx: 10, ty: 5, tw: 8, th: 1 };   // in the middle of the room, between the letter machines and the Letters hopper and Toy Bag (long enough for the sleigh and its team)
 const runway = finishPlace({ ...placed(LANDING_T), kind: 'runway', runway: true, name: 'Sleigh Landing', id: 'runway',
               help: 'Sleigh Landing — the sleigh lands here at the end of the day, and the elves carry the Toy Bag aboard and tomorrow’s letters off. Drag it to move it (the sleigh lands wherever it is)' });
 runway.home0 = { tx: LANDING_T.tx, ty: LANDING_T.ty };
@@ -1274,7 +1280,7 @@ const LANDING = runway;
 // The Letters hopper, a red post box: each day's letters to Santa wait in it. Tap it for a
 // letter, or pull a belt out of its chute. It can be moved, but never put away. (Called
 // pad for short: it used to stand on the landing pad.)
-const pad = { ...placed({ tx: 11, ty: 2, tw: 2, th: 1 }), mat: 'letter', kind: 'hopper', type: 'hopper', pad: true, name: 'Letters', side: 'L', press: 0, out: 'S', letters: [], id: 'pad',
+const pad = { ...placed({ tx: 10, ty: 7, tw: 2, th: 1 }), mat: 'letter', kind: 'hopper', type: 'hopper', pad: true, name: 'Letters', side: 'L', press: 0, out: 'E', letters: [], id: 'pad',
               help: 'Letters hopper — letters to Santa wait in here. Tap it for a letter, or pull its yellow tab into a conveyor belt to an Envelopener. Drag it to move it' };
 pad.home0 = { tx: pad.tx, ty: pad.ty };
 const inShape = (tx, ty, b) => tileIn(tx, ty, b);
@@ -1714,9 +1720,10 @@ function removeMachine(o) {
   for (const e of elves) e.path = null;
 }
 addMachine(pad);   // the Letters hopper is always there
-// The fireplace, against the back wall in the far left corner (the tree beside it): a hopper of coal for the naughty
-// children's boxes. It's there every day, and it can't be moved or put away.
-const fireplace = addMachine({ ...placed({ mat: 'coal', tx: 0, ty: 2, tw: 2, th: 1 }), dir: [0, 1], side: 'L', kind: 'hopper', type: 'hopper', press: 0, id: 'fireplace',
+// The fireplace, set into the middle of the back wall between the two windows (row 1, the wall
+// itself: it takes up no floor), a hopper of coal for the naughty children's boxes. It's there
+// every day, and it can't be moved or put away.
+const fireplace = addMachine({ ...placed({ mat: 'coal', tx: COLS / 2 - 1, ty: 1, tw: 2, th: 1 }), dir: [0, 1], side: 'L', kind: 'hopper', type: 'hopper', press: 0, id: 'fireplace',
   fire: true, fixed: true, noOut: true, noElf: true, name: 'Fireplace',   // (no elf works it: getting the coal out is the players' job)
   help: 'Fireplace — tap it for a lump of coal, then box it for a naughty child (Box Station elves box loose coal too). Only as much coal as the Naughty list needs: toss a spare lump back on the fire' });
 
@@ -1725,7 +1732,7 @@ const fireplace = addMachine({ ...placed({ mat: 'coal', tx: 0, ty: 2, tw: 2, th:
 // wishes still waiting for it. A Toy Bag elf fetches from it, or (its chute up against the bag,
 // or its belt running there) calls the gift down from where it stands. It can be moved, but
 // never put away. What's in it is the pieces themselves, so nothing about them is forgotten.
-const giftHopper = { ...placed({ tx: 9, ty: 5, tw: 2, th: 2 }), mat: 'gifts', kind: 'hopper', type: 'hopper', gifts: [], stay: true, noElf: true,
+const giftHopper = { ...placed({ tx: 13, ty: 6, tw: 2, th: 2 }), mat: 'gifts', kind: 'hopper', type: 'hopper', gifts: [], stay: true, noElf: true,
   name: 'Gift hopper', side: 'L', press: 0, out: 'E', id: 'gifthopper',
   help: 'Gift hopper — keeps spare gifts and naughty boxes for later. Tap it for the gift most wished for. Toy Bag elves fetch from it (and call gifts down its belt, if it runs to the bag). Drag it to move it' };
 giftHopper.home0 = { tx: giftHopper.tx, ty: giftHopper.ty };
@@ -2429,9 +2436,10 @@ const ELF_COLORS = [
 ];
 const ELF_NAMES = ['Jingle', 'Tinsel', 'Sprout', 'Pip', 'Holly', 'Nutmeg', 'Clove', 'Buttons', 'Ginger', 'Twinkle',
                    'Sugarplum', 'Mittens', 'Frost', 'Peppermint', 'Snowdrop', 'Jolly', 'Juniper', 'Bramble'];
-// The crew at the start of level n: none on the tutorial, one on the first day, then 5, 9 (one
-// of them the naughty elf), 11 and 13 on Christmas Eve (and the encores).
-const ELF_CREW = [0, 1, 5, 9, 11, 13];
+// The crew at the start of level n: one on the tutorial (who rides in on the sleigh with the
+// first letters: see startDelivery) and the first day, then 5, 9 (one of them the naughty elf),
+// 11 and 13 on Christmas Eve (and the encores).
+const ELF_CREW = [1, 1, 5, 9, 11, 13];
 const elfCount = n => ELF_CREW[Math.min(n, ELF_CREW.length - 1)];
 // The naughty elf, Rascal, rides in with the crew for level 3: white hat, grey clothes. His
 // stamina is short and runs down with time rather than work; he sleeps it back (cocoa does
@@ -3347,7 +3355,13 @@ const planks = (() => {
 })();
 
 const snow = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random(), s: rand(0.5, 1.8), v: rand(8, 22) }));
-const WIN = { x: 10 * T + 4, y: 6, w: 4 * T - 8, h: 58 };   // wide view of the snow
+// Two windows onto the snow, each four tiles wide with four tiles of wall between them, the
+// pair centred on the back wall. The sleigh flies past behind both, on one path from before the
+// left window to past the right one (seen only through the glass), taking SLEIGH_PAST seconds.
+const WIN_GAP = 4, WINS = [0, 1].map(i => ({ x: ((COLS - 12) / 2 + i * (4 + WIN_GAP)) * T + 4, y: 6, w: 4 * T - 8, h: 58 }));
+const WIN = WINS[0];   // (their shared top and size)
+const SLEIGH_PAST = 6, SLEIGH_X0 = WINS[0].x - 50, SLEIGH_X1 = WINS[1].x + WINS[1].w + 10;
+const inWindow = p => WINS.some(w => inBox(p, w.x, w.y, w.w, w.h));
 let sleighT = -1;
 
 function drawSleigh(x, y) {
@@ -3365,6 +3379,35 @@ function drawSleigh(x, y) {
   ctx.fillStyle = '#c8333f'; ctx.beginPath(); ctx.arc(x - 3, y - 6, 3, 0, 7); ctx.fill();
 }
 
+// One window: the night sky (the moon in the right-hand one), far-off pines on the snowy
+// hills, falling snow, the sleigh if it's passing this one, then the frame and its bars.
+const WIN_PINES = [[[0.08, 1], [0.17, 0.7], [0.62, 0.85], [0.9, 1.1], [0.96, 0.75]],
+                   [[0.05, 0.8], [0.3, 1.05], [0.38, 0.7], [0.7, 0.9]]];
+function drawWindow(win, i) {
+  const { x, y, w, h } = win;
+  ctx.fillStyle = '#18264a'; ctx.fillRect(x, y, w, h);
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  if (i === WINS.length - 1) {
+    ctx.fillStyle = '#f4f1d8'; ctx.beginPath(); ctx.arc(x + w * 0.8, y + 14, 7, 0, 7); ctx.fill();
+    ctx.fillStyle = '#18264a'; ctx.beginPath(); ctx.arc(x + w * 0.8 + 3, y + 12, 6, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = '#2c4a5e';
+  for (const [fx, s] of WIN_PINES[i % WIN_PINES.length]) {
+    const px = x + w * fx, by = y + h - 8;
+    ctx.beginPath(); ctx.moveTo(px, by - 22 * s); ctx.lineTo(px + 8 * s, by); ctx.lineTo(px - 8 * s, by); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#dfe9ff';
+  for (const f of snow) { ctx.beginPath(); ctx.arc(x + ((f.x + i * 0.5) % 1) * w, y + f.y * h, f.s, 0, 7); ctx.fill(); }
+  if (sleighT >= 0) drawSleigh(SLEIGH_X0 + (SLEIGH_X1 - SLEIGH_X0) * sleighT, y + 40 - Math.sin(sleighT * Math.PI) * 22);
+  ctx.fillStyle = '#f4f7ff'; ctx.beginPath();
+  ctx.moveTo(x, y + h); ctx.quadraticCurveTo(x + w * .4, y + h - 16, x + w, y + h - 6);
+  ctx.lineTo(x + w, y + h); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#f3e6cf'; ctx.lineWidth = 5; ctx.strokeRect(x, y, w, h);
+  ctx.lineWidth = 3; ctx.beginPath();
+  ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2, y + h);
+  ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w, y + h / 2); ctx.stroke();
+}
 function drawBackground(now) {
   ctx.fillStyle = '#8b2c2f'; ctx.fillRect(0, 0, W, WALL);
   ctx.fillStyle = '#7a2428';
@@ -3372,27 +3415,7 @@ function drawBackground(now) {
   ctx.fillStyle = '#5b3920'; ctx.fillRect(0, WALL - 20, W, 20);
   ctx.fillStyle = '#7a5230'; ctx.fillRect(0, WALL - 20, W, 4);
 
-  ctx.fillStyle = '#18264a'; ctx.fillRect(WIN.x, WIN.y, WIN.w, WIN.h);
-  ctx.save(); ctx.beginPath(); ctx.rect(WIN.x, WIN.y, WIN.w, WIN.h); ctx.clip();
-  // moon and a few far-off pines on the snowy hills
-  ctx.fillStyle = '#f4f1d8'; ctx.beginPath(); ctx.arc(WIN.x + WIN.w * 0.8, WIN.y + 14, 7, 0, 7); ctx.fill();
-  ctx.fillStyle = '#18264a'; ctx.beginPath(); ctx.arc(WIN.x + WIN.w * 0.8 + 3, WIN.y + 12, 6, 0, 7); ctx.fill();
-  ctx.fillStyle = '#2c4a5e';
-  for (const [fx, s] of [[0.08, 1], [0.17, 0.7], [0.62, 0.85], [0.9, 1.1], [0.96, 0.75]]) {
-    const px = WIN.x + WIN.w * fx, by = WIN.y + WIN.h - 8;
-    ctx.beginPath(); ctx.moveTo(px, by - 22 * s); ctx.lineTo(px + 8 * s, by); ctx.lineTo(px - 8 * s, by); ctx.closePath(); ctx.fill();
-  }
-  ctx.fillStyle = '#dfe9ff';
-  for (const f of snow) { ctx.beginPath(); ctx.arc(WIN.x + f.x * WIN.w, WIN.y + f.y * WIN.h, f.s, 0, 7); ctx.fill(); }
-  if (sleighT >= 0) drawSleigh(WIN.x - 50 + (WIN.w + 100) * sleighT, WIN.y + 40 - Math.sin(sleighT * Math.PI) * 22);
-  ctx.fillStyle = '#f4f7ff'; ctx.beginPath();
-  ctx.moveTo(WIN.x, WIN.y + WIN.h); ctx.quadraticCurveTo(WIN.x + WIN.w * .4, WIN.y + WIN.h - 16, WIN.x + WIN.w, WIN.y + WIN.h - 6);
-  ctx.lineTo(WIN.x + WIN.w, WIN.y + WIN.h); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = '#f3e6cf'; ctx.lineWidth = 5; ctx.strokeRect(WIN.x, WIN.y, WIN.w, WIN.h);
-  ctx.lineWidth = 3; ctx.beginPath();
-  ctx.moveTo(WIN.x + WIN.w / 2, WIN.y); ctx.lineTo(WIN.x + WIN.w / 2, WIN.y + WIN.h);
-  ctx.moveTo(WIN.x, WIN.y + WIN.h / 2); ctx.lineTo(WIN.x + WIN.w, WIN.y + WIN.h / 2); ctx.stroke();
+  WINS.forEach(drawWindow);
 
   ctx.strokeStyle = '#1f5a2c'; ctx.lineWidth = 6; ctx.beginPath();
   for (let x = 0; x <= W; x += 4) { const y = 8 + Math.sin(x / 60) * 4 + Math.abs(Math.sin(x / 120)) * 6; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
@@ -3468,32 +3491,34 @@ const PAD_SEEDS = [[-14, -2, .3], [12, -3, 2.1], [0, 2, 1.2], [-24, 2, 4], [24, 
 // The red post-box Letters hopper, its mouth full of envelopes.
 function drawLetterHopper(o, n) {
   const g = o, sq = 1 - 0.08 * Math.sin(o.press * Math.PI), ht = HOPPER_HT * sq;
-  const { x, y, w } = g, hh = g.h, ink = '#4a1216', left = x + 8, bw = w - 16;
-  shadow(x + w / 2, y + hh - 4, w / 2 - 4, 7, 0.3);
-  roundRect(left, y + hh - ht - 2, bw, ht, 6); ctx.fillStyle = '#a82a34'; ctx.fill();   // front
+  // (the same shape and size as every other hopper — see drawHopper — in post-box red)
+  const { x, y, w } = g, hh = g.h, ink = '#4a1216';
+  shadow(x + w / 2, y + hh - 2, w / 2 + 4, 8, 0.3);
+  roundRect(x + 2, y + hh - ht, w - 4, ht, 6); ctx.fillStyle = '#a82a34'; ctx.fill();   // front
   ctx.lineWidth = 2.5; ctx.strokeStyle = ink; ctx.stroke();
-  roundRect(left, y - ht + 4, bw, hh - 6, 8); ctx.fillStyle = '#d24a52'; ctx.fill(); ctx.stroke();   // top
-  const fx = x + w / 2, fy = y - ht + 4 + (hh - 6) / 2;
-  ctx.beginPath(); ctx.ellipse(fx, fy, bw / 2 - 9, (hh - 6) / 2 - 7, 0, 0, 7);   // the mouth
-  ctx.fillStyle = '#2a1012'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.stroke();
+  roundRect(x + 2, y - ht + 6, w - 4, hh - 6, 8); ctx.fillStyle = '#d24a52'; ctx.fill(); ctx.stroke();   // top
+  const fx = x + w / 2, fy = y - ht + 6 + (hh - 6) / 2;
+  ctx.beginPath(); ctx.ellipse(fx, fy, w / 2 - 14, (hh - 6) / 2 - 7, 0, 0, 7);   // the mouth
+  ctx.fillStyle = '#2a1012'; ctx.fill(); ctx.strokeStyle = ink; ctx.stroke();
   ctx.save(); ctx.clip();
   const shown = Math.min(PAD_SEEDS.length, n <= 3 ? n : 3 + Math.ceil((n - 3) / 8));
   for (let i = 0; i < shown; i++) { const [ox, oy, a] = PAD_SEEDS[i]; drawMat('letter', fx + ox, fy + oy + 3, a * 0.25 - 0.3, 0.72); }
   ctx.restore();
-  ctx.fillStyle = '#f2c94c'; ctx.fillRect(left + 2, y + hh - ht + 2, bw - 4, 5);   // gold band
-  plate('✉ Letters', fx, y + hh - ht + 19, 62, ink);
-  drawChute(g, y - ht + 4, ink);
+  ctx.fillStyle = '#f2c94c'; ctx.fillRect(x + 4, y + hh - ht + 4, w - 8, 6);   // gold band
+  plate('✉ Letters', fx, y + hh - ht + 21.5, 62, ink);
+  drawChute(g, y - ht + 6, ink);
   // how many letters are waiting, on the hopper's top like any other hopper
-  roundRect(left + 2, y - ht + 7, 34, 15, 7.5); ctx.fillStyle = n ? '#2b1d1add' : '#8a2a2add'; ctx.fill();
+  roundRect(x + 4, y - ht + 9, 30, 15, 7.5); ctx.fillStyle = n ? '#2b1d1add' : '#8a2a2add'; ctx.fill();
   ctx.fillStyle = '#fff'; ctx.font = '800 11px Andika, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(n, left + 19, y - ht + 15);
+  ctx.fillText(n, x + 19, y - ht + 17);
 }
 function drawPadHoppers() {
   const n = pad.letters.length;
   drawLetterHopper(pad, n);
-  const { x, y } = pad, top = y - HOPPER_HT, c = containers.find(c => c.obj === pad), over = draggingOver(c);
-  if (over) highlight(x - 4, top, 2 * T + 8, T + HOPPER_HT + 4, c.accepts(over.it));
-  else if (hovered === pad) highlight(x - 4, top, pad.w + 8, pad.h + HOPPER_HT + 4);
+  const { x, y, w } = pad, hh = pad.h, ht = HOPPER_HT * (1 - 0.08 * Math.sin(pad.press * Math.PI));
+  const c = containers.find(c => c.obj === pad), over = draggingOver(c);   // (highlighted like any other hopper)
+  if (over) highlight(x - 2, y - ht + 2, w + 4, hh + ht - 2, c.accepts(over.it));
+  else if (hovered === pad) highlight(x - 2, y - ht + 2, w + 4, hh + ht - 2);
 }
 
 let showGrid = false;
@@ -3707,26 +3732,27 @@ function xraySprite(mat) {
 }
 // Conveyor Turn & X-ray: pieces ride in one side, across under the window to the middle,
 // turn, and ride out of the chute; the window shows each one X-rayed: the box or wrapping a
-// faint shell, the toy inside lit up. The arrow beside the window shows which way they leave.
+// faint shell, the toy inside lit up. The Turn is a single tile, so the window takes up its
+// whole top; an arrow on the glass, by the edge the pieces leave from, shows the way out.
 function drawTurnDecor(st, { topY, topH }) {
-  const wx = st.cx, wy = topY + topH / 2 - 4, hw = 30, hh = 21, now = performance.now();
-  const inside = turnItems(st);
-  roundRect(wx - hw - 4, wy - hh - 4, 2 * hw + 8, 2 * hh + 8, 7); ctx.fillStyle = '#39414b'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = st.ink; ctx.stroke();
+  const wx = st.cx, wy = topY + topH / 2, hw = st.w / 2 - 5, hh = topH / 2 - 4, now = performance.now();
+  const inside = turnItems(st), SP = 26;   // (the X-rayed pieces, drawn this big)
+  roundRect(wx - hw - 2, wy - hh - 2, 2 * hw + 4, 2 * hh + 4, 5); ctx.fillStyle = '#39414b'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = st.ink; ctx.stroke();
   ctx.save();
-  roundRect(wx - hw, wy - hh, 2 * hw, 2 * hh, 5); ctx.fillStyle = '#0b2430'; ctx.fill(); ctx.clip();
+  roundRect(wx - hw, wy - hh, 2 * hw, 2 * hh, 4); ctx.fillStyle = '#0b2430'; ctx.fill(); ctx.clip();
   // a faint grid, and the rollers from the middle out to the chute
   ctx.strokeStyle = '#173f4e'; ctx.lineWidth = 1;
-  for (let gx = wx - hw + 6; gx < wx + hw; gx += 8) { ctx.beginPath(); ctx.moveTo(gx, wy - hh); ctx.lineTo(gx, wy + hh); ctx.stroke(); }
-  for (let gy = wy - hh + 5; gy < wy + hh; gy += 8) { ctx.beginPath(); ctx.moveTo(wx - hw, gy); ctx.lineTo(wx + hw, gy); ctx.stroke(); }
-  const edge = s => { const [dx, dy] = SIDE_VEC[s]; return { x: wx + dx * (hw + 14), y: wy + dy * (hh + 14) }; };
+  for (let gx = wx - hw + 4; gx < wx + hw; gx += 7) { ctx.beginPath(); ctx.moveTo(gx, wy - hh); ctx.lineTo(gx, wy + hh); ctx.stroke(); }
+  for (let gy = wy - hh + 4; gy < wy + hh; gy += 7) { ctx.beginPath(); ctx.moveTo(wx - hw, gy); ctx.lineTo(wx + hw, gy); ctx.stroke(); }
+  const edge = s => { const [dx, dy] = SIDE_VEC[s]; return { x: wx + dx * (hw + 8), y: wy + dy * (hh + 8) }; };
   const out = edge(st.out);
-  ctx.strokeStyle = '#2b6a7c'; ctx.lineWidth = 12; ctx.lineCap = 'butt';
+  ctx.strokeStyle = '#2b6a7c'; ctx.lineWidth = 9; ctx.lineCap = 'butt';
   ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(out.x, out.y); ctx.stroke();
-  ctx.beginPath(); ctx.arc(wx, wy, 9, 0, 7); ctx.fillStyle = '#2b6a7c'; ctx.fill();
+  ctx.beginPath(); ctx.arc(wx, wy, 7, 0, 7); ctx.fillStyle = '#2b6a7c'; ctx.fill();
   ctx.strokeStyle = '#4d9bb0'; ctx.lineWidth = 1.5;
   for (let k = 0; k < 4; k++) {   // the turntable, turning while something's aboard
     const a = (inside.length ? now / 500 : 0) + k * Math.PI / 2;
-    ctx.beginPath(); ctx.moveTo(wx + Math.cos(a) * 2, wy + Math.sin(a) * 2); ctx.lineTo(wx + Math.cos(a) * 8, wy + Math.sin(a) * 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(wx + Math.cos(a) * 2, wy + Math.sin(a) * 2); ctx.lineTo(wx + Math.cos(a) * 6, wy + Math.sin(a) * 6); ctx.stroke();
   }
   // the pieces on their way through
   for (const it of inside) {
@@ -3734,22 +3760,22 @@ function drawTurnDecor(st, { topY, topH }) {
     const px = t < 0.5 ? a.x + (wx - a.x) * t * 2 : wx + (out.x - wx) * (t - 0.5) * 2;
     const py = t < 0.5 ? a.y + (wy - a.y) * t * 2 : wy + (out.y - wy) * (t - 0.5) * 2;
     const what = xrayContent(it);
-    if (what !== it.mat) { ctx.globalAlpha = 0.38; ctx.drawImage(xraySprite(it.mat), px - 24, py - 24, 48, 48); ctx.globalAlpha = 1; }
-    ctx.shadowColor = '#8ff4ff'; ctx.shadowBlur = 8;
-    ctx.drawImage(xraySprite(what), px - 20, py - 20, 40, 40);
+    if (what !== it.mat) { ctx.globalAlpha = 0.38; ctx.drawImage(xraySprite(it.mat), px - SP * 0.6, py - SP * 0.6, SP * 1.2, SP * 1.2); ctx.globalAlpha = 1; }
+    ctx.shadowColor = '#8ff4ff'; ctx.shadowBlur = 6;
+    ctx.drawImage(xraySprite(what), px - SP / 2, py - SP / 2, SP, SP);
     ctx.shadowBlur = 0;
   }
   // the scanning beam, and a glint on the glass
   const bx = wx - hw + ((now / 1100) % 1) * 2 * hw;
-  ctx.fillStyle = inside.length ? 'rgba(170, 255, 255, 0.22)' : 'rgba(170, 255, 255, 0.08)'; ctx.fillRect(bx - 3, wy - hh, 6, 2 * hh);
+  ctx.fillStyle = inside.length ? 'rgba(170, 255, 255, 0.22)' : 'rgba(170, 255, 255, 0.08)'; ctx.fillRect(bx - 2, wy - hh, 4, 2 * hh);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-  ctx.beginPath(); ctx.moveTo(wx - hw, wy + hh); ctx.lineTo(wx - hw + 18, wy - hh); ctx.lineTo(wx - hw + 30, wy - hh); ctx.lineTo(wx - hw + 12, wy + hh); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(wx - hw, wy + hh); ctx.lineTo(wx - hw + 12, wy - hh); ctx.lineTo(wx - hw + 20, wy - hh); ctx.lineTo(wx - hw + 8, wy + hh); ctx.closePath(); ctx.fill();
   ctx.restore();
-  // a lamp that lights while it's X-raying, and the arrow for the way out
-  ctx.beginPath(); ctx.arc(wx + hw - 1, wy - hh - 1, 3, 0, 7); ctx.fillStyle = inside.length ? '#7ff6ff' : '#2a4650'; ctx.fill();
+  // a lamp in the corner that lights while it's X-raying, and the arrow for the way out
+  ctx.beginPath(); ctx.arc(wx + hw - 3, wy - hh + 3, 2.5, 0, 7); ctx.fillStyle = inside.length ? '#7ff6ff' : '#2a4650'; ctx.fill();
   ctx.lineWidth = 1; ctx.strokeStyle = st.ink; ctx.stroke();
   const [dx, dy] = SIDE_VEC[st.out];
-  ctx.save(); ctx.translate(wx + dx * (hw + 9), wy + dy * (hh + 9)); ctx.rotate(Math.atan2(dy, dx));
+  ctx.save(); ctx.translate(wx + dx * (hw - 5), wy + dy * (hh - 5)); ctx.rotate(Math.atan2(dy, dx));
   ctx.beginPath(); ctx.moveTo(-4, -5); ctx.lineTo(4, 0); ctx.lineTo(-4, 5); ctx.closePath();
   ctx.fillStyle = '#e8b923'; ctx.fill(); ctx.strokeStyle = '#3e2a12'; ctx.lineWidth = 1.2; ctx.stroke();
   ctx.restore();
@@ -3792,19 +3818,20 @@ function vacuumTap(st) {
   for (const e of elves) if (e.station === st && e.state === 'w_learn') learnStation(e, st.type);   // apprentices saw how
 }
 function drawVacuumDecor(st, { topY, topH }) {
-  const cx = st.cx, cy = topY + topH / 2 - 8, f = Math.min(1, st.fill / VAC_CAP), full = f >= 1;
-  // canister with a window showing how full it is
-  roundRect(cx - 21, cy - 24, 42, 42, 11); ctx.fillStyle = '#cfd3d9'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = st.ink; ctx.stroke();
-  roundRect(cx - 13, cy - 16, 26, 28, 5); ctx.fillStyle = '#2b3038'; ctx.fill();
-  ctx.save(); roundRect(cx - 13, cy - 16, 26, 28, 5); ctx.clip();
-  ctx.fillStyle = full ? '#c0504a' : '#8f8578'; ctx.fillRect(cx - 13, cy + 12 - 28 * f, 26, 28 * f);
+  // the canister fills the tile's top, its window (how full it is) most of the canister
+  const f = Math.min(1, st.fill / VAC_CAP), full = f >= 1, cx = st.cx, cy = topY + topH / 2;
+  const cw = st.w - 8, ch = topH - 6, ww = cw - 12, wh = ch - 12;
+  roundRect(cx - cw / 2, cy - ch / 2, cw, ch, 9); ctx.fillStyle = '#cfd3d9'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = st.ink; ctx.stroke();
+  roundRect(cx - ww / 2, cy - wh / 2, ww, wh, 5); ctx.fillStyle = '#2b3038'; ctx.fill();
+  ctx.save(); roundRect(cx - ww / 2, cy - wh / 2, ww, wh, 5); ctx.clip();
+  ctx.fillStyle = full ? '#c0504a' : '#8f8578'; ctx.fillRect(cx - ww / 2, cy + wh / 2 - wh * f, ww, wh * f);
   if (st.suckT > 0) {   // swirling while it sucks
     const a0 = performance.now() / 90;
     ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 1.5;
-    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(cx, cy - 2, 5 + k * 4, a0 + k, a0 + k + 2); ctx.stroke(); }
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(cx, cy, 4 + k * 3.5, a0 + k, a0 + k + 2); ctx.stroke(); }
   }
   ctx.restore();
-  ctx.lineWidth = 1.5; ctx.strokeStyle = st.ink; roundRect(cx - 13, cy - 16, 26, 28, 5); ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = st.ink; roundRect(cx - ww / 2, cy - wh / 2, ww, wh, 5); ctx.stroke();
   if (full) {   // nag: tap me
     const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 160);
     ctx.globalAlpha = pulse;
@@ -3888,7 +3915,7 @@ function drawStation(st) {
     ctx.fillStyle = i < st.clicks ? '#ffe36a' : '#00000044'; ctx.fill();
     ctx.lineWidth = 1; ctx.strokeStyle = '#00000066'; ctx.stroke();
   }
-  plate(st.name, st.cx, y + hh - ht - 10, 84, ink);
+  if (!st.noPlate) plate(st.name, st.cx, y + hh - ht - 10, 84, ink);
   ctx.restore();
   const hb = [st.body.x - 2, st.body.y + 1, st.body.w + 4, st.body.h - 2];
   if (hovered === st) highlight(...hb);
@@ -4408,18 +4435,71 @@ function chainIcon(tok) {
       ctx.scale(0.9, 0.9); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2)); drawStation(g);
     } else drawMat(tok, 0, 0, 0, 2.4, 4, 'L');
   } finally { ctx = main; }
-  // crop to what was drawn, then fit it into a square
-  const d = c.getContext('2d').getImageData(0, 0, S, S).data;
-  let x0 = S, y0 = S, x1 = -1, y1 = -1;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (d[(y * S + x) * 4 + 3] > 24) {
+  return (chainIcons[tok] = croppedIcon(c, true));
+}
+// Crop a picture to what was drawn: into a 96px square (a chain's pictures), or 96px tall and
+// as wide as it needs (a scene).
+function croppedIcon(c, square) {
+  const SW = c.width, SH = c.height, d = c.getContext('2d').getImageData(0, 0, SW, SH).data;
+  let x0 = SW, y0 = SH, x1 = -1, y1 = -1;
+  for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) if (d[(y * SW + x) * 4 + 3] > 24) {
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
   }
-  const out = document.createElement('canvas'), N = 96; out.width = out.height = N;
-  if (x1 >= 0) {
-    const w = x1 - x0 + 1, h = y1 - y0 + 1, k = (N - 4) / Math.max(w, h);
-    out.getContext('2d').drawImage(c, x0, y0, w, h, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
-  }
-  return (chainIcons[tok] = out.toDataURL());
+  const out = document.createElement('canvas'), N = 96;
+  if (x1 < 0) { out.width = out.height = N; return out.toDataURL(); }
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, k = (N - 4) / (square ? Math.max(w, h) : h);
+  out.height = N; out.width = square ? N : Math.ceil(w * k + 4);
+  out.getContext('2d').drawImage(c, x0, y0, w, h, (out.width - w * k) / 2, (N - h * k) / 2, w * k, h * k);
+  return out.toDataURL();
+}
+// Little scenes for the cards, as tall as a chain's pictures. 'belt': the Gift Wrap with a belt
+// pulled out of its chute (its yellow tab at the far end) running right, into the Toy Bag, with
+// a ball's box on the Gift Wrap waiting to be wrapped. To read clearly at this size, the belt
+// (all but its length), its tab and the gift on it are drawn twice their size.
+const SCENES = {
+  belt: { alt: 'Gift Wrap → conveyor belt → Toy Bag', draw() {
+    const g = makeStation('wrap', 0, 0, 'L'); g.out = 'E'; g.parts.in = { mat: 'boxball' }; g.clicks = 0;
+    const s = sideStart(g, 'E'), L = 4 * T, cy = s.y + 6, x0 = s.x;
+    ctx.save(); ctx.translate(x0, cy); ctx.scale(2, 2);   // the belt, as drawBelts draws one, doubled
+    const l = L / 2, y0 = -BELT_W / 2;
+    roundRect(-2, y0 - 2, l + 4, BELT_W + 4, 5); ctx.fillStyle = '#5b6470'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#1e2a35'; ctx.stroke();
+    ctx.fillStyle = '#2b3038'; ctx.fillRect(2, y0 + 2, l - 4, BELT_W - 4);
+    ctx.strokeStyle = '#454c56'; ctx.lineWidth = 3;
+    for (let px = 8; px < l - 4; px += 12) { ctx.beginPath(); ctx.moveTo(px, y0 + 2); ctx.lineTo(px, y0 + BELT_W - 2); ctx.stroke(); }
+    ctx.fillStyle = '#8a939e'; ctx.fillRect(0, y0 - 1, 3, BELT_W + 2); ctx.fillRect(l - 3, y0 - 1, 3, BELT_W + 2);
+    ctx.restore();
+    drawStation(g);
+    drawMat('gift_ball', x0 + L / 2, cy - 6, 0, 2, 4, 'L');   // a wrapped gift halfway along
+    ctx.save(); ctx.translate(x0 + L - 20, cy); ctx.scale(2, 2);   // its yellow pull-tab, just clear of the bag
+    roundRect(-5, -8, 10, 16, 3); ctx.fillStyle = '#e8b923'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#3e2a12'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-1, -4); ctx.lineTo(3, 0); ctx.lineTo(-1, 4); ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.restore();
+    // the Toy Bag (bottoms level with the Gift Wrap's), swallowing the end of the belt, at the
+    // size a chain shows it: there its width (45) fills a picture as tall as this scene
+    const top = g.body.y, bot = g.y + g.h + 2, k = (bot - top) / 45;
+    ctx.save(); ctx.translate(x0 + L - 8 + 24 * k, bot); ctx.scale(k, k); drawSack(0, 0); ctx.restore();
+  } },
+  // 'drag4': a yellow pull-tab with an arrow out of each side: it can be pulled any of four ways.
+  drag4: { alt: 'drag up, down, left or right', sym: true, draw() {
+    ctx.lineJoin = 'round'; ctx.lineWidth = 2.5; ctx.strokeStyle = '#3e2a12'; ctx.fillStyle = '#e8b923';
+    for (let i = 0; i < 4; i++) {
+      ctx.save(); ctx.rotate(i * Math.PI / 2);
+      ctx.beginPath(); ctx.moveTo(14, -5); ctx.lineTo(26, -5); ctx.lineTo(26, -12); ctx.lineTo(40, 0);
+      ctx.lineTo(26, 12); ctx.lineTo(26, 5); ctx.lineTo(14, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    roundRect(-10, -14, 20, 28, 5); ctx.fill(); ctx.stroke();   // the tab itself
+    ctx.beginPath(); ctx.moveTo(-3, -6); ctx.lineTo(4, 0); ctx.lineTo(-3, 6); ctx.stroke();
+  } },
+};
+function sceneIcon(key) {
+  const tok = '#' + key;
+  if (chainIcons[tok]) return chainIcons[tok];
+  const R = 3, c = document.createElement('canvas'); c.width = 600 * R; c.height = 220 * R;
+  const main = ctx; ctx = c.getContext('2d');
+  try { ctx.save(); ctx.scale(R, R); ctx.translate(SCENES[key].sym ? 100 : 20, 80); SCENES[key].draw(); ctx.restore(); } finally { ctx = main; }
+  return (chainIcons[tok] = croppedIcon(c, false));
 }
 const chainName = tok => tok === '@bag' ? 'Toy Bag' : tok[0] === '@' ? STATION_TYPES[tok.slice(1).split(':')[0]].name : MATS[tok].name.split(' — ')[0];
 function chainHTML(s, dot = false) {
@@ -4431,7 +4511,13 @@ function chainHTML(s, dot = false) {
 // A level bullet: plain text, or { label, chain, after } for a production chain. A chain with no
 // words before it carries its own bullet dot, so the dot sits in the middle of the pictures and
 // goes wherever they go (below the day note, onto a new line).
-const bulletHTML = b => typeof b === 'string' ? b : `${b.label ? b.label + ' ' : ''}${chainHTML(b.chain, !b.label)}${b.after ? ' ' + b.after : ''}`;
+// A bullet can also be { label, scene }: its words, with a little scene pictured below them.
+// Any bullet's words can show a symbol in the middle of the sentence: {drag4}.
+const sceneImg = k => `<img class="scene${SCENES[k].sym ? ' sym' : ''}" src="${sceneIcon(k)}" alt="${SCENES[k].alt}" title="${SCENES[k].alt}">`;
+const syms = s => s.replace(/\{(\w+)\}/g, (_, k) => sceneImg(k));
+const bulletHTML = b => typeof b === 'string' ? syms(b)
+  : b.scene ? `${syms(b.label)}<br>${sceneImg(b.scene)}`
+  : `${b.label ? syms(b.label) + ' ' : ''}${chainHTML(b.chain, !b.label)}${b.after ? ' ' + b.after : ''}`;
 const bulletLI = b => `<li${typeof b !== 'string' && !b.label ? ' class="ch"' : ''}>${bulletHTML(b)}</li>`;
 const chain = (label, s, after = '') => ({ label, chain: s, after });
 
@@ -4501,7 +4587,7 @@ function drawBag() {
   const b = 1 + Math.sin(bag.bump * Math.PI) * 0.08;
   const lift = bag.launch * bag.launch * 400;
   const cx = x + w / 2, base = y + hh - 22 - lift;
-  if (!santa) shadow(cx, y + hh - 22, 40, 9, 0.3);
+  if (!santa || !santa.toy) shadow(cx, y + hh - 22, 40, 9, 0.3);
   ctx.save(); ctx.translate(cx, base); ctx.scale(b * (1 - bag.launch * 0.5), (2 - b) * (1 - bag.launch * 0.5));
   const bw = 34 + fill * 8, bh = 58 + fill * 10;
   ctx.beginPath();
@@ -4524,7 +4610,7 @@ function drawBag() {
   ctx.beginPath(); ctx.moveTo(12, -bh + 10); ctx.quadraticCurveTo(20, -bh + 22, 15, -bh + 28); ctx.stroke();
   ctx.restore();
   const asked = Object.values(round.found).reduce((a, b) => a + b, 0);   // only the wishes read so far
-  if (!santa) plate(`Toy Bag ${bagTotal()}/${asked}`, cx, y + hh - 10, 92, '#540e15');
+  if (!santa || !santa.toy) plate(`Toy Bag ${bagTotal()}/${asked}`, cx, y + hh - 10, 92, '#540e15');
   const over = draggingOver(bagC);
   if (over) highlight(x - 6, y - 30, w + 12, hh + 30, bagC.accepts(over.it));
   else if (draggingOver(bag)) highlight(x - 6, y - 30, w + 12, hh + 30, true);
@@ -5021,9 +5107,9 @@ function draw(now) {
   for (const h of hoppers) if (!h.pad) list.push([h.y + h.h, () => drawHopper(h)]);
   for (const st of stations) list.push([st.y + st.h, () => drawStation(st)]);
   for (const b of bins) if (isPlaced(b)) list.push([b.y + b.h - 4, () => drawBin(b)]);
-  if (!santa) list.push([bag.y + bag.h - 20, drawBag]);
-  else {
-    if (!santa.loaded) list.push([santa.toy.y, drawCarriedBag]);
+  if (!santa || !santa.toy) list.push([bag.y + bag.h - 20, drawBag]);   // (the tutorial's sleigh has no Toy Bag to load)
+  if (santa) {
+    if (santa.toy && !santa.loaded) list.push([santa.toy.y, drawCarriedBag]);
     if (santa.mail && !santa.mail.gone && santa.phase !== 'arrive') list.push([santa.mail.y + (santa.mail.z > 4 ? 40 : 0), drawCarriedMail]);   // (held up over the crew's heads)
     if (santa.phase !== 'gone') list.push([santa.z > 4 ? 1e6 : santa.y + 10, () => drawSantaSleigh(santa, now)]);
   }
@@ -5228,7 +5314,7 @@ canvas.addEventListener('pointerdown', e => {
   if (fs) t = wakeElf(fs);   // tap a sleeping bag to pick that elf up
   else if (t === bed && bed.sleepers.length) t = wakeElf(bed.sleepers[Math.min(2, bed.sleepers.length - 1)]);   // lift a sleeper out of bed
   if (p.touch && t) showHint(t, 3000);   // no hover on touch, so explain on tap
-  if (!t) { if (inBox(p, WIN.x, WIN.y, WIN.w, WIN.h)) winPressStart(e); camDown(e); return; }   // empty floor: pinch / pan the view (the window: see winPressStart)
+  if (!t) { if (inWindow(p)) winPressStart(e); camDown(e); return; }   // empty floor: pinch / pan the view (the window: see winPressStart)
   if (t.kind && t.kind !== 'elf') {
     // A machine: tapping works it when the finger lifts, so a drag can move it instead.
     const d = { machine: t, start: p, moved: false, touch: p.touch, off: { x: p.x - t.x, y: p.y - t.y } };
@@ -5721,6 +5807,20 @@ function startSanta() {
   hintHoldUntil = performance.now() + 9000;
   sfx.sleigh();
 }
+// The tutorial's opening: the sleigh flies in with the very first letters to Santa and the first
+// elf, who hops off, carries the mail sack to the Letters hopper and pours it in; then the sleigh
+// flies off again and the elf goes to stand at Letter Reading (see endSanta). No Toy Bag to load,
+// no tally card, no tree gifts: santa.delivery.
+function startDelivery(letters) {
+  const land = { x: LANDING.x + 100, y: LANDING.y + LANDING.h - 8 };
+  santa = { delivery: true, finale: false, phase: 'arrive', t: 0, land, x: -420, y: land.y, z: 300, loaded: false, toy: null, gifts: [], giftT: 0, letters: [...letters] };
+  const e = addLevelElf(); elves.splice(elves.indexOf(e), 1);
+  santa.riders = [e]; e.state = 'riding';
+  mailFor = { n: 0, count: letters.length };
+  const my = land.y + 34 < H - 8 ? land.y + 34 : land.y - 4, mx = my > land.y ? land.x + 6 : land.x - 100;
+  santa.mail = makeCarry('mail', mx, my, { x: pad.cx, y: pad.y + pad.h + 26 });
+  santa.mail.z = 60;
+}
 // A bag the elves carry together: they gather round it, heave it up, walk it over and set
 // it down — the Toy Bag onto the sleigh, the mail sack into the Letters hopper.
 const makeCarry = (kind, x, y, to) => ({ kind, x, y, z: 0, to, crew: [], phase: 'gather', t: 0 });
@@ -5731,7 +5831,7 @@ function assignCrews() {
   const s = santa, jobs = carries();
   for (const j of jobs) j.crew = [];
   const free = elves.filter(e => e.state !== 'held');
-  if (jobs.length === 1) s.toy.crew = free;
+  if (jobs.length === 1) jobs[0].crew = free;
   else {
     const d = (e, j) => Math.hypot(e.x - j.x, e.y - j.y);
     free.sort((a, b) => (d(a, s.toy) - d(a, s.mail)) - (d(b, s.toy) - d(b, s.mail)));
@@ -5849,12 +5949,15 @@ function updateSanta(dt) {
         elves.push(...rs); s.newElves = rs.map(e => e.name);
         assignCrews();
         sfx.learn();
-        hintEl.textContent = `🧝 ${namesList(s.newElves)} rode in on the sleigh to join the workshop!`; hintHoldUntil = performance.now() + 5000;
+        hintEl.textContent = s.delivery ? `🛷 The sleigh brought the first letters to Santa — ${namesList(s.newElves)} is carrying them to the Letters hopper!`
+          : `🧝 ${namesList(s.newElves)} rode in on the sleigh to join the workshop!`;
+        hintHoldUntil = performance.now() + 5000;
       }
     }
   } else if (s.phase === 'gather') {   // both crews at work
     for (const j of carries()) updateCarry(s, j, dt);
-    if (carries().every(j => j.phase === 'done')) {
+    if (s.delivery && carries().every(j => j.phase === 'done')) { s.phase = 'depart'; s.t = 0; sfx.sleigh(); }   // (letters in: off it goes)
+    else if (carries().every(j => j.phase === 'done')) {
       s.phase = 'cheer'; s.t = 0;
       for (const e of elves) if (e.state !== 'held') { e.state = 'santaCheer'; e.moving = false; e.flash = 1.2; }
     }
@@ -5894,6 +5997,13 @@ function sendSleigh() {
 // The sleigh's gone: on to the next day (Christmas Eve's party ends with the tree's card instead).
 function endSanta(s) {
   s.phase = 'gone';
+  if (s.delivery) {   // the tutorial's letters are in: its elf goes to stand at Letter Reading
+    santa = null; mailFor = null;
+    const st = stations.find(o => o.type === 'nicelist');
+    for (const e of elves) { if (e.state === 'held') continue; e.flash = 0; e.path = null; if (st) assignElf(e, st); else e.state = 'idle'; }
+    hintEl.textContent = '✉ The letters are in the Letters hopper — tap it for a letter!'; hintHoldUntil = performance.now() + 4000;
+    return;
+  }
   for (const e of elves) { if (e.state !== 'held') e.state = e.station ? 'w_plan' : 'idle'; e.path = null; e.flash = 0; }
   if (s.finale) showTreeCard(); else nextRound();
 }
@@ -6448,19 +6558,19 @@ const LEVELS = [
     bullets: ['tap the hopper to eject raw material', chain('', 'rubber > @press > ball > @boxer > @wrap > @bag')] },
   { title: 'Elf School', add: ['bed', 'hopper:wood', 'paint', 'assembly'], quota: { ball: 6, set: 3 },
     bullets: ['move an elf to a work station, then tap that station while they watch: they’ll learn the job', chain('', 'wood > @paint > @assembly > @wrap > @bag')] },
-  { title: 'Naughty or Nice', add: ['turn'], quota: { ball: 20, set: 8, naughty: 6 },
-    bullets: ['pull a yellow chute tab to lay a conveyor belt',
-              chain('naughty children get coal from the fireplace:', 'coal > @boxer > @bag'),
+  { title: 'Naughty or Nice', add: [], quota: { ball: 20, set: 8, naughty: 6 },
+    bullets: [{ label: 'pull a yellow chute tab {drag4} to lay a conveyor&nbsp;belt', scene: 'belt' },
+              chain('naughty children get coal<br>', 'coal > @boxer > @bag'),
               'watch out for Rascal, the naughty elf'] },
   // A day off from balls and block sets: the floor is cleared for the soft toys — teddies and
   // candy stockings — and the new machines arrive in crates (crated: true) to be unpacked, by
-  // you or by elves you teach. The second Cutting Station comes set to the stocking pattern.
+  // you or by elves you teach (the Conveyor Turn among them, new today). The second Cutting Station comes set to the stocking pattern.
   // 'at' places each copy of a machine (there are two of some) in this day's layout: a
   // cloth → cutter → sewing column down each side of the room, stuffing beside the left
   // one (teddies), sugar and the Candy Machine beside the right one (stockings).
   { title: 'Total Re-tulle', clear: true, crated: true, dreams: ['cutter', 'sew', 'bear', 'stocking'],
-    add: ['hopper:cloth', 'hopper:cloth', 'cutter', 'cutter', 'sew', 'sew', 'hopper:stuffing', 'hopper:sugar', 'candy', 'boxer', 'wrap', 'gifthopper'],
-    at: { cloth: [[4, 2], [18, 2]], cutter: [[4, 5], [18, 5]], sew: [[4, 8], [18, 8]], stuffing: [[1, 8]], sugar: [[21, 5]], candy: [[21, 8]] },
+    add: ['hopper:cloth', 'hopper:cloth', 'cutter', 'cutter', 'sew', 'sew', 'hopper:stuffing', 'hopper:sugar', 'candy', 'boxer', 'wrap', 'gifthopper', 'turn'],
+    at: { cloth: [[6, 2], [20, 2]], cutter: [[6, 5], [20, 5]], sew: [[6, 8], [20, 8]], stuffing: [[3, 8]], sugar: [[23, 5]], candy: [[23, 8]] },   // (the rubber and block lines' columns)
     modes: { cutter: [null, 'stocking'] },
     quota: { bear: 10, stocking: 8, naughty: 6 },
     bullets: ['tap a crate to unpack it — or teach an elf, who’ll unpack the rest',
@@ -6501,17 +6611,20 @@ const countdown = n => n > MAX_LEVEL ? 'Christmas Day — encore!' : daysLeft(n)
 // Default spots: one layout for one or two players. It's deliberately loose — machines stand
 // with two-tile gaps between them and boxing and wrapping have a row of their own along the
 // front — so players can discover for themselves how much a tight grid of belts helps.
-// Left of the Sleigh Landing: rubber over the stamp. Right of it: the letter machines, and
-// further right the block line (wood, paint, assembly), with a Conveyor Turn opposite the
-// assembly table on the far left. Along the front row: purple's Box Station and Gift Wrap,
+// Along the back: the Envelopener and Letter Reading either side of the fireplace, with the
+// Sleigh Landing across the middle of the room below them, the Letters hopper under its left
+// end and the Toy Bag under its right. Out to the left, rubber over the stamp; out to the
+// right, its mirror image, the block line (wood over paint, the assembly table below), with a
+// Conveyor Turn on the far left. Along the front row: purple's Box Station and Gift Wrap,
 // then (with two players) green's mirror-image pair — the only machines that get a second
-// copy. The teddy and candy spots are only used from day 4 on.
+// copy. The Vacuum stands in the middle, between the Gift Wraps. The teddy and candy spots
+// are only used from day 4 on (see its 'at').
 const SPOT = {
-  rubber: [7, 2], press: [7, 6], boxer: [7, 11], wrap: [10, 11],
-  opener: [15, 2], nicelist: [15, 6],
-  wood: [19, 2], paint: [19, 6], assembly: [19, 10], turn: [3, 10],
-  cloth: [4, 2], cutter: [3, 5], sew: [3, 8], stuffing: [0, 8],
-  candy: [5, 8], sugar: [5, 5], vacuum: [9, 8],
+  rubber: [6, 2], press: [6, 6], boxer: [8, 9], wrap: [11, 9],
+  opener: [10, 2], nicelist: [16, 2],
+  wood: [20, 2], paint: [20, 6], assembly: [21, 10], turn: [5, 10],
+  cloth: [6, 2], cutter: [6, 5], sew: [6, 8], stuffing: [3, 8],
+  candy: [23, 8], sugar: [23, 5], vacuum: [13, 9],
 };
 // Put a machine at its usual spot, or the nearest free spot if players built there.
 function placeNear(o, tx, ty) {
@@ -6551,8 +6664,8 @@ function addLevelMachines(n, fixturesOnly = false, crated = false) {
     else if (tok === 'bins') bins.filter(b => SIDES_IN_PLAY().includes(b.side)).forEach(placeFixture);
     else if (tok === 'bed') placeFixture(bed);
     else if (tok === 'stool') placeFixture(stool);
-    // the Machine Machine stands right of the middle, with open floor below it for its sheets to land on
-    else if (tok === 'mm') { if (!mmachine()) { const o = makeStation('mm', 16, 10, 'R'); o.queue = []; if (placeNear(o, 16, 10)) addMachine(o); } }
+    // the Machine Machine stands in the middle near the front, with open floor below it for its sheets to land on
+    else if (tok === 'mm') { if (!mmachine()) { const o = makeStation('mm', 13, 11, 'R'); o.queue = []; if (placeNear(o, 13, 11)) addMachine(o); } }
     else if (tok === 'gifthopper') { if (!hoppers.includes(giftHopper) && placeNear(giftHopper, giftHopper.home0.tx, giftHopper.home0.ty)) { addMachine(giftHopper); crate(giftHopper); } }
     // the letter machines always come back: every day starts with letters to read
     else if (!fixturesOnly || tok === 'opener' || tok === 'nicelist') for (const side of players === 1 ? ['L'] : [...(TEAM_SIDE[tok.replace('hopper:', '')] || 'L')]) {
@@ -6574,7 +6687,7 @@ const namesList = ns => ns.length < 2 ? ns.join('') : ns.slice(0, -1).join(', ')
 function addLevelElf() {
   const i = elves.length, slot = Math.floor(i / 2);
   // the very first elf (day 1's) is found warming up in front of the fireplace
-  const first = i === 0, x0 = first ? fireplace.cx : (3.6 + slot * 1.5) * T, y0 = first ? fireplace.y + fireplace.h + 22 : (slot % 2 ? 13.6 : 12.4) * T;
+  const first = i === 0, x0 = first ? fireplace.cx : (3.6 + slot * 1.5) * T, y0 = first ? fireplace.y + fireplace.h + 22 : (slot % 2 ? ROWS - 2.4 : ROWS - 3.6) * T;
   const bx = first || i % 2 === 0 ? x0 : W - x0;
   let x = bx, y = y0;
   for (let r = 0; elfBlocked(x, y) && r < 300; r += 6) { const a = r * 0.7; x = bx + Math.cos(a) * r; y = y0 + Math.sin(a) * r; }
@@ -6588,7 +6701,7 @@ function resetWorkshop() {
   elves.length = 0;
   while (stations.length) removeMachine(stations[0]);
   while (hoppers.some(h => !h.pad && !h.fixed)) removeMachine(hoppers.find(h => !h.pad && !h.fixed));   // (the Letters hopper and the fireplace stay)
-  clearBelt(pad); pad.letters = []; pad.out = 'S'; pad.outSet = false; wishes.length = 0; mailFor = null;
+  clearBelt(pad); pad.letters = []; pad.out = 'E'; pad.outSet = false; wishes.length = 0; mailFor = null;
   giftHopper.gifts = []; giftHopper.out = 'E'; giftHopper.outSet = false; giftHopper.build = null;   // (put away with the rest, above)
   for (const o of [cocoa, bed, stool, ...bins]) removeFixture(o);
   bed.sleepers = [];
@@ -6607,7 +6720,7 @@ function startLevel(n, fresh) {
   round.serial++; santa = null; deer = null;
   if (fresh) { resetWorkshop(); const c = lastClear(n); for (let k = 0; k <= Math.min(n, MAX_LEVEL); k++) addLevelMachines(k, k < c, k === n && levelDef(n).crated); }
   else if (n <= MAX_LEVEL) { if (levelDef(n).clear) clearFloor(); addLevelMachines(n, false, levelDef(n).crated); }
-  while (elves.length < elfCount(n)) addLevelElf();
+  while (elves.length < elfCount(n) && n > 0) addLevelElf();   // (the tutorial's elf comes on the sleigh)
   morningBed(n);
   letterElves();
   calmMusic();
@@ -6635,8 +6748,8 @@ function startLevel(n, fresh) {
   round.mailed = !fresh && mailFor && mailFor.n === n;
   if (carry) round.letters = leftover.length;
   else if (round.mailed) round.letters = mailFor.count;
-  else { const ls = makeLetters(round.quota); pad.letters.push(...ls); round.letters = ls.length; }
-  mailFor = null;
+  else { const ls = makeLetters(round.quota); round.letters = ls.length; if (n > 0) pad.letters.push(...ls); else startDelivery(ls); }
+  if (n > 0) mailFor = null;   // (the tutorial's letters are still on the sleigh: startDelivery)
   round.filed = 0;
   if (carry) {   // the wishes stay put over the bag (any still on their way settle there)
     for (let j = wishes.length - 1; j >= 0; j--) if (wishes[j].state === 'poof') wishes.splice(j, 1);
@@ -6950,7 +7063,7 @@ function frame(now) {
   tree.twinkle = Math.max(0, tree.twinkle - dt / 3);
   for (const h of [...tree.hung, ...tree.lit]) h.swing = Math.max(0, h.swing - dt / 1.5);
   if (bag.launch > 0 && bag.launch < 1) bag.launch = Math.min(1, bag.launch + dt * 1.6);
-  if (sleighT >= 0 && sleighT < 1) sleighT = Math.min(1, sleighT + dt / 2.5);
+  if (sleighT >= 0 && sleighT < 1) sleighT = Math.min(1, sleighT + dt / SLEIGH_PAST);
   for (const f of snow) { f.y += f.v * dt / WIN.h; f.x += Math.sin(now / 900 + f.v) * 0.0015; if (f.y > 1) { f.y = 0; f.x = Math.random(); } }
   if (!paused) {   // Esc / level intro freeze the workshop
     updateItems(dt, now);
