@@ -254,6 +254,7 @@ function resize() {
   const s = fitS * cam.z;
   view = { s, ox: centre ? cw / 2 - centre.x * s : 0, oy: centre ? (region.top + region.bottom) / 2 - centre.y * s : 0, dpr };
   clampView();
+  if (round.opening && !zoomTween) focusOpening();   // (day one's opening keeps its close-up framed)
   if (loopAsleep) draw(performance.now());   // resizing wipes the canvas: repaint the paused picture
 }
 // Keep the room on screen: centred when it fits, otherwise no gap at either edge.
@@ -262,7 +263,7 @@ function clampView() {
   view.ox = fit(view.ox, W * view.s, 0, canvas.clientWidth);
   view.oy = fit(view.oy, H * view.s, region.top, region.bottom);
   const fb = document.getElementById('fitBtn');
-  if (fb) fb.style.display = cam.z > 1.02 ? 'inline-block' : 'none';
+  if (fb) fb.style.display = cam.z > 1.02 && !round.opening ? 'inline-block' : 'none';   // (none in day one's opening)
 }
 // Zoom so the world point under screen point (px, py) stays put.
 function zoomAt(px, py, s) {
@@ -272,19 +273,54 @@ function zoomAt(px, py, s) {
   clampView();
 }
 window.addEventListener('resize', resize);
-// The tutorial's close-up.
-function focusTutorial() {
+// Day one's opening close-up.
+function focusOpening() {
   // the upper middle of the room: the letter machines and the fireplace between them, the Sleigh
-  // Landing the letters arrive on, the Letters hopper and the Toy Bag (the trash cans, down by
-  // the front wall, are a zoom out away)
-  const things = [pad, bag, runway, fireplace, ...stations];
-  const x0 = Math.min(...things.map(o => o.x)) - 40, x1 = Math.max(...things.map(o => o.x + o.w)) + 40;
+  // Landing the letters arrive on, the Letters hopper and the Toy Bag (the rest of the day's
+  // machines are out of the frame until the opening ends)
+  const things = [pad, bag, runway, fireplace, ...stations.filter(s => s.type === 'opener' || s.type === 'nicelist')];
+  // side to side, from the outer edge of one window's frame to the other's
+  const x0 = WINS[0].x - 3, x1 = WINS[WINS.length - 1].x + WINS[WINS.length - 1].w + 3;
   const y0 = Math.min(...things.map(o => o.body.y)) - 30, y1 = Math.max(...things.map(o => o.y + o.h)) + 20;
   const cw = canvas.clientWidth, top = region.top, bot = region.bottom;
   const s = Math.max(fitS, Math.min(fitS * CAM_MAX, cw / (x1 - x0), (bot - top) / (y1 - y0)));
   view.s = s; cam.z = s / fitS;
   view.ox = cw / 2 - (x0 + x1) / 2 * s; view.oy = (top + bot) / 2 - (y0 + y1) / 2 * s;
   clampView();
+  openingBars = { x0, x1, y1 };   // black bars hide the rest of the room either side and below (see drawOpeningBars)
+}
+// The opening's black bars: pinned to the edges of its close-up (world x0..x1, and y1 below) while it
+// lasts, then, once the view starts easing out, sliding off the sides of the screen (k: 0 → 1).
+let openingBars = null;
+function drawOpeningBars() {
+  const b = openingBars; if (!b) return;
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  const wL = b.wL !== undefined ? b.wL : view.ox + b.x0 * view.s, wR = b.wR !== undefined ? b.wR : cw - (view.ox + b.x1 * view.s);
+  const hB = b.hB !== undefined ? b.hB : ch - (view.oy + b.y1 * view.s);
+  const k = b.k || 0;
+  ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  ctx.fillStyle = '#000';
+  if (wL > 0) ctx.fillRect(-wL * k, 0, wL, ch);
+  if (wR > 0) ctx.fillRect(cw - wR + wR * k, 0, wR, ch);
+  if (hB > 0) ctx.fillRect(0, ch - hB + hB * k, cw, hB);
+}
+// Ease the view out to the whole room over dur seconds, then call done (see stepZoomTween).
+let zoomTween = null;
+function zoomOutSmoothly(dur, done) {
+  zoomTween = { from: { s: view.s, ox: view.ox, oy: view.oy }, t: 0, dur, done };
+  const b = openingBars;   // the bars come off with it, from where they stand now
+  if (b) openingBars = { wL: view.ox + b.x0 * view.s, wR: canvas.clientWidth - (view.ox + b.x1 * view.s), hB: canvas.clientHeight - (view.oy + b.y1 * view.s), k: 0 };
+}
+function stepZoomTween(dt) {
+  const z = zoomTween; if (!z) return;
+  z.t += dt;
+  const p = Math.min(1, z.t / z.dur), k = p * p * (3 - 2 * p);
+  // (the target is worked out afresh each frame, so a resize mid-way still lands on the fitted room)
+  const s = fitS, ox = (canvas.clientWidth - W * s) / 2, oy = region.top + (region.bottom - region.top - H * s) / 2;
+  view.s = z.from.s + (s - z.from.s) * k; view.ox = z.from.ox + (ox - z.from.ox) * k; view.oy = z.from.oy + (oy - z.from.oy) * k;
+  cam.z = view.s / fitS;
+  if (openingBars) openingBars.k = k;
+  if (p >= 1) { zoomTween = null; openingBars = null; cam.z = 1; view.s = s; clampView(); z.done && z.done(); }
 }
 
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -955,7 +991,7 @@ const STATION_TYPES = {
     name: 'Envelopener', need: 3,
     front: '#6f6a2e', top: '#9c9650', ink: '#2e2c0c',
     help: 'Envelopener — drop in a letter to Santa, then tap 3 times: slit it, open the flap, pull the letter out (the envelope leaves scraps now and then)',
-    scrapChance: 1 / 3, out: 'E',   // (its chute starts on the right, like the Letters hopper's, so letters stay in the tutorial's close-up)
+    scrapChance: 1 / 3, out: 'E',   // (its chute starts on the right, like the Letters hopper's, so letters stay in day one's opening close-up)
     slots: { in: m => m === 'letter' }, produce: () => 'note', decor: drawOpenerDecor,
   },
   nicelist: {
@@ -1104,7 +1140,7 @@ function wakeElf(e = bed.sleepers[bed.sleepers.length - 1]) {
 // Each level is a new morning: every elf starts the day asleep, worn out, and gets up one
 // after another — and the first thing a sleepy elf wants is a mug of cocoa (they wake
 // with low stamina, so they head for the pot, then back to whatever job they had).
-// The first two elves start every day on the letter machines: the very first (the tutorial's)
+// The first two elves start every day on the letter machines: the very first (day one's)
 // on Letter Reading, the next on the Envelopener. Until a player has shown them the job they
 // stand there with a "?", which is how players find out that elves learn by watching.
 const LETTER_JOBS = ['nicelist', 'opener'];
@@ -1826,9 +1862,9 @@ const HOPPER_MATS = [...Object.keys(MATS).filter(m => MATS[m].raw), 'letter'];
 // The plan (round.quota) is secret: it arrives as letters to Santa, one per child, and
 // the Letter Reading station only learns it a letter at a time. round.found counts the wishes read so
 // far, round.granted the wishes the Toy Bag has already answered.
-const round = { n: 1, serial: 0, quota: {}, found: {}, granted: {}, letters: 0, filed: 0, santaT: null, mess: 0, made: 0, trashed: 0, used: 0, recycled: 0, over: false, delivered: null };
+const round = { n: 1, serial: 0, quota: {}, found: {}, granted: {}, letters: 0, filed: 0, santaT: null, mess: 0, made: 0, trashed: 0, used: 0, recycled: 0, over: false, delivered: null, opening: false };
 const quotaMet = () => Object.keys(round.quota).length > 0 && round.filed >= round.letters
-  && round.n !== 0 && Object.keys(round.quota).every(k => bag.counts[k] >= round.quota[k]);   // (the tutorial ends its own way: endTutorial)
+  && !round.opening && Object.keys(round.quota).every(k => bag.counts[k] >= round.quota[k]);   // (not during day one's opening)
 // A letter waiting to be read isn't mess, and nor is a finished gift (wrapped, or a candy
 // stocking): it waits on the floor, from one day to the next if need be, until a child wishes
 // for it. A piece the player is dragging still is mess, until it's dropped somewhere:
@@ -2351,6 +2387,10 @@ const GRAV = 1500;
 let lastThud = 0;
 
 function updateItems(dt, now) {
+  // The room's walls — or, in day one's opening, the edges of its close-up (under the black
+  // bars), so nothing gets thrown out of sight while the view can't move.
+  const fb = round.opening && openingBars && openingBars.x0 !== undefined ? openingBars : null;
+  const X0 = fb ? fb.x0 : 0, X1 = fb ? fb.x1 : W, Y1 = fb ? fb.y1 : H;
   for (const it of items) {
     if (it.state !== 'floor') continue;
     const roll = MATS[it.mat].roll;
@@ -2376,10 +2416,10 @@ function updateItems(dt, now) {
       it.a += it.va * dt;
     }
     const r = it.r, wb = roll ? 0.75 : 0.5;
-    if (it.x < r) { it.x = r; it.vx = Math.abs(it.vx) * wb; }
-    if (it.x > W - r) { it.x = W - r; it.vx = -Math.abs(it.vx) * wb; }
+    if (it.x < X0 + r) { it.x = X0 + r; it.vx = Math.abs(it.vx) * wb; }
+    if (it.x > X1 - r) { it.x = X1 - r; it.vx = -Math.abs(it.vx) * wb; }
     if (it.y < WALL + r * 0.5) { it.y = WALL + r * 0.5; it.vy = Math.abs(it.vy) * wb; }
-    if (it.y > H - r) { it.y = H - r; it.vy = -Math.abs(it.vy) * wb; }
+    if (it.y > Y1 - r) { it.y = Y1 - r; it.vy = -Math.abs(it.vy) * wb; }
     for (const o of obstacles) for (const b of footsOf(o)) pushOutOfRect(it, b);
   }
   const CELL = 28, grid = new Map();
@@ -2436,10 +2476,10 @@ const ELF_COLORS = [
 ];
 const ELF_NAMES = ['Jingle', 'Tinsel', 'Sprout', 'Pip', 'Holly', 'Nutmeg', 'Clove', 'Buttons', 'Ginger', 'Twinkle',
                    'Sugarplum', 'Mittens', 'Frost', 'Peppermint', 'Snowdrop', 'Jolly', 'Juniper', 'Bramble'];
-// The crew at the start of level n: one on the tutorial (who rides in on the sleigh with the
-// first letters: see startDelivery) and the first day, then 5, 9 (one of them the naughty elf),
+// The crew at the start of level n (ELF_CREW[n]; there's no level 0): one on the first day (who rides
+// in on the sleigh with the first letters: see startDelivery), then 5, 9 (one of them the naughty elf),
 // 11 and 13 on Christmas Eve (and the encores).
-const ELF_CREW = [1, 1, 5, 9, 11, 13];
+const ELF_CREW = [0, 1, 5, 9, 11, 13];
 const elfCount = n => ELF_CREW[Math.min(n, ELF_CREW.length - 1)];
 // The naughty elf, Rascal, rides in with the crew for level 3: white hat, grey clothes. His
 // stamina is short and runs down with time rather than work; he sleeps it back (cocoa does
@@ -5107,7 +5147,7 @@ function draw(now) {
   for (const h of hoppers) if (!h.pad) list.push([h.y + h.h, () => drawHopper(h)]);
   for (const st of stations) list.push([st.y + st.h, () => drawStation(st)]);
   for (const b of bins) if (isPlaced(b)) list.push([b.y + b.h - 4, () => drawBin(b)]);
-  if (!santa || !santa.toy) list.push([bag.y + bag.h - 20, drawBag]);   // (the tutorial's sleigh has no Toy Bag to load)
+  if (!santa || !santa.toy) list.push([bag.y + bag.h - 20, drawBag]);   // (day one's opening sleigh has no Toy Bag to load)
   if (santa) {
     if (santa.toy && !santa.loaded) list.push([santa.toy.y, drawCarriedBag]);
     if (santa.mail && !santa.mail.gone && santa.phase !== 'arrive') list.push([santa.mail.y + (santa.mail.z > 4 ? 40 : 0), drawCarriedMail]);   // (held up over the crew's heads)
@@ -5146,6 +5186,7 @@ function draw(now) {
   ctx.restore();
   // The big tree against the back wall pokes up out of the top of the room
   if (isPlaced(tree) && tree.y + tree.h - 8 - treeTop().z - 30 < 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, -1000, W, 1000); ctx.clip(); drawTree(now); ctx.restore(); }
+  drawOpeningBars();
 }
 
 // ---------------------------------------------------------------------------
@@ -5368,7 +5409,7 @@ function moveDrag(d, p) {
   }
   if (d.machine) {
     const o = d.machine;
-    if (levelDef(round.n).locked || o.fixed) return;   // everything stays put on the tutorial (and the fireplace always does)
+    if (round.opening || o.fixed) return;   // everything stays put during day one's opening (and the fireplace always does)
     if (!d.moved && Math.hypot(p.x - d.start.x, p.y - d.start.y) < (d.touch ? 16 : 9)) return;
     const mm = mmachine(), movable = (o.kind === 'station' || o.kind === 'hopper') && !o.pad && !o.stay && !o.fixed;   // the pad (and the Gift hopper, and the Machine Machine) are there to stay
     if (!d.moved) { d.moved = true; d.from = { tx: o.tx, ty: o.ty }; sfx.lift(); ejectMachine(o); if (!d.touch) canvas.style.cursor = 'grabbing'; hintEl.textContent = o.runway ? 'Moving the Sleigh Landing — the sleigh will land wherever you leave it' : o.pad ? 'Moving the Letters hopper — slide it onto open floor' : o === bag && mm ? 'Moving the Toy Bag — slide it onto open floor, or onto the Machine Machine for the plans of the letter and boxing machines' : o.stay ? `Moving the ${o.name} — slide it onto open floor` : `Moving the ${machineName(o)} — slide it onto open floor${mm && movable ? ', onto the Machine Machine to print a copy, or into a trash can to throw it away' : ''}`; hintHoldUntil = performance.now() + 2000; }
@@ -5460,6 +5501,7 @@ function camDown(e) {
   // Two players means lots of fingers at once: too easy to zoom by accident, so touch
   // zooming is a one-player thing (the mouse wheel still works).
   if (players === 2 && e.pointerType !== 'mouse') return;
+  if (round.opening || zoomTween) return;   // day one's opening close-up stays put
   const q = local(e);
   camPtrs.set(e.pointerId, { ...q, x0: q.x, y0: q.y, t0: performance.now() });
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
@@ -5514,6 +5556,7 @@ canvas.addEventListener('pointerup', winPressEnd);
 canvas.addEventListener('pointercancel', winPressEnd);
 canvas.addEventListener('wheel', e => {   // mouse wheel / trackpad pinch
   e.preventDefault();
+  if (round.opening || zoomTween) return;   // (day one's opening close-up stays put)
   const q = local(e);
   zoomAt(q.x, q.y, view.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
 }, { passive: false });
@@ -5702,7 +5745,7 @@ function updateHud() {
   const html = (round.letters ? `<span class="${round.filed >= round.letters ? 'done' : ''}">✉ ${round.filed}/${round.letters} read</span> · ` : '') + parts.join(' · ');
   const sides = `🎀 <span class="sideL">Purple ${sideScore('L')}</span> vs <span class="sideR">Green ${sideScore('R')}</span>`;
   if (html + sides !== lastQuotaHtml) { $('quotaLabel').innerHTML = html; $('sideChip').innerHTML = sides; lastQuotaHtml = html + sides; }
-  if (round.n === 0 && !round.over && wishes.filter(w => w.state === 'hover').length >= TUTORIAL_WISHES) endTutorial();
+  if (round.opening && !round.over && !zoomTween && wishes.filter(w => w.state === 'hover').length >= levelDef(round.n).opening.wishes) endOpening();
   // Nice List full → Santa is on his way; whatever is on the floor when he lands is what he sees.
   if (!round.over && round.santaT === null && quotaMet()) {
     round.santaT = SANTA_DELAY; sfx.sleigh();   // (cut short below as soon as the floor is spotless)
@@ -5807,7 +5850,7 @@ function startSanta() {
   hintHoldUntil = performance.now() + 9000;
   sfx.sleigh();
 }
-// The tutorial's opening: the sleigh flies in with the very first letters to Santa and the first
+// Day one's opening: the sleigh flies in with the very first letters to Santa and the first
 // elf, who hops off, carries the mail sack to the Letters hopper and pours it in; then the sleigh
 // flies off again and the elf goes to stand at Letter Reading (see endSanta). No Toy Bag to load,
 // no tally card, no tree gifts: santa.delivery.
@@ -5997,7 +6040,7 @@ function sendSleigh() {
 // The sleigh's gone: on to the next day (Christmas Eve's party ends with the tree's card instead).
 function endSanta(s) {
   s.phase = 'gone';
-  if (s.delivery) {   // the tutorial's letters are in: its elf goes to stand at Letter Reading
+  if (s.delivery) {   // day one's letters are in: its elf goes to stand at Letter Reading
     santa = null; mailFor = null;
     const st = stations.find(o => o.type === 'nicelist');
     for (const e of elves) { if (e.state === 'held') continue; e.flash = 0; e.path = null; if (st) assignElf(e, st); else e.state = 'idle'; }
@@ -6409,32 +6452,7 @@ function loadSleigh() {
   startSanta();   // the summary appears once he's flown off
 }
 
-// The tutorial is over once three wishes hang over the Toy Bag: no sleigh (the bag is empty and
-// there are no elves to carry it), just a moment to see the clouds, then the day's card.
-function endTutorial() {
-  round.over = true; round.delivered = { ...bag.counts }; mailFor = null;
-  round.deliveredBySide = { L: { ...bag.bySide.L }, R: { ...bag.bySide.R } };
-  round.mess = items.filter(isMess).length;
-  for (const d of drags.values()) if (d.it) { d.it.state = 'floor'; d.it.z = 10; } drags.clear();
-  const serial = round.serial;
-  setTimeout(() => { if (round.serial === serial) showTutorialSummary(); }, 1500);
-}
-function showTutorialSummary() {
-  const floor = round.mess;
-  showCard('summary', `
-    <h2>☁ Wishes for Santa!</h2>
-    <p style="margin:0 0 6px"><b>${TUTORIAL_WISHES} children’s wishes</b> are waiting over the Toy Bag.</p>
-    <p style="margin:0 0 8px">${floor === 0 ? '🎅 Not a scrap on the floor. Lovely!' : `🎅 ${floor} scrap${floor === 1 ? '' : 's'} left on the floor — the trash can is for those.`}</p>
-    <p style="margin:0 0 12px">Tomorrow the workshop starts making their toys!</p>
-    <button id="nextBtn">Next day →</button>`);
-  $('nextBtn').onclick = nextRound;
-}
-// The tutorial's letters nobody got to stay where they are (on the pad, on the floor, in a
-// machine): the first day carries on reading them. Each one's child, for the Nice List.
-const leftoverLetters = () => [...pad.letters,
-  ...items.filter(i => i.mat === 'letter' || i.mat === 'note').map(i => i.letter || { naughty: false, toy: 'ball', stocking: false })];
 function showSummary() {
-  if (round.n === 0) return showTutorialSummary();
   const d = round.delivered, q = round.quota, ds = round.deliveredBySide;
   const extra = round.extra || 0;
   const floor = round.mess;
@@ -6530,13 +6548,22 @@ function treeLine() {
       <small style="font-size:15px">${verdict}</small></p>`;
   }
 }
+// Day one's opening is over (its wishes hang over the Toy Bag): a moment to see the clouds,
+// then the view eases out to the whole workshop, and the day goes on under its own card.
+function endOpening() {
+  round.opening = false;
+  const serial = round.serial;
+  setTimeout(() => {
+    if (round.serial !== serial) return;
+    zoomOutSmoothly(1.6, () => { if (round.serial === serial && !round.over) showLevelIntro(round.n); });
+  }, 700);
+}
 function nextRound() {
   closeCard();
   // gifts bagged during the launch carry over
   for (const k in bag.counts) bag.counts[k] -= round.delivered[k];
   for (const s in bag.bySide) for (const k in bag.counts) bag.bySide[s][k] -= round.deliveredBySide[s][k];
   bag.recent = []; bag.launch = 0; bag.bump = 1; sleighT = -1;
-  if (round.n === 0) carriedWishes = wishes.filter(w => w.state !== 'poof').map(w => w.toy);
   startLevel(round.n + 1, false);
 }
 
@@ -6544,17 +6571,17 @@ function nextRound() {
 // Levels. Each level layers new machines onto the workshop (keeping whatever the
 // players built, moved and taught), adds one elf and asks for a bigger Nice List.
 // Quotas lean towards the short chains: fewer of the toys that take many steps.
-// The number keys secretly jump straight to a level with a fresh workshop (0 = 10).
+// The number keys secretly jump straight to a level with a fresh workshop (6: an encore).
 // ---------------------------------------------------------------------------
-// The day before level 1 is a short tutorial (level 0): just the letters. Five arrive; the
-// Envelopener and Letter Reading are fixed in place, the view is zoomed in on them, and the
-// day is done as soon as three wishes have settled over the Toy Bag (no toys to make yet, and
-// no sleigh: there's nothing in the bag to take).
-const TUTORIAL_WISHES = 3;
-const LEVEL0 = { title: 'Dear Santa', add: ['opener', 'nicelist', 'bins'], quota: { ball: 5 }, locked: true,
-  bullets: ['tap the Letters hopper to eject a letter', 'drag items to the next appropriate work station', 'tap a work station multiple times to do work'] };
+// Day one opens with just the letters (its opening): the view is zoomed in on the letter
+// machines, the sleigh brings the first five letters and the first elf, and nothing can be
+// moved. Once opening.wishes wishes have settled over the Toy Bag the view eases out to the
+// whole workshop and the day carries on under its own title (see endOpening). The rest of
+// the day's machines are there all along, just out of the close-up.
 const LEVELS = [
-  { title: 'Children wish it, elves dish it', add: ['cocoa', 'hopper:rubber', 'press', 'boxer', 'wrap'], quota: { ball: 3 },
+  { title: 'Children wish it, elves dish it', add: ['opener', 'nicelist', 'bins', 'cocoa', 'hopper:rubber', 'press', 'boxer', 'wrap'], quota: { ball: 5 },
+    opening: { title: 'Dear Santa', wishes: 3,
+      bullets: ['tap the Letters hopper to eject a letter', 'drag items to the next appropriate work station', 'tap a work station multiple times to do work'] },
     bullets: ['tap the hopper to eject raw material', chain('', 'rubber > @press > ball > @boxer > @wrap > @bag')] },
   { title: 'Elf School', add: ['bed', 'hopper:wood', 'paint', 'assembly'], quota: { ball: 6, set: 3 },
     bullets: ['move an elf to a work station, then tap that station while they watch: they’ll learn the job', chain('', 'wood > @paint > @assembly > @wrap > @bag')] },
@@ -6584,7 +6611,7 @@ const LEVELS = [
               chain('', 'wood > @cutter:pianokeys > @paint > @assembly > piano', 'one key at a time')] },
 ];
 const MAX_LEVEL = LEVELS.length;
-const levelDef = n => n === 0 ? LEVEL0 : LEVELS[Math.min(n, MAX_LEVEL) - 1];
+const levelDef = n => LEVELS[Math.min(n, MAX_LEVEL) - 1];
 // 1 player: one production line (the purple side) and a Nice List about two-thirds as long.
 // 2 players: the same machines, split between the two sides of the room (see TEAM_SIDE).
 let players = 2;
@@ -6597,14 +6624,14 @@ const TEAM_SIDE = { opener: 'L', nicelist: 'L', rubber: 'L', press: 'L', cloth: 
                     wood: 'R', paint: 'R', assembly: 'R', boxer: 'LR', wrap: 'LR' };   // each side boxes and wraps its own
 function levelQuota(n) {
   const q = { ...levelDef(n).quota };
-  if (n === 0) return q;   // the tutorial: always five letters
+  if (levelDef(n).opening) return q;   // day one: always five letters (its opening needs three wishes)
   const extra = Math.max(0, n - MAX_LEVEL);   // encore levels after Christmas Eve keep growing
   for (const k in q) q[k] += k === 'ball' ? 5 * extra : 2 * extra;
   if (players === 1) for (const k in q) q[k] = Math.max(1, Math.ceil(q[k] * 2 / 3));
   return q;
 }
 const levelTitle = n => n <= MAX_LEVEL ? levelDef(n).title : `Encore ${n - MAX_LEVEL}`;
-// Each level is one day closer: the tutorial is 6 days out, level 1 is 5, level 5 is Christmas Eve.
+// Each level is one day closer: level 1 is 5 days out, level 5 is Christmas Eve.
 const daysLeft = n => MAX_LEVEL + 1 - n;
 const countdown = n => n > MAX_LEVEL ? 'Christmas Day — encore!' : daysLeft(n) === 1 ? 'Christmas Eve' : `${daysLeft(n)} days till Christmas`;
 
@@ -6620,7 +6647,7 @@ const countdown = n => n > MAX_LEVEL ? 'Christmas Day — encore!' : daysLeft(n)
 // copy. The Vacuum stands in the middle, between the Gift Wraps. The teddy and candy spots
 // are only used from day 4 on (see its 'at').
 const SPOT = {
-  rubber: [6, 2], press: [6, 6], boxer: [8, 9], wrap: [11, 9],
+  rubber: [6, 2], press: [6, 6], boxer: [8, 10], wrap: [11, 10],
   opener: [10, 2], nicelist: [16, 2],
   wood: [20, 2], paint: [20, 6], assembly: [21, 10], turn: [5, 10],
   cloth: [6, 2], cutter: [6, 5], sew: [6, 8], stuffing: [3, 8],
@@ -6712,52 +6739,31 @@ function resetWorkshop() {
   bag.recent = []; bag.launch = 0; sleighT = -1;
 }
 
-// Level 1 has no letters of its own: its Nice List is the wishes the tutorial read, still
-// waiting over the Toy Bag (three balls, or however many settled there). Starting level 1
-// fresh (the number keys, switching players) puts three ball wishes there to begin with.
-let carriedWishes = null;
 function startLevel(n, fresh) {
-  round.serial++; santa = null; deer = null;
-  if (fresh) { resetWorkshop(); const c = lastClear(n); for (let k = 0; k <= Math.min(n, MAX_LEVEL); k++) addLevelMachines(k, k < c, k === n && levelDef(n).crated); }
+  round.serial++; santa = null; deer = null; zoomTween = null; openingBars = null;
+  const opening = !!levelDef(n).opening && n <= MAX_LEVEL;
+  if (fresh) { resetWorkshop(); const c = lastClear(n); for (let k = 1; k <= Math.min(n, MAX_LEVEL); k++) addLevelMachines(k, k < c, k === n && levelDef(n).crated); }
   else if (n <= MAX_LEVEL) { if (levelDef(n).clear) clearFloor(); addLevelMachines(n, false, levelDef(n).crated); }
-  while (elves.length < elfCount(n) && n > 0) addLevelElf();   // (the tutorial's elf comes on the sleigh)
+  while (elves.length < elfCount(n) && !opening) addLevelElf();   // (day one's elf comes on the sleigh)
   morningBed(n);
   letterElves();
   calmMusic();
   $('sideChip').style.display = 'none';   // no purple-vs-green score: the two players share the work
-  if ((players === 2 || round.n === 0) && cam.z > 1.02) zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
-  if (n === 0) focusTutorial();
+  round.opening = opening;
+  if ((players === 2 || opening) && cam.z > 1.02) zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
+  if (opening) focusOpening();
   Object.assign(round, { n, quota: levelQuota(n), made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null, gifts: [], bonuses: null, extra: 0, kept: 0 });
-  const carry = n === 1 ? (carriedWishes && carriedWishes.length ? carriedWishes : Array(TUTORIAL_WISHES).fill('ball')) : null;
-  carriedWishes = null;
-  // Day one: the wishes read in the tutorial, plus whatever is in its letters still unread.
-  // Jumped straight here (no tutorial letters about), the Letters hopper gets the rest of the
-  // tutorial's letters, so day one always has the same number of letters in all.
-  if (carry) {
-    const want = Object.values(LEVEL0.quota).reduce((a, b) => a + b, 0) - carry.length - leftoverLetters().length;
-    if (want > 0) pad.letters.push(...makeLetters({ ball: want }));
-  }
-  const leftover = carry ? leftoverLetters() : [];
-  if (carry) {
-    round.quota = {};
-    for (const t of carry) round.quota[t] = (round.quota[t] || 0) + 1;
-    for (const L of leftover) for (const t of letterWishes(L)) round.quota[t] = (round.quota[t] || 0) + 1;
-  }
-  // The day's letters: already tipped onto the pad by last night's sleigh, or (first day,
-  // a fresh start, the encores) waiting on it now. The list starts empty until they're read.
+  // The day's letters: already tipped onto the pad by last night's sleigh, or (a fresh start,
+  // the encores) waiting on it now — or, on day one, on their way by sleigh (startDelivery).
+  // The list starts empty until they're read.
   round.mailed = !fresh && mailFor && mailFor.n === n;
-  if (carry) round.letters = leftover.length;
-  else if (round.mailed) round.letters = mailFor.count;
-  else { const ls = makeLetters(round.quota); round.letters = ls.length; if (n > 0) pad.letters.push(...ls); else startDelivery(ls); }
-  if (n > 0) mailFor = null;   // (the tutorial's letters are still on the sleigh: startDelivery)
+  if (round.mailed) round.letters = mailFor.count;
+  else { const ls = makeLetters(round.quota); round.letters = ls.length; if (opening) startDelivery(ls); else pad.letters.push(...ls); }
+  if (!opening) mailFor = null;   // (day one's letters are still on the sleigh)
   round.filed = 0;
-  if (carry) {   // the wishes stay put over the bag (any still on their way settle there)
-    for (let j = wishes.length - 1; j >= 0; j--) if (wishes[j].state === 'poof') wishes.splice(j, 1);
-    if (!wishes.length) carry.forEach(toy => wishes.push({ toy, x: bag.cx, y: bag.y - 46, sx: bag.cx, sy: bag.y - 46, t: 1, delay: 0, state: 'hover', seed: Math.random(), dur: 0 }));
-    for (const w of wishes) if (w.state !== 'hover') Object.assign(w, { state: 'hover', t: 1 });
-  } else wishes.length = 0;
+  wishes.length = 0;
   stockHoppers(round.quota);
-  round.found = Object.fromEntries(Object.keys(round.quota).map(k => [k, carry ? carry.filter(t => t === k).length : 0]));
+  round.found = Object.fromEntries(Object.keys(round.quota).map(k => [k, 0]));
   round.granted = Object.fromEntries(Object.keys(round.quota).map(k => [k, 0]));
   lastQuotaHtml = '';
   showLevelIntro(n);
@@ -6784,14 +6790,17 @@ function closeCard() {
 }
 // The day's card: a title, a few short bullets, and the countdown pinned up in the corner.
 const levelBullets = n => n <= MAX_LEVEL ? [...levelDef(n).bullets] : ['an even longer Nice List'];
+// What today's card says right now: day one's opening has its own title and bullets.
+const todayTitle = () => round.opening ? levelDef(round.n).opening.title : levelTitle(round.n);
+const todayBullets = () => round.opening ? [...levelDef(round.n).opening.bullets] : levelBullets(round.n);
 function showLevelIntro(n) {
-  const bullets = levelBullets(n);
+  const bullets = todayBullets();
   const d = daysLeft(n);
   const note = n > MAX_LEVEL ? '<b class="xmas">🎅</b><span>Merry</span><small>Christmas!</small>'
     : `<b>${d}</b><span>${d === 1 ? 'day' : 'days'}</span><small>’till 🎁🎄🎁</small>`;
   showCard('intro', `
     <div class="daynote">${note}</div>
-    <h2>${levelTitle(n)}</h2>
+    <h2>${todayTitle()}</h2>
     <ul class="todo">${bullets.map(bulletLI).join('')}</ul>
     <button id="nextBtn">Start →</button>`);
   $('card').classList.add('intro');
@@ -6800,7 +6809,7 @@ function showLevelIntro(n) {
 function showPause() {
   const other = players === 1 ? 2 : 1;
   showCard('pause', `<h2>⏸ Paused</h2><p style="margin:0 0 12px">${inApp ? 'Tap Resume' : 'Press Esc or tap Resume'} to carry on.</p>
-    <div class="pauseTodo"><b>Today: ${levelTitle(round.n)}</b><ul class="todo">${levelBullets(round.n).map(bulletLI).join('')}</ul></div>
+    <div class="pauseTodo"><b>Today: ${todayTitle()}</b><ul class="todo">${todayBullets().map(bulletLI).join('')}</ul></div>
     <button id="nextBtn">Resume</button>
     <p style="margin:16px 0 0;font-size:14px"><button id="modeBtn">${other === 1 ? '☝️ Switch to 1-finger' : '☝️☝️ Switch to 2-finger'}</button><br><small>restarts this level</small></p>
     <p style="margin:12px 0 0;font-size:14px"><button id="resetBtn">🔄 Start the game over</button><br><small>back to the first day</small></p>`);
@@ -6824,7 +6833,7 @@ function showResetConfirm() {
     <p style="margin:0 0 14px">Go back to the very first day? This workshop, its elves and the ornaments on the tree will all be gone.</p>
     <div class="modes"><button id="noBtn">Keep playing</button><button id="yesBtn">Yes, start over</button></div>`);
   $('noBtn').onclick = showPause;
-  $('yesBtn').onclick = () => { audio(); closeCard(); startLevel(0, true); showModeCard(); };
+  $('yesBtn').onclick = () => { audio(); closeCard(); startLevel(1, true); showModeCard(); };
 }
 // Title card: how many players? Picking one (re)starts at the given level with that layout.
 function showModeCard() {
@@ -6836,13 +6845,13 @@ function showModeCard() {
       <button id="p1Btn" class="${players === 1 ? 'cur' : ''}">☝️ 1-Finger</button>
       <button id="p2Btn" class="${players === 2 ? 'cur' : ''}">☝️☝️ 2-Finger<small>co-op the workshop<br>disables pinch-zoom<br>two wrapping stations</small></button>
     </div>`);
-  $('p1Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(1, 0); };
-  $('p2Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(2, 0); };
+  $('p1Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(1, 1); };
+  $('p2Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(2, 1); };
 }
 // The testers' level menu (see winPressStart): jump straight to any day, as the number keys do.
 function showLevelMenu() {
   sfx.pick();
-  const days = [...Array(MAX_LEVEL + 2).keys()];   // the tutorial, every day, and one encore
+  const days = [...Array(MAX_LEVEL + 1).keys()].map(k => k + 1);   // every day, and one encore
   showCard('levels', `<h2>🔧 Jump to a level</h2>
     <p style="margin:0 0 10px;font-size:14px">Starts that level fresh (this workshop is replaced).</p>
     <div class="lvlList">${days.map(n => `<button data-n="${n}" class="${n === round.n ? 'cur' : ''}">${n}. ${levelTitle(n)}</button>`).join('')}</div>
@@ -6862,7 +6871,7 @@ window.addEventListener('keydown', e => {
     if (overlayMode === 'intro' || overlayMode === 'pause' || overlayMode === 'levels') closeCard();
     else if (overlayMode === 'confirm') showPause();
     else if (!overlayMode && !round.over) showPause();
-  } else if (/^[0-6]$/.test(e.key)) {   // secret level select (6: an encore)
+  } else if (/^[1-6]$/.test(e.key)) {   // secret level select (6: an encore)
     closeCard();
     startLevel(+e.key, true);
   }
@@ -7079,6 +7088,7 @@ function frame(now) {
     updateWishes(dt);
     updateDeer(dt);
     updateSanta(dt);
+    stepZoomTween(dt);
     updateMusicMood(dt);
     if (!round.over && round.santaT !== null) {
       if (round.santaT > SANTA_TIDY_DELAY && !items.some(isMess)) round.santaT = SANTA_TIDY_DELAY;   // spotless: no need to wait
@@ -7101,7 +7111,7 @@ function wakeLoop() {
 }
 hintEl.textContent = DEFAULT_HINT;
 resize();
-startLevel(0, true);
+startLevel(1, true);
 showModeCard();
 requestAnimationFrame(t => { last = t; frame(t); });
 </script>
