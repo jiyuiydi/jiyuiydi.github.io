@@ -412,7 +412,7 @@ const MATS = {
   bulb_g: { name: 'Light bulb — put it on the Christmas tree’s lights!', r: 16, keep: true, noVac: true, bulb: '#8cff6a' },
   bulb_p: { name: 'Light bulb — put it on the Christmas tree’s lights!', r: 16, keep: true, noVac: true, bulb: '#ff9af0' },
   treestar:   { name: 'The star for the top of the tree', r: 12, keep: true, noVac: true },
-  // ...and recycling earns a snowball: thrown on the tree, it snows it a little whiter (see SNOW_MAX).
+  // ...and a day with nothing to recycle earns a snowball: thrown on the tree, it snows it a little whiter (see SNOW_MAX).
   snowball:   { name: 'Snowball — throw it on the Christmas tree for some snow!', r: 14, keep: true, noVac: true, snow: true },
 };
 const TOYS = { ball: 'Balls', bear: 'Teddies', set: 'Block sets', stocking: 'Stockings', car: 'Cars', piano: 'Pianos', gingerbread: 'Gingerbread', naughty: 'Naughty' };
@@ -5765,7 +5765,7 @@ const isOrnament = it => !!MATS[it.mat].ornament;
 const isBulb = it => !!MATS[it.mat].bulb;
 const isSnowball = it => !!MATS[it.mat].snow;
 const isDeco = it => isOrnament(it) || isBulb(it) || isSnowball(it);
-// Snowballs thrown on the tree: one a day at most (the Recycler bonus), five to make it properly wintry.
+// Snowballs thrown on the tree: one a day at most (the Nothing-to-recycle bonus), five to make it properly wintry.
 const SNOW_MAX = 5;
 const snowOut = () => tree.snow + items.filter(isSnowball).length;
 const treeTop = () => ({ x: tree.cx, y: tree.y + tree.h - 8, z: (-TREE_TIERS[3][1] + 3) * TREE_S });
@@ -6954,7 +6954,7 @@ function dayBonuses() {
     { name: 'Lean supply', ok: round.made === round.used + round.recycled, deco: 'bulb', row: 'made' },   // every raw piece went into a toy (or was recycled)
     { name: 'Zero waste', ok: round.trashed === 0, deco: 'ornament', row: 'trashed' },   // nothing went in the recycle bin
     { name: 'Tidy workshop', ok: isTidy(round.mess), deco: 'ornament', row: 'floor' },   // TIDY_MAX pieces or fewer on the floor when the sleigh came
-    { name: 'Recycler', ok: round.recycled > 0, deco: 'snow', row: 'recycled' },   // at least one piece went back in its hopper
+    { name: 'Nothing to recycle', ok: round.recycled === 0, deco: 'snow', row: 'recycled' },   // no piece had to go back in its hopper: a well-run line
   ];
 }
 // Hand out what the bonuses earned (as far as the tree has room): each bonus gets its .mat, and
