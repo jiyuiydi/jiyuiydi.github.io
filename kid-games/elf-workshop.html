@@ -356,6 +356,7 @@ const MATS = {
   // Coal from the fireplace: what naughty children get (boxed). Only as many lumps a day as
   // the Naughty list needs (always at least one); throw one back on the fire to reuse it.
   coal:      { name: 'Lump of coal — box it for a naughty child', label: 'Coal', r: 9, raw: true, pitch: 160, band: '#2a2a30' },
+  carrot:    { name: 'Carrot — the snowman’s nose. Leave it on the floor for a reindeer to come and eat', r: 9 },
   trashbag:  { name: 'Recycling bag — cleanup elves take it to the recycle bin', r: 14, scrap: true, noVac: true },
   scraps:    { name: 'Scraps — throw them in the recycle bin (cleanup elves pick these up)', r: 10, scrap: true },   // offcuts and confetti some machines leave behind
   cutsock:   { name: 'Stocking cutout',   r: 13 },
@@ -763,6 +764,17 @@ function drawMat(mat, x, y, a, sc = 1, stage = 4, side = null) {
     ctx.fillStyle = '#fbf8f2';
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, 7); ctx.fill(); }
     ctx.restore();
+  } else if (mat === 'carrot') {
+    // an orange cone, ridged across, with a sprig of green at the fat end
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(sc, sc);
+    ctx.strokeStyle = '#2f7a2f'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(-12, -4); ctx.moveTo(-7, 0); ctx.lineTo(-13, 0); ctx.moveTo(-7, 0); ctx.lineTo(-12, 4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-8, -4); ctx.quadraticCurveTo(-1, -4.5, 10, 0); ctx.quadraticCurveTo(-1, 4.5, -8, 4); ctx.quadraticCurveTo(-9.5, 0, -8, -4); ctx.closePath();
+    ctx.fillStyle = '#f08a24'; ctx.fill(); ctx.strokeStyle = '#8a4310'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.strokeStyle = '#b8601a'; ctx.lineWidth = 1; ctx.beginPath();
+    for (const rx of [-4, 0, 4]) { const hh = 3.6 - (rx + 8) * 0.17; ctx.moveTo(rx, -hh); ctx.lineTo(rx + 1, -hh + 1.6); }
+    ctx.stroke();
+    ctx.restore();
   } else if (mat === 'coal') {
     // a knobbly black lump with a few glints
     ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(sc, sc);
@@ -1125,7 +1137,7 @@ const STATION_TYPES = {
   vacuum: {
     name: 'Vacuum', need: 0, vacuum: true, tw: 1, th: 1, noPlate: true,   // (one tile: all canister, no name plate)
     front: '#4a7a8c', top: '#6fa3b5', ink: '#173540',
-    help: 'Vacuum — sucks up any loose piece within one square. Tap it to empty it into a recycling bag (any time, not just when it’s full) (cleanup elves take bags to the recycle bin). Drop an elf here and empty it once to teach them',
+    help: 'Vacuum — sucks up any loose piece within one square. Tap it to empty it into a recycling bag (any time, not just when it’s full) (cleanup elves take bags to the recycle bin: only then do the materials in them go back to the hoppers). Drop an elf here and empty it once to teach them',
     slots: { in: () => false }, produce: () => null, decor: drawVacuumDecor, onClick: vacuumTap,
   },
   turn: {   // (one tile, not the usual two by two: its top is all X-ray window, with no name plate)
@@ -1134,14 +1146,14 @@ const STATION_TYPES = {
     help: 'Conveyor Turn & X-ray — any belt that runs into it (or a piece dropped on it) rides through and out onto the Turn\'s own belt, and its window shows what\'s inside a box or gift on the way. Drag its yellow tab to aim that belt any way',
     slots: { in: () => true }, produce: () => null, decor: drawTurnDecor, onClick: st => showHint(st, 2500),
   },
-  // The Machine Machine (day 4 on): drop a wish cloud, a machine or the Toy Bag on it and it
+  // The Machingeneer (day 4 on): drop a wish cloud, a machine or the Toy Bag on it and it
   // prints the plans, one sheet at a time out of its chute: blueprint schematics for the machines
   // (and pattern cards). There's only ever one; it can be moved, but never put away. See printFrom.
   mm: {
-    name: 'Machine Machine', need: 0, stay: true,
+    name: 'Machingeneer', need: 0, stay: true,
     front: '#2a4a7c', top: '#4a6fa8', ink: '#0f2040',
-    help: 'Machine Machine — drop a wish cloud (or a toy, or a piece of one) on it for the plans to make that toy: schematics for the machines and hoppers, and any pattern cards. The Toy Bag gets the letter and boxing machines; any machine, a copy of itself. Drag a schematic onto open floor to start building it; drop a pattern card on its machine; put spare paper back in. Its belt only moves while it prints. Drop an elf on it to make them a mechanic',
-    slots: { in: () => false }, produce: () => null, decor: drawMMDecor, onClick: st => showHint(st, 3500),
+    help: 'Machingeneer — a hopper of blueprints, as many as the workshop has room for. A wish for a toy nobody can make yet comes here first: it drafts the plans, out come the blueprints, and the wish goes on to the Toy Bag. Tap it for the blueprint on top (or, while it’s drafting, to hurry it along), or drop a wish cloud (or a toy, or a piece of one) on it for the plans to make that toy. The Toy Bag gets the letter and boxing machines; any machine, a copy of itself. Drag a schematic onto open floor to start building it; drop a pattern card on its machine; put spare paper back in. Its belt only moves while sheets come out. Drop an elf on it to make them a mechanic',
+    slots: { in: () => false }, produce: () => null, decor: drawMMDecor, onClick: mmTap,
   },
   wrap: {
     name: 'Gift Wrap', need: 4,
@@ -1151,9 +1163,9 @@ const STATION_TYPES = {
   },
 };
 const STATION_ORDER = ['opener', 'nicelist', 'press', 'paint', 'cutter', 'sew', 'assembly', 'boxer', 'wrap'];
-// Paper out of the Machine Machine: a schematic for each machine and hopper, a card for each
+// Paper out of the Machingeneer: a schematic for each machine and hopper, a card for each
 // pattern. They aren't mess (cleanup elves leave them be), but the Vacuum sucks them up, and
-// they can go in the recycle bin or back into the Machine Machine: it'll happily print another.
+// they can go in the recycle bin or back into the Machingeneer, which then has that sheet to give again.
 const PLAN_HOPPERS = ['rubber', 'wood', 'cloth', 'stuffing', 'sugar'];
 for (const type of ['turn', 'vacuum', 'candy', 'oven', ...STATION_ORDER]) MATS['plan_' + type] = { name: STATION_TYPES[type].name + ' schematic — drag it onto open floor to build one', r: 14, paper: true, plan: { kind: 'station', type } };
 for (const mat of PLAN_HOPPERS) MATS['plan_hopper_' + mat] = { name: (MATS[mat].label || MATS[mat].name) + ' hopper schematic — drag it onto open floor to build one', r: 14, paper: true, plan: { kind: 'hopper', mat } };
@@ -1177,7 +1189,7 @@ const STATION_HT = 8;   // low workbench tables so the column reads cleanly
 
 const stations = [];   // filled in by addMachine() below
 
-// --- Machine factory. Every hopper and station is made here, so the Machine Machine's
+// --- Machine factory. Every hopper and station is made here, so the Machingeneer's
 // schematics can add more later. A machine's side (team colour) comes from where
 // it was first put down. Every output chute starts on the bottom (the Envelopener's and Letters hopper's on the right), wherever the machine
 // stands (so neither half of the room gets a better-facing layout); players can pull it round.
@@ -1228,8 +1240,8 @@ function emptyCounts() { return Object.fromEntries(Object.keys(TOYS).map(k => [k
 const bagTotal = () => Object.values(bag.counts).reduce((a, b) => a + b, 0);
 
 // Cocoa station against the right-hand wall, halfway down: elves refill stamina here.
-const cocoa = { ...placed({ tx: COLS - 2, ty: 7, tw: 2, th: 2 }), kind: 'cocoa', ht: 24,
-                help: 'Cocoa — tired elves come here for a break. Drop an elf here to send them' };
+const cocoa = { ...placed({ tx: COLS - 2, ty: 7, tw: 2, th: 2 }), kind: 'cocoa', type: 'cocoa', ht: 24,
+                help: 'Cocoa — tired elves come here for a break. Drop an elf here to give them the job of carrying mugs of cocoa to tired elves, wherever they’re working (no showing needed)' };
 cocoa.cx = cocoa.x + cocoa.w / 2; cocoa.cy = cocoa.y + cocoa.h / 2;
 // A triple bed in the front-right corner. Elves left with nothing to do for a while
 // wander over and climb in, so idle elves don't litter the floor; tap (or drag) the
@@ -1268,7 +1280,7 @@ function backToJobs() {
     if (!('prevJob' in e)) continue;
     const j = e.prevJob; delete e.prevJob;
     if (!e.station || e.station.kind !== 'bin') continue;   // (given another job since, by a player)
-    const still = j && (stations.includes(j) || hoppers.includes(j) || j === bag) && isPlaced(j) && !j.build;
+    const still = j && (stations.includes(j) || hoppers.includes(j) || j === bag || j === cocoa) && isPlaced(j) && !j.build;
     e.station = still ? j : null; e.home = null; e.path = null; e.crating = false;
   }
 }
@@ -1280,65 +1292,12 @@ function letterElves() {
 }
 function morningBed(n) {
   if (!isPlaced(bed)) return;
-  // Some mornings (day 4) the elves wake to find their wishes came true: they lie in a while,
-  // dreaming of them (a thought cloud each), until one of them wakes, sees the new machines and
-  // shouts — and up they all jump, gather round the bed and dance, before their cocoa.
-  const dreams = [...(levelDef(n).dreams || [])];
-  joyWaker = null;
   elves.forEach((e, i) => {
     dropCarry(e); releaseTarget(e);
-    Object.assign(e, { state: 'sleep', moving: false, path: null, idleT: 0, stamina: 0.08, home: null, x: bed.cx, y: bed.cy, wakeAt: 1.2 + i * 0.45 + rand(0, 0.5), dream: null });
+    Object.assign(e, { state: 'sleep', moving: false, path: null, idleT: 0, stamina: 0.08, home: null, x: bed.cx, y: bed.cy, wakeAt: 1.2 + i * 0.45 + rand(0, 0.5) });
     if (!bed.sleepers.includes(e)) bed.sleepers.push(e);
   });
-  if (dreams.length) {
-    // the first up sleeps at the end of the list, so getting up moves nobody else's sleeping bag
-    joyWaker = [...bed.sleepers].reverse().find(e => !e.naughty) || null;
-    if (joyWaker) { bed.sleepers.splice(bed.sleepers.indexOf(joyWaker), 1); bed.sleepers.push(joyWaker); }
-    for (const e of bed.sleepers) e.wakeAt = e === joyWaker ? DREAM_LIE : DREAM_LIE + JOY_SHOUT + 4;   // (the rest are woken by the shout; this is in case it never comes, say if the first one up is picked up)
-  }
-  // the dreamers (the first up among them): sleepers whose clouds won't overlap (the three pillows are close together)
-  const lane = (bed.w - 4) / 3, floor = floorBedSpots(), taken = [];
-  const order = joyWaker ? [bed.sleepers.length - 1, ...bed.sleepers.keys()] : [...bed.sleepers.keys()];
-  for (const i of order) { const e = bed.sleepers[i];
-    if (!dreams.length || e.naughty) continue;
-    const h = i < 3 ? { x: bed.x + 2 + lane * (i + 0.5), y: bed.y - bed.ht + 19 } : floor[i - 3] && { x: floor[i - 3].x, y: floor[i - 3].y };
-    if (!h || e.dream || taken.some(t => Math.abs(t.x - h.x) < 62 && Math.abs(t.y - h.y) < 70)) continue;
-    taken.push(h); e.dream = dreams.shift();
-  }
-  morningHint = elves.length > 0;
 }
-const DREAM_LIE = 3, JOY_SHOUT = 1, JOY_DANCE = 3.5;   // seconds of dreaming, of the first one's shout, then of everyone dancing
-let joyWaker = null;
-// The shout: everyone else up at once, stood round the bed with room to dance.
-function joyWakeAll(first) {
-  const others = bed.sleepers.slice(), spots = joySpots(others.length, [first]);
-  others.forEach((e, i) => {
-    wakeElf(e); e.dream = null;
-    if (spots[i]) Object.assign(e, spots[i]);
-    if (e.naughty) e.state = e.station ? 'w_plan' : 'n_wander';   // (Rascal dances whenever he likes)
-    else Object.assign(e, { state: 'joyDance', danceT: rand(0, DANCE_BEAT), timer: JOY_DANCE + rand(0, 0.6), moving: false, face: e.x < bed.cx ? 1 : -1 });
-  });
-  sfx.refreshed();
-}
-// Open floor round the bed, nearest first, each spot far enough from the last that no two
-// elves overlap.
-function joySpots(n, keep) {
-  const cx = bed.x + bed.w / 2, cy = bed.y + bed.h / 2, out = [], taken = keep.filter(Boolean).map(e => ({ x: e.x, y: e.y }));
-  const cand = [];
-  for (let r = 70; r < 420; r += 26) for (let a = 0; a < 360; a += 360 / Math.max(8, Math.round(r / 7))) {
-    const x = cx + Math.cos(a * Math.PI / 180) * r * 1.3, y = cy + Math.sin(a * Math.PI / 180) * r;
-    if (x < 16 || x > W - 16 || y < WALL + 34 || y > H - 6 || pointInRect(x, y, bed, 16) || elfBlocked(x, y)) continue;
-    cand.push({ x, y, d: Math.hypot((x - cx) / 1.3, y - cy) });
-  }
-  cand.sort((a, b) => a.d - b.d);
-  for (const c of cand) {
-    if (out.length >= n) break;
-    if (taken.some(t => Math.abs(t.x - c.x) < 46 && Math.abs(t.y - c.y) < 58)) continue;
-    taken.push(c); out.push({ x: c.x, y: c.y });
-  }
-  return out;
-}
-let morningHint = false;
 // The bed only has three pillows, so everyone else curls up in a sleeping bag on the floor
 // around it, where you can still see (and tap) every one. Spots are rings of open floor
 // nearest the bed, re-worked out now and then in case machines have moved.
@@ -1415,10 +1374,22 @@ const naughtiness = e => (e.mischief ?? 1) * (1 - pep(e));   // the odds of his 
 const stool = { ...placed({ tx: 0, ty: 2, tw: 1, th: 1 }), kind: 'stool', name: 'Timeout stool', ht: 20,
                 help: 'Timeout stool — drop Rascal here to sit and think for 10 seconds. Each timeout makes him stick at a job 10 seconds longer, and he gets up to half as much mischief' };
 stool.cx = stool.x + stool.w / 2; stool.cy = stool.y + stool.h / 2;
+// The snowman, by the back wall on the left: the day's clock. He melts as the day's work goes on
+// (only while it's going on: not under a card, in day one's opening, or once the sleigh's been
+// called), and SNOW_DAY seconds of it leave a puddle. Then the day is over, Nice List done or not:
+// the sleigh is called as if every wish had come true, and the wishes that didn't carry over to
+// tomorrow, with a lump of coal on the workshop's record (see loadSleigh). A new one stands there
+// each morning. He doubles as a hopper: tap him for his three coal buttons (as coal), then his
+// carrot nose (a carrot), then his whole face (one more lump of coal), one at a time.
+const SNOW_DAY = 600;
+const SNOW_PARTS = ['coal', 'coal', 'coal', 'carrot', 'coal'];
+const snowman = { ...placed({ tx: 2, ty: 2, tw: 1, th: 1 }), kind: 'snowman', name: 'Snowman', stay: true, melt: 0, taken: 0, bump: 0,
+                  help: 'Snowman — the day’s clock: he melts as the day goes on, and when he’s a puddle the day is over, whether or not every wish came true (any that didn’t carry over to tomorrow, with a lump of coal on your record). Tap him for his coal buttons, his carrot nose (a reindeer treat) and his face. Drag him anywhere' };
+snowman.cx = snowman.x + snowman.w / 2; snowman.cy = snowman.y + snowman.h / 2;
 
-const obstacles = [...bins, bag, cocoa, bed, tree];
+const obstacles = [...bins, bag, cocoa, bed, tree, snowman];
 // Remember where the fixed pieces start; levels add and remove them.
-for (const o of [bag, cocoa, bed, ...bins, tree, stool]) o.home0 = { tx: o.tx, ty: o.ty };
+for (const o of [bag, cocoa, bed, ...bins, tree, stool, snowman]) o.home0 = { tx: o.tx, ty: o.ty };
 const isPlaced = o => obstacles.includes(o);
 
 // Each machine's "body" is its footprint plus the part drawn above it (in this ¾ view
@@ -1427,7 +1398,7 @@ const isPlaced = o => obstacles.includes(o);
 // the gap behind a tall machine (as it would behind a real one).
 function computeBody(o) {
   const rise = o.kind === 'hopper' ? HOPPER_HT - 6 : o.kind === 'station' || o.kind === 'cocoa' ? (o.bodyRise ?? o.ht - 6)
-    : o.kind === 'bag' ? 40 : o.kind === 'stool' ? 16 : o.kind === 'tree' ? 96 : o.kind === 'bed' ? 44 : o.kind === 'bin' ? 14 : 0;
+    : o.kind === 'bag' ? 40 : o.kind === 'stool' ? 16 : o.kind === 'snowman' ? 88 : o.kind === 'tree' ? 96 : o.kind === 'bed' ? 44 : o.kind === 'bin' ? 14 : 0;
   o.body = { x: o.x + 2, y: o.y - rise, w: o.w - 4, h: o.h + rise };
   o.foot = { x: o.x + 2, y: o.y, w: o.w - 4, h: o.h };
 }
@@ -1919,6 +1890,7 @@ function ejectMachine(o) {
 function removeMachine(o) {
   clearBelt(o);
   if (o.kind === 'station') {
+    if (o.held) { refundRaws(o.held, o.side); o.held = null; o.fill = 0; }   // (a Vacuum recycled with its bag still in it)
     ejectMachine(o);
     for (const e of elves) if (e.station === o) { dropCarry(e); releaseTarget(e); e.station = null; if (e.state !== 'held' && e.state !== 'sleep') e.state = 'idle'; }
     stations.splice(stations.indexOf(o), 1);
@@ -2060,13 +2032,18 @@ const HOPPER_MATS = [...Object.keys(MATS).filter(m => MATS[m].raw), 'letter'];
 // the Letter Reading station only learns it a letter at a time. round.found counts the wishes read so
 // far, round.granted the wishes the Toy Bag has already answered.
 const round = { n: 1, serial: 0, quota: {}, found: {}, granted: {}, letters: 0, filed: 0, santaT: null, mess: 0, made: 0, trashed: 0, used: 0, recycled: 0, over: false, delivered: null, opening: false };
+// The day is over when the Nice List is done, or the snowman has melted, whichever comes first.
+const dayDone = () => quotaMet() || (round.melted && !round.opening);
+// The workshop's record for the season: a lump of coal for every day some wish didn't come true.
+const record = { coal: 0 };
+let carryOver = null;   // { read, unread, letters }: the wishes a melted day left for tomorrow
 const quotaMet = () => Object.keys(round.quota).length > 0 && round.filed >= round.letters
   && !round.opening && Object.keys(round.quota).every(k => bag.counts[k] >= round.quota[k]);   // (not during day one's opening)
 // A letter waiting to be read isn't mess, and nor is a finished gift (wrapped, or a candy
 // stocking): it waits on the floor, from one day to the next if need be, until a child wishes
 // for it. A piece the player is dragging still is mess, until it's dropped somewhere:
 // otherwise picking up the last scrap would call the sleigh early.
-const isMess = i => (i.state === 'floor' || i.state === 'dragged') && !MATS[i.mat].paper && i.mat !== 'letter' && !isDeco(i) && i.mat !== 'treestar' && !MATS[i.mat].gift;
+const isMess = i => (i.state === 'floor' || i.state === 'dragged') && !dayOneStock(i) && !MATS[i.mat].paper && i.mat !== 'letter' && !isDeco(i) && i.mat !== 'treestar' && !MATS[i.mat].gift;
 // Up to this many loose pieces still counts as "Tidy" — on the Clutter meter and for the
 // Tidy workshop star when the sleigh leaves.
 const TIDY_MAX = 11, CLUTTER_FULL = 80;
@@ -2100,38 +2077,48 @@ function makeWish(toy, st, delay) {
 // Where the i-th kind of wish hovers: rows of clouds stacked up over the bag, packed close and
 // sunk well down over the bag itself, so they hide as little of the floor behind as can be.
 // Wishes for the same toy share one spot and merge into a single cloud with a "×3" count once they settle.
+// …and where wishes being drafted wait: in a row above the Machingeneer, or (when it stands
+// against the back wall, as it does to begin with) beside it, on the side with more room.
+// Wishes at the Machingeneer wait their turn in a line: the one being drafted nearest (i = 0),
+// the rest queued behind it, away from the wall.
+function mmSlot(m, i, n) {
+  const b = m.body;
+  if (b.y - 34 >= WALL + 24) { const dir = m.cx < W / 2 ? 1 : -1; return { x: Math.max(30, Math.min(W - 30, m.cx + dir * i * 44)), y: b.y - 34 }; }
+  const dir = m.cx < W / 2 ? 1 : -1, x0 = dir > 0 ? b.x + b.w + 30 : b.x - 30;
+  return { x: Math.max(30, Math.min(W - 30, x0 + dir * i * 44)), y: Math.max(WALL + 24, b.y + 30) };
+}
 function wishSlot(i, n) {
   const per = 4, row = Math.floor(i / per), col = i % per, inRow = Math.min(per, n - row * per);
   return { x: Math.max(30, Math.min(W - 30, bag.cx + (col - (inRow - 1) / 2) * 44)),
            y: Math.max(WALL + 24, bag.y - 6 - row * 30) };
 }
 function updateWishes(dt) {
+  // where each is bound: decided as it sets off (see wishToMM)
+  for (const w of wishes) if (w.state === 'wait' && w.delay <= dt) w.dest = wishToMM(w.toy) ? 'mm' : 'bag';
+  const toBag = w => w.dest !== 'mm';
   const spot = new Map();   // toy → its spot over the bag, in the order the kinds first arrived
-  for (const w of wishes) if (w.state !== 'poof' && w.state !== 'wait' && !spot.has(w.toy)) spot.set(w.toy, spot.size);
-  for (const w of wishes) if (w.state === 'wait' && w.delay <= dt && !spot.has(w.toy)) spot.set(w.toy, spot.size);
+  for (const w of wishes) if (toBag(w) && w.state !== 'poof' && w.state !== 'wait' && !spot.has(w.toy)) spot.set(w.toy, spot.size);
+  for (const w of wishes) if (toBag(w) && w.state === 'wait' && w.delay <= dt && !spot.has(w.toy)) spot.set(w.toy, spot.size);
+  const m = mmachine(), drafting = ((m && m.drafts) || []).map(d => d.w);
+  const atMM = [...drafting, ...wishes.filter(w => w.dest === 'mm' && w.state !== 'wait' && !drafting.includes(w))];   // (in the order they'll be drafted)
   for (const w of wishes) {
     if (w.state === 'poof') { w.t += dt / 0.55; continue; }
-    const s = wishSlot(spot.has(w.toy) ? spot.get(w.toy) : spot.size, spot.size);
+    const s = !toBag(w) && m ? mmSlot(m, Math.max(0, atMM.indexOf(w)), Math.max(1, atMM.length)) : wishSlot(spot.has(w.toy) ? spot.get(w.toy) : spot.size, spot.size);
     if (w.state === 'wait') {
       w.delay -= dt;
-      if (w.delay <= 0) { w.state = 'fly'; w.t = 0; w.dur = Math.max(1.4, Math.min(3.5, Math.hypot(s.x - w.sx, s.y - w.sy) / 120)); sfx.wish(); }
+      if (w.delay <= 0) { w.state = 'fly'; w.t = 0; w.dur = Math.max(1.4, Math.min(3.5, Math.hypot(s.x - w.sx, s.y - w.sy) / 120)); if (!w.held) sfx.wish(); }
     } else if (w.state === 'fly') {
       w.t = Math.min(1, w.t + dt / w.dur);
       const p = smooth(w.t);
       w.x = w.sx + (s.x - w.sx) * p + Math.sin(w.t * Math.PI * 3) * 8 * (1 - w.t);
       w.y = w.sy + (s.y - w.sy) * p - Math.sin(Math.PI * w.t) * 60;
-      if (w.t >= 1) w.state = 'hover';
+      if (w.t >= 1) { w.state = toBag(w) ? 'hover' : 'draft'; if (!toBag(w) && m) startDraft(m, w); }
     } else {
       const k = Math.min(1, dt * 3);
       w.x += (s.x - w.x) * k; w.y += (s.y - w.y) * k;
     }
   }
-  // Christmas Eve: the first wish for a toy the workshop has no machines for yet (a car or a
-  // piano) to settle over the bag brings up a card on what the Machine Machine is for.
-  const newToy = round.n === CAR_LEVEL && !round.mmTip && !overlayMode && mmachine()
-    && wishes.find(w => w.state === 'hover' && MM_TIP_TOYS.includes(w.toy) && mmTipPlans(w.toy).length);   // (only if there's something to print)
-  if (newToy) { round.mmTip = true; showMMTip(newToy.toy); }
-  // a wish that has settled over the bag is answered by any gift of its kind not already spoken for
+    // a wish that has settled over the bag is answered by any gift of its kind not already spoken for
   // (newest first, so the cloud showing the count stays put and just counts down)
   for (let j = wishes.length - 1; j >= 0; j--) {
     const w = wishes[j];
@@ -2287,7 +2274,7 @@ function finish(st, outMat, drop) {
   return out;
 }
 
-// --- The Machine Machine's plans. A wish brings the plans for its toy: raw material first,
+// --- The Machingeneer's plans. A wish brings the plans for its toy: raw material first,
 // then the machines in the order the toy goes through them, and the pattern cards it needs
 // (not its boxing or wrapping: the Toy Bag brings those, with the letter machines).
 const PLAN_CHAIN = {
@@ -2301,66 +2288,145 @@ const PLAN_CHAIN = {
   naughty: ['boxer'],   // (coal comes off the fire: boxing is all a naughty wish needs)
 };
 const BAG_CHAIN = ['opener', 'nicelist', 'boxer', 'wrap'];
+// Every sheet the Machingeneer deals in (an Oven, like its pattern, only once there's gingerbread to bake).
+const PLAN_FROM = { oven: CAR_LEVEL + 1 };
+const PLAN_CATALOGUE = [...new Set([...PLAN_HOPPERS.map(m => 'hopper:' + m), ...Object.values(PLAN_CHAIN).flat().filter(t => !t.startsWith('card:')), ...BAG_CHAIN,
+  ...Object.values(PLAN_CHAIN).flat(), 'vacuum', 'turn'])];
+const planFrom = tok => (tok.startsWith('card:') ? PATTERNS[tok.slice(5)].from : PLAN_FROM[tok]) || 0;
 const mmachine = () => stations.find(s => s.type === 'mm');
 const planMat = tok => tok.startsWith('card:') ? 'card_' + tok.slice(5) : tok.startsWith('hopper:') ? 'plan_hopper_' + tok.slice(7) : 'plan_' + tok;
 const planTok = o => o.kind === 'hopper' ? 'hopper:' + o.mat : o.type;
-const planEntry = tok => tok.startsWith('hopper:') ? { kind: 'hopper', mat: tok.slice(7) } : { kind: 'station', type: tok };
-const planCount = tok => tok.startsWith('hopper:') ? hoppers.filter(h => h.mat === tok.slice(7) && !h.gifts).length : stations.filter(s => s.type === tok).length;
+const planEntry = tok => tok.startsWith('card:') ? { kind: 'card' } : tok.startsWith('hopper:') ? { kind: 'hopper', mat: tok.slice(7) } : { kind: 'station', type: tok };
+// How many of them are in the workshop: machines standing (a pattern: pinned up in one)…
+const planCount = tok => tok.startsWith('card:') ? stations.filter(s => s.type === PATTERNS[tok.slice(5)].machine && s.mode === tok.slice(5)).length
+  : tok.startsWith('hopper:') ? hoppers.filter(h => h.mat === tok.slice(7) && !h.gifts).length : stations.filter(s => s.type === tok).length;
 const plural = n => /ing$/.test(n) ? n + ' machines' : n + 's';   // (Both Sewing machines, both Rubber Stamps)
 const planName = tok => tok.startsWith('card:') ? PATTERNS[tok.slice(5)].name + ' pattern' : tok.startsWith('hopper:') ? hopperName(tok.slice(7)) : STATION_TYPES[tok].name;
-// Is that sheet out already: lying about, riding a belt, carried, or still waiting to be printed?
-const paperOut = mat => items.some(i => i.mat === mat) || !!(mmachine() && (mmachine().queue || []).includes(mat));
-// Would printing this sheet help (the Toy Bag's plans, and copying a machine; a wish prints nearly
-// its whole set, see wishPlans)? Never a second copy of a sheet. A card only for a pattern
-// the workshop hasn't got pinned anywhere (a new machine comes with its first pattern). A
-// schematic for the Toy Bag only when there's none of that machine yet (Conveyor Turns: any
-// time, there's always use for one more); copying a machine, as long as it's under its limit.
-function planWanted(tok, copy) {
-  if (paperOut(planMat(tok))) return false;
-  if (tok.startsWith('card:')) {
-    const k = tok.slice(5), P = PATTERNS[k], have = stations.filter(s => s.type === P.machine);
-    if ((P.from || 0) > round.n || have.some(s => s.mode === k)) return false;
-    return !(STATION_TYPES[P.machine].modes[0] === k && !have.length);
-  }
-  const n = planCount(tok);
-  if (n >= maxOf(planEntry(tok))) return false;
-  return copy || tok === 'turn' || n === 0;
+// …and sheets of it that are out: lying about, riding a belt, carried, on their way out of the
+// chute, or sucked up (in a Vacuum, or a bag that hasn't been recycled yet).
+function papersOut(mat) {
+  const m = mmachine(), among = l => l ? l.filter(x => x === mat).length : 0;
+  let n = among(m && m.queue);
+  for (const it of items) { if (it.mat === mat && it.state !== 'sucked') n++; if (it.bagged) n += among(it.bagged.papers); }
+  for (const st of stations) if (st.held) n += among(st.held.papers);
+  return n;
 }
-// A wish brings the toy's whole set of machine plans, whatever the workshop has already (and all
-// but pattern cards from days still to come), so there's nothing to know about copying machines.
-// Sheets for machines already at their limit still print; they just won't build (see the schematic
-// drag) — paper to tidy away. But there's only ever one hopper of a material, so its sheet comes
-// only when that hopper isn't here (and its sheet isn't out already).
-const wishPlans = toy => (PLAN_CHAIN[toy] || []).filter(t => t.startsWith('hopper:') ? planWanted(t)
-  : !t.startsWith('card:') || (PATTERNS[t.slice(5)].from || 0) <= round.n);
-// Something dropped on the Machine Machine: { wish: toy }, { machine: o } (the Toy Bag, or any machine to copy).
+// The Machingeneer is a hopper of blueprints. It holds just the sheets that would bring the
+// workshop up to its limit of everything (see maxOf): the limit, less the machines standing, less
+// the sheets out already. So recycling a machine, or a sheet, puts that sheet back in it.
+const planStock = tok => planFrom(tok) > round.n ? 0 : Math.max(0, maxOf(planEntry(tok)) - planCount(tok) - papersOut(planMat(tok)));
+// Tapping it deals out only sheets for what the days so far have brought into the workshop (and
+// pattern cards from the day they first turn up); from Christmas Eve on, everything. (A wish, or
+// a machine to copy, gets its plans whatever the day.)
+const cardDay = () => LEVELS.findIndex(d => d.modes) + 1;   // (LEVELS is set up further down)
+function planOpen(tok) {
+  if (round.n >= MAX_LEVEL) return true;
+  if (tok.startsWith('card:')) return round.n >= cardDay();
+  return LEVELS.slice(0, round.n).some(d => d.add.includes(tok) || (d.need || []).includes(tok));
+}
+const planStockAll = () => PLAN_CATALOGUE.reduce((n, t) => n + (planOpen(t) ? planStock(t) : 0), 0);
+// The sheet on top of the pile, the one a tap sends out: first what a waiting wish needs and the
+// workshop hasn't got at all, then anything else it hasn't got, then spares — and after that the
+// one sent out longest ago (so putting a sheet back brings up a different one).
+function planNext() {
+  const m = mmachine(), sent = (m && m.sent) || {};
+  const needed = new Set(Object.keys(PLAN_CHAIN).filter(t => openWishes(t) > 0).flatMap(t => PLAN_CHAIN[t]));
+  let best = null, bs = Infinity;
+  PLAN_CATALOGUE.forEach((t, i) => {
+    if (!planOpen(t) || !planStock(t)) return;
+    const none = !planCount(t) && !papersOut(planMat(t));
+    const score = sent[t] ? 1e6 + sent[t] * 100 : (none ? needed.has(t) ? 0 : 100 : 200) + i;
+    if (score < bs) { bs = score; best = t; }
+  });
+  return best;
+}
+// A wish brings up one of each sheet its toy needs, of those still in stock.
+const wishPlans = toy => (PLAN_CHAIN[toy] || []).filter(planStock);
+// What the workshop is missing for a toy: what it needs that isn't standing in the workshop, and
+// hasn't a sheet out (an undeployed blueprint, a card lying about) — and that there's a sheet for.
+// (No card for a pattern that a machine being drafted, or a blueprint already out, comes set to anyway.)
+function draftPlans(toy) {
+  const need = (PLAN_CHAIN[toy] || []).filter(t => !planCount(t) && !papersOut(planMat(t)) && planStock(t));
+  return need.filter(t => { if (!t.startsWith('card:')) return true; const k = t.slice(5), mt = PATTERNS[k].machine; return !((need.includes(mt) || papersOut(planMat(mt))) && (STATION_TYPES[mt].modes || [])[0] === k); });
+}
+// A wish for a toy the workshop can't make floats to the Machingeneer first (unless another wish for
+// that toy is there already: its plans will do for both). It takes DRAFT_STEPS steps of work to draft
+// the plans (a tap does a step at once), then out they all come, and the wish goes on to the Toy Bag.
+const DRAFT_STEPS = 5, DRAFT_STEP = 0.9;
+// The toys of a kind about the workshop, made or part-way to the bag: loose, on a belt, in a
+// machine, in an elf's hands, or put by in the Gift hopper.
+const toysOnHand = toy => items.filter(it => it.state !== 'sucked' && (WHOLE_TOY[it.mat] === toy || MATS[it.mat].gift === toy)).length
+  + (hoppers.includes(giftHopper) ? giftHopper.gifts.filter(it => bagGift(it.mat) === toy).length : 0);
+// So a wish only needs the Machingeneer when the workshop can't make its toy with the machines
+// and blueprints it has, nor answer it from the toys it has on hand (each one already promised to
+// an earlier wish: openWishes counts this one too).
+const wishToMM = toy => !!mmachine() && !wishes.some(w => w.toy === toy && w.dest === 'mm') && draftPlans(toy).length > 0 && toysOnHand(toy) < openWishes(toy);
+const TOY_NAMES = { ball: 'a ball', bear: 'a teddy', set: 'a block set', stocking: 'a stocking', car: 'a toy car', piano: 'a piano', gingerbread: 'gingerbread', naughty: 'coal' };
+const toyName = toy => TOY_NAMES[toy] || toy;
+let mmTipSeen = false;   // (its card comes up the first time a wish goes to it)
+function startDraft(m, w) {
+  m.drafts = m.drafts || [];
+  m.drafts.push({ toy: w.toy, w, steps: 0 });
+  if (!mmTipSeen && !overlayMode) { mmTipSeen = true; showMMTip(w.toy); }
+  else if (m.drafts.length > 1) { hintEl.textContent = `A wish for ${toyName(w.toy)} waits its turn at the Machingeneer, behind ${m.drafts.length === 2 ? 'the one being drafted' : (m.drafts.length - 1) + ' others'}`; hintHoldUntil = performance.now() + HINT_HOLD * 2500; }
+}
+function updateDrafts(m, dt) {
+  m.drafts = (m.drafts || []).filter(d => wishes.includes(d.w) && d.w.state !== 'poof');
+  // its turn come, a wish whose plans an earlier one has brought out already goes straight on to the bag
+  while (m.drafts[0] && m.drafts[0].w.state === 'draft' && !m.drafts[0].steps && !draftPlans(m.drafts[0].toy).length) {
+    const w = m.drafts.shift().w; Object.assign(w, { dest: 'bag', state: 'wait', delay: 0.3, sx: w.x, sy: w.y, held: true });
+  }
+  const d = m.drafts[0];
+  if (!d || d.w.state !== 'draft') { m.draftT = 0; return; }
+  m.draftT = (m.draftT || 0) + dt;
+  if (m.draftT < DRAFT_STEP) return;
+  m.draftT = 0; d.steps++; m.anim = 1; sfx.draft();
+  if (d.steps < DRAFT_STEPS) return;
+  m.drafts.shift();
+  const toks = draftPlans(d.toy);
+  if (toks.length) { sendPlans(m, toks); sfx.learn(); hintEl.textContent = `Drafted! The plans for ${toyName(d.toy)}: ` + toks.map(planName).join(', ') + ' — drag each blueprint onto open floor to build it'; hintHoldUntil = performance.now() + HINT_HOLD * 4000; }
+  Object.assign(d.w, { dest: 'bag', state: 'wait', delay: 0.3, sx: d.w.x, sy: d.w.y, held: true });   // off to the Toy Bag, as the sheets come out
+}
+function sendPlans(m, toks) {
+  m.sent = m.sent || {}; m.queue = m.queue || [];
+  for (const t of toks) { m.queue.push(planMat(t)); m.sent[t] = m.sentN = (m.sentN || 0) + 1; }
+  m.anim = 1;
+}
+function mmTap(m) {
+  const t = planNext();
+  if (m.drafts && m.drafts.length) { m.draftT = DRAFT_STEP; hintEl.textContent = `The Machingeneer is drafting the plans for ${toyName(m.drafts[0].toy)} — tap to hurry it along`; hintHoldUntil = performance.now() + HINT_HOLD * 2000; return; }
+  if (!t) { m.shake = 1; sfx.reject(); hintEl.textContent = 'The Machingeneer has no blueprints to give out: the workshop has all it needs for now. Recycle a machine or a blueprint to get its sheet back'; }
+  else { sendPlans(m, [t]); sfx.emit(520); hintEl.textContent = `Out comes the ${planName(t)}${t.startsWith('card:') ? ' card' : ' blueprint'} — drop a wish on the Machingeneer to pick out the plans for that toy`; }
+  hintHoldUntil = performance.now() + HINT_HOLD * 3000;
+}
+// Something dropped on the Machingeneer: { wish: toy }, { machine: o } (the Toy Bag, or any machine to copy).
 function printFrom(src) {
   const m = mmachine(); if (!m) return;
-  m.queue = m.queue || [];
   let toks, why;
-  if (src.wish) { toks = wishPlans(src.wish); why = 'Nothing to print for that'; }
-  else if (src.machine === bag) { toks = BAG_CHAIN.filter(t => planWanted(t)); why = 'The letter machines, Box Station and Gift Wrap are all here already — nothing new to print'; }
+  if (src.wish) { toks = wishPlans(src.wish); why = 'No blueprints left for that: everything it needs is at its limit already, or its sheets are out'; }
+  else if (src.machine === bag) { toks = BAG_CHAIN.filter(planStock); why = 'No blueprints left for the letter machines, Box Station and Gift Wrap: they’re at their limit already, or their sheets are out'; }
   else {
     const o = src.machine, tok = planTok(o);
     if (o.pad || o.fixed || o.gifts || o.runway || !(o.kind === 'station' || o.kind === 'hopper')) { toks = []; why = `There’s only ever one ${machineName(o)}`; }
     else {
-      toks = planWanted(tok, true) ? [tok] : [];
-      why = paperOut(planMat(tok)) ? `There’s already a ${planName(tok)} schematic out — drag it onto the floor to build it`
+      toks = planStock(tok) ? [tok] : [];
+      why = papersOut(planMat(tok)) ? `There’s already a ${planName(tok)} schematic out — drag it onto the floor to build it`
         : o.kind === 'hopper' ? `There’s only ever one ${planName(tok)}`
         : `${maxOf(planEntry(tok)) === 2 ? 'Both' : 'All ' + maxOf(planEntry(tok))} ${plural(planName(tok))} are out already`;
     }
   }
   if (!toks.length) { m.shake = 1; sfx.reject(); hintEl.textContent = why; hintHoldUntil = performance.now() + HINT_HOLD * 3000; return; }
-  m.queue.push(...toks.map(planMat)); m.anim = 1; sfx.learn();
-  hintEl.textContent = 'Printing the plans: ' + toks.map(planName).join(', ');
+  sendPlans(m, toks); sfx.learn();
+  hintEl.textContent = 'Out come the plans: ' + toks.map(planName).join(', ');
   hintHoldUntil = performance.now() + HINT_HOLD * 3500;
 }
-// Its belt only runs while it's printing, one sheet's length per sheet: so the sheets on it
+// Its belt only runs while sheets are coming out, one sheet's length per sheet: so the sheets on it
 // wait there like a tool rack, and with the belt run into a recycle bin the oldest drops off the
 // end each time a new one comes out.
 function updateMM(dt) {
   const m = mmachine();
   if (!m) return;
+  updateDrafts(m, dt);
   if (m.runT > 0) m.runT -= dt;
   if (!m.queue || !m.queue.length) return;
   m.printT = (m.printT || 0) - dt;
@@ -2371,7 +2437,7 @@ function updateMM(dt) {
 }
 // The toy a piece is (or is on its way to being): a ball, a teddy cutout, a boxed car, a gift…
 const toyOfPiece = mat => (TOY_OF[mat] || [])[0] || MATS[mat].gift || null;
-// Into the Machine Machine: paper goes back in (gone, as good as recycled), and a toy, or a
+// Into the Machingeneer: paper goes back in (gone, as good as recycled), and a toy, or a
 // piece on its way to being one, is shown to it like that toy's wish: out come its plans,
 // and the piece pops back out.
 function mmTake(m, it) {
@@ -2380,14 +2446,14 @@ function mmTake(m, it) {
   Object.assign(it, { state: 'floor', x: m.cx, y: Math.min(H - 14, m.y + m.h + 12), z: 20, vz: 120, vx: rand(-60, 60), vy: rand(20, 60), claimed: false });
 }
 // A pattern card dropped on its machine: the machine switches over, and the card it had
-// pinned before pops out (unless that card is out already), ready for switching back.
+// pinned before pops out (unless there are plenty of that card already), ready for switching back.
 const cardFits = (o, k) => PATTERNS[k].machine === o.type && o.mode !== k && !(o.piano && o.piano.n && k !== 'piano');
 function applyCard(st, it) {
   const k = MATS[it.mat].card, prev = st.mode;
   removeItem(it);
   setMode(st, k); st.clicks = 0; st.anim = 1; st.shake = 0.4; sfx.learn();
   hintEl.textContent = `This ${st.name} now makes: ${PATTERNS[k].name.toLowerCase()}`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
-  if (prev && PATTERNS[prev] && prev !== k && !paperOut('card_' + prev)) {
+  if (prev && PATTERNS[prev] && prev !== k && planCount('card:' + prev) + papersOut('card_' + prev) < MAX_CARDS) {
     const c = spawn('card_' + prev, st.cx, Math.min(H - 14, st.y + st.h + 12), 20, Math.PI / 2 + rand(-0.8, 0.8), rand(40, 90), 120);
     c.a = rand(-0.3, 0.3);
   }
@@ -2395,7 +2461,7 @@ function applyCard(st, it) {
 // --- Crates. Day 4's new machines arrive in crates, and so does every machine built from a
 // schematic. A crate needs BUILD_TAPS taps of work to unpack: from a player, or from an elf who
 // knows how ('crate': shown once, like any job, by unpacking a crate while they watch; a
-// mechanic on the Machine Machine knows already). Until then the machine does nothing:
+// mechanic on the Machingeneer knows already). Until then the machine does nothing:
 // nothing goes in and nothing comes out.
 const BUILD_TAPS = 10;
 function buildTap(o) {
@@ -2407,7 +2473,7 @@ function buildTap(o) {
   hintEl.textContent = `The ${machineName(o)} is built and ready to work`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
 }
 const sites = () => [...stations, ...hoppers].filter(o => o.build);
-const siteHelp = o => `${machineName(o)} — still in its crate (${o.build.n}/${BUILD_TAPS}): tap it to prise off a plank. Drop an elf on it and unpack it while they watch, and they’ll unpack every crate${mmachine() ? ' (a mechanic from the Machine Machine knows how already)' : ''}`;
+const siteHelp = o => `${machineName(o)} — still in its crate (${o.build.n}/${BUILD_TAPS}): tap it to prise off a plank. Drop an elf on it and unpack it while they watch, and they’ll unpack every crate${mmachine() ? ' (a mechanic from the Machingeneer knows how already)' : ''}`;
 // Each tap does one step of the work. When the last step's done the finished piece stays on
 // show (its pips turn green), and one more tap sends it out. (Letter Reading's last step,
 // filing the letter away, is its send-off: its wish floats out there and then.)
@@ -2537,7 +2603,7 @@ function deposit(it, c) {
   bustle(o);
   if (o.relay) { it.claimed = false; enterTurn(o, it); return true; }   // in, and through the X-ray window
   if (o.vacuum) {
-    removeItem(it); refundRaws(it, o.side); o.fill++; o.suckT = 0.5; sfx.suck();
+    removeItem(it); vacSwallow(o, it); o.fill++; o.suckT = 0.5; sfx.suck();
     if (!MATS[it.mat].scrap && !MATS[it.mat].paper) round.trashed++;
     return true;
   }
@@ -2581,6 +2647,7 @@ function deposit(it, c) {
     for (const e of elves) if (e.station === bag && e.state === 'w_learn') learnStation(e, 'bag');
   } else {
     refundRaws(it, o.side);
+    if (it.bagged) refundRaws(it.bagged, o.side);   // (a Vacuum's bag: everything in it)
     o.count++; if (!MATS[it.mat].scrap && !MATS[it.mat].paper) round.trashed++;   // scraps (and spare paper) are rubbish anyway, not waste
     o.lid = 1; sfx.trash();
     for (const e of elves) if (e.station === o && e.state === 'w_learn') learnStation(e, 'bin');
@@ -2637,7 +2704,8 @@ let lastThud = 0;
 
 function updateItems(dt, now) {
   // The room's walls — or, in day one's opening, the edges of its close-up (under the black
-  // bars), so nothing gets thrown out of sight while the view can't move.
+  // bars), so nothing gets thrown out of sight while the view can't move. (Not the day's piles of
+  // toys, though: they wait out of sight under the bars, there when the view eases out.)
   const fb = round.opening && openingBars && openingBars.x0 !== undefined ? openingBars : null;
   const X0 = fb ? fb.x0 : 0, X1 = fb ? fb.x1 : W, Y1 = fb ? fb.y1 : H;
   for (const it of items) {
@@ -2664,11 +2732,11 @@ function updateItems(dt, now) {
       it.vx *= f; it.vy *= f; it.va *= Math.exp(-5 * dt);
       it.a += it.va * dt;
     }
-    const r = it.r, wb = roll ? 0.75 : 0.5;
-    if (it.x < X0 + r) { it.x = X0 + r; it.vx = Math.abs(it.vx) * wb; }
-    if (it.x > X1 - r) { it.x = X1 - r; it.vx = -Math.abs(it.vx) * wb; }
+    const r = it.r, wb = roll ? 0.75 : 0.5, out = it.pile && fb, x0 = out ? 0 : X0, x1 = out ? W : X1, y1 = out ? H : Y1;
+    if (it.x < x0 + r) { it.x = x0 + r; it.vx = Math.abs(it.vx) * wb; }
+    if (it.x > x1 - r) { it.x = x1 - r; it.vx = -Math.abs(it.vx) * wb; }
     if (it.y < WALL + r * 0.5) { it.y = WALL + r * 0.5; it.vy = Math.abs(it.vy) * wb; }
-    if (it.y > Y1 - r) { it.y = Y1 - r; it.vy = -Math.abs(it.vy) * wb; }
+    if (it.y > y1 - r) { it.y = y1 - r; it.vy = -Math.abs(it.vy) * wb; }
     for (const o of obstacles) if (o !== runway || !it.fromSleigh) for (const b of footsOf(o)) pushOutOfRect(it, b);   // (the sleigh's bonuses may lie on its runway)
   }
   const CELL = 28, grid = new Map();
@@ -2787,7 +2855,7 @@ function hatchHelper(st, raws, drop) {
     return it;
   }
   elves.push(g);
-  sfx.refreshed();
+  sfx.hehe();
   hintEl.textContent = `🍪 Out of the Oven hops ${name}, a gingerbread helper! Drop him on a machine to give him a job — he runs fast but works slowly, and his shift is short`;
   hintHoldUntil = performance.now() + HINT_HOLD * 3500;
   return g;
@@ -2819,7 +2887,7 @@ function hopOut(it) {
   removeItem(it);
   Object.assign(e, { x: x0, y: y0, station: null, hopper: null, state: 'g_hop', timer: GINGER.hop, flash: 1.5, path: null, moving: false, face: x < x0 ? -1 : 1, jump: { x0, y0, z0, x, y, job: it.job || null } });
   elves.push(e);
-  sfx.refreshed();
+  sfx.hehe();
   hintEl.textContent = it.job ? `🍪 ${e.name} jumps right back out of the box — his shift isn’t over yet!`
     : `🍪 Surprise! That was no cookie: it’s ${e.name}, a gingerbread helper! Drop him on a machine to give him a job — he runs fast but works slowly, and his shift is short`;
   hintHoldUntil = performance.now() + HINT_HOLD * 3500;
@@ -2941,6 +3009,24 @@ function homeOf(e) {
 }
 
 const STAMINA = { walk: 0.006, carry: 0.004, tap: 0.012, rest: 0.03, tired: 0.2, drink: 2.5 };
+// Serving cocoa (an elf whose job is the Cocoa pot): a mug goes to whoever's most tired once
+// they're below SERVE_AT, before they're tired enough to down tools and walk to the pot. They
+// take it when their hands are free and they're between steps (MUG_OK), and drink it on the spot.
+const SERVE_AT = 0.4;
+const MUG_OK = ['idle', 'w_plan', 'w_wait', 'w_learn', 'w_work', 'w_feed', 'fetch', 'w_fetch', 'toCocoa'];
+const wantsMug = o => !o.naughty && !o.ginger && o.station !== cocoa && o.stamina < SERVE_AT + 0.1
+  && !['held', 'sleep', 'toBed', 'drink', 'timeout', 'partyGo', 'partyDance'].includes(o.state);
+function thirstiest(e) {
+  let best = null, bs = Infinity;
+  for (const o of elves) {
+    if (o.stamina >= SERVE_AT || !wantsMug(o) || (o.cocoaFrom && o.cocoaFrom !== e && o.cocoaFrom.serve === o)) continue;
+    const score = o.stamina * 400 + Math.hypot(o.x - e.x, o.y - e.y) * 0.3;   // the most tired first; the nearer of two alike
+    if (score < bs) { bs = score; best = o; }
+  }
+  return best;
+}
+// Is someone serving cocoa just now (awake, at it, and not needing a mug themselves)?
+const cocoaServed = () => isPlaced(cocoa) && elves.some(o => o.station === cocoa && !['held', 'sleep', 'toBed', 'toCocoa', 'drink', 'timeout'].includes(o.state));
 
 // Elves whose job is a Recycle Bin (and who know it) clean the floor.
 // Does this worker know that job? Elves learn each one by watching; a gingerbread helper needs no
@@ -2964,7 +3050,7 @@ const TOY_OF = {
 };
 const wishesDone = toy => !(toy in round.quota) || bag.counts[toy] >= round.quota[toy];
 const surplus = it => !!TOY_OF[it.mat] && TOY_OF[it.mat].every(wishesDone);
-const tidyable = it => !MATS[it.mat].paper && (MATS[it.mat].raw || (MATS[it.mat].gift && wishOpen(MATS[it.mat].gift)) || MATS[it.mat].scrap || it.mat === 'letter' || surplus(it)
+const tidyable = it => !MATS[it.mat].paper && !dayOneStock(it) && (MATS[it.mat].raw || (MATS[it.mat].gift && wishOpen(MATS[it.mat].gift)) || MATS[it.mat].scrap || it.mat === 'letter' || surplus(it)
   || (!!bagGift(it.mat) && hoppers.includes(giftHopper))   // a spare gift goes in the Gift hopper
   || (!MATS[it.mat].keep && beltCarries(it.mat)));   // and a part goes back on a belt carrying more of the same
 // Where a cleanup elf takes a gift: the Toy Bag if a wish wants it, else the Gift hopper.
@@ -3105,10 +3191,10 @@ function machineSpot(st, e) {
   return ranked[i % ranked.length].p;
 }
 // Where an elf stands to work: on the clearest side of a machine, or just below the bag.
-const workSpot = (st, e) => st === bag ? { x: bag.cx + ((e ? e.id : 0) % 3 - 1) * 20, y: Math.min(H - 14, bag.y + bag.h + 54) }
+const workSpot = (st, e) => st === cocoa ? cocoaSpot(e) : st === bag ? { x: bag.cx + ((e ? e.id : 0) % 3 - 1) * 20, y: Math.min(H - 14, bag.y + bag.h + 54) }
   : st.kind === 'bin' ? { ...binCs.find(c => c.obj === st).approach(), y: st.cy + 4 + ((e ? e.id : 0) % 3 - 1) * 14 }
   : machineSpot(st, e);
-const jobName = t => t === 'bag' ? 'Toy Bag' : t === 'gifthopper' ? 'Gift hopper' : t === 'bin' ? 'Recycle Bin' : t === 'hopper' ? 'Hoppers' : t === 'crate' ? 'Unpacking crates'
+const jobName = t => t === 'cocoa' ? 'Serving cocoa' : t === 'bag' ? 'Toy Bag' : t === 'gifthopper' ? 'Gift hopper' : t === 'bin' ? 'Recycle Bin' : t === 'hopper' ? 'Hoppers' : t === 'crate' ? 'Unpacking crates'
   : STATION_TYPES[t] ? STATION_TYPES[t].name : t;   // (never crash over a name)
 // Does this station have room for a piece of this material right now?
 // The Gift hopper's elf collects loose spare gifts (and stockings, and naughty boxes) into it —
@@ -3124,7 +3210,7 @@ function cocoaSpot(e) {
   for (const dx of [16, 48, 80]) spots.push({ x: c.x + dx, y: c.y - 14 }, { x: c.x + dx, y: c.y + c.h + 14 });
   const ok = spots.filter(s => !elfBlocked(s.x, s.y));
   if (!ok.length) return { x: c.cx, y: c.y - 14 };
-  const busy = s => elves.some(o => o !== e && (o.state === 'drink' || o.state === 'toCocoa') && Math.hypot(o.cocoaAt?.x - s.x, o.cocoaAt?.y - s.y) < 4);
+  const busy = s => elves.some(o => o !== e && (o.state === 'drink' || o.state === 'toCocoa' || o.station === cocoa) && Math.hypot(o.cocoaAt?.x - s.x, o.cocoaAt?.y - s.y) < 4);
   if (e.cocoaAt && ok.some(s => s.x === e.cocoaAt.x && s.y === e.cocoaAt.y) && !busy(e.cocoaAt)) return e.cocoaAt;   // (keep to the spot already chosen)
   const free = ok.filter(s => !busy(s)), pick = (free.length ? free : ok).reduce((a, b) => Math.hypot(a.x - e.x, a.y - e.y) <= Math.hypot(b.x - e.x, b.y - e.y) ? a : b);
   return (e.cocoaAt = pick);
@@ -3150,6 +3236,7 @@ function assignElf(e, st) {
   // full of energy, down to the bottom of it when he's worn out
   if (e.naughty) e.attnT = e.focus[0] + (e.focus[1] - e.focus[0]) * pep(e);
   if (st.type === 'mm') { e.knows.add('mm'); e.knows.add('crate'); }   // (a mechanic needs no showing)
+  if (st === cocoa) { e.knows.add('cocoa'); e.cocoaAt = null; }           // (nor does pouring cocoa)
   // Given a crate, their job is unpacking: every crate in the workshop, then the machine
   // they were given (which they may still need to learn).
   e.crating = !!st.build;
@@ -3285,6 +3372,7 @@ function workerPlan(e, now) {
     if (st.type === 'mm') { e.state = 'w_wait'; e.timer = 0.6; return; }   // the mechanic waits for the next one
     e.crating = false;   // all unpacked: on to the machine they were given
   }
+  if (st === cocoa) { e.state = 'c_plan'; return; }
   if (!knowsJob(e, st.type)) { e.state = 'w_learn'; return; }
   if (st === giftHopper) {   // first, out with any gift a wish is waiting for; then collecting: the nearest loose spare, into the hopper
     const gm = giftToEject();
@@ -3394,30 +3482,22 @@ function elfBrain(e, dt, now) {
   if (e.state === 'sleep') {
     if (e.wakeAt != null) {   // the morning lie-in: up at their own time, still sleepy
       e.wakeAt -= dt;
-      if (e.wakeAt <= 0) {
-        const joy = e === joyWaker;
-        wakeElf(e); sfx.refreshed(); e.dream = null;
-        if (joy) { Object.assign(e, { state: 'joyDance', danceT: 0, timer: JOY_SHOUT + JOY_DANCE + 0.3, shoutT: JOY_SHOUT, moving: false }); sfx.wakeCall(); }   // their wish came true!
-        if (morningHint) { morningHint = false; if (joy) { hintEl.textContent = '☀️ Good morning! The elves’ wishes came true — new machines! A happy dance, then cocoa, then unpacking'; hintHoldUntil = performance.now() + HINT_HOLD * 5000; } }   // (an ordinary morning: no message)
-      }
+      if (e.wakeAt <= 0) { wakeElf(e); sfx.refreshed(); }
       return;
     }
     e.stamina = Math.min(1, e.stamina + dt * 0.2); return;   // snug in bed
-  }
-  if (e.state === 'joyDance') {   // a happy dance on the spot, then off for cocoa like any morning
-    e.moving = false; e.danceT += dt; e.timer -= dt;
-    if (e.shoutT > 0 && (e.shoutT -= dt) <= 0 && e === joyWaker) { joyWakeAll(e); joyWaker = null; }   // the shout wakes everyone
-    e.face = Math.floor(e.danceT / (DANCE_BEAT * 2)) % 2 ? 1 : -1;
-    if (e.timer <= 0) e.state = e.station ? 'w_plan' : 'idle';
-    return;
   }
   if (e.state !== 'idle') e.idleT = 0;
   if (santa && santaElf(e, dt)) return;   // Santa's here: everyone helps load the sleigh
   e.dtLast = dt;
   e.flash = Math.max(0, e.flash - dt);
   e.tapT = Math.max(0, e.tapT - dt * 4);
-  // Tired elves head for cocoa as soon as their hands are free.
-  if (!e.naughty && e.stamina < STAMINA.tired && isPlaced(cocoa) && !e.carry && !['toCocoa', 'drink', 'pickup', 'w_pickup', 'w_tapHopper', 'dump', 'toBed'].includes(e.state)) {
+  if (e.cup && !e.state.startsWith('c_')) e.cup = false;   // (put down, or called away: the mug's gone)
+  if (e.serve && e.state !== 'c_bring') { if (e.serve.cocoaFrom === e) e.serve.cocoaFrom = null; e.serve = null; }
+  // Tired elves head for cocoa as soon as their hands are free — unless someone's serving it,
+  // when they keep at their work and wait for a mug to come to them (unless they're all but
+  // asleep on their feet).
+  if (!e.naughty && e.stamina < STAMINA.tired && isPlaced(cocoa) && !e.carry && !(e.station !== cocoa && e.stamina > STAMINA.tired / 2 && cocoaServed()) && !['toCocoa', 'drink', 'pickup', 'w_pickup', 'w_tapHopper', 'dump', 'toBed'].includes(e.state)) {
     releaseTarget(e); e.state = 'toCocoa'; e.path = null; e.cocoaAt = null;
   }
   const rest = r => { e.stamina = Math.min(1, e.stamina + dt * STAMINA.rest * r); };
@@ -3436,6 +3516,38 @@ function elfBrain(e, dt, now) {
       }
       e.stamina = Math.min(1, e.stamina + dt / STAMINA.drink);
       if (e.stamina >= 1) { e.state = e.station ? 'w_plan' : 'idle'; e.path = null; e.home = null; sfx.refreshed(); }
+      break;
+    }
+    // ---- serving cocoa: pour a mug at the pot, carry it to the most tired elf, and hand it over
+    // (they drink it where they are, then get back to work)
+    case 'c_plan': {
+      const r = thirstiest(e);
+      if (r && e.cup) { e.serve = r; r.cocoaFrom = e; e.state = 'c_bring'; e.timer = 15; e.path = null; }
+      else if (r) { e.state = 'c_pour'; e.timer = 0.7; e.path = null; }
+      else { e.state = 'c_wait'; e.timer = 0.5; }
+      break;
+    }
+    case 'c_wait': { atStation(e, dt); e.timer -= dt; if (e.timer <= 0) e.state = 'c_plan'; break; }
+    case 'c_pour': {
+      if (!atStation(e, dt)) break;
+      e.tapT = 1; e.timer -= dt;
+      if (e.timer <= 0) { e.cup = true; e.stamina = Math.max(0, e.stamina - STAMINA.tap); sfx.pour(); e.state = 'c_plan'; }
+      break;
+    }
+    case 'c_bring': {
+      const r = e.serve;
+      if (!r || !elves.includes(r) || r.cocoaFrom !== e || !wantsMug(r)) { if (r && r.cocoaFrom === e) r.cocoaFrom = null; e.serve = null; e.state = 'c_plan'; break; }
+      e.timer -= dt;
+      if (e.timer <= 0) { r.cocoaFrom = null; e.serve = null; e.state = 'c_plan'; break; }
+      if (Math.hypot(e.x - r.x, e.y - r.y) > 34) {   // (stops short, beside them)
+        if ((e.repathT = (e.repathT || 0) - dt) <= 0) { e.path = null; e.repathT = 0.5; }   // they move about: a fresh route now and then
+        elfGo(e, r.x, r.y, dt); break;
+      }
+      e.moving = false; e.face = r.x >= e.x ? 1 : -1;
+      if (r.carry || !MUG_OK.includes(r.state)) break;   // hands full, or busy for a moment: wait beside them
+      releaseTarget(r); r.cocoaFrom = null;
+      Object.assign(r, { state: 'drink', moving: false, path: null, cocoaAt: null, snowy: false, face: e.x >= r.x ? 1 : -1 });
+      e.cup = false; e.serve = null; e.state = 'c_plan'; sfx.refreshed();
       break;
     }
     // ---- assigned to a station
@@ -4420,7 +4532,7 @@ function updateVacuums(dt) {
       if (it.state !== 'floor' || !suckable(it) || !inBox(it, z.x, z.y, z.w, z.h)) continue;
       // whoosh: the piece flies into the nozzle (its space is taken right away)
       Object.assign(it, { state: 'sucked', vac: st, t: 0, sx: it.x, sy: it.y - it.z, claimed: false });
-      refundRaws(it, st.side);
+      vacSwallow(st, it);
       st.fill++; st.suckT = 0.5; bustle(st);
       if (!MATS[it.mat].scrap && !MATS[it.mat].paper) round.trashed++;   // a good piece hoovered up is wasted
       sfx.suck();
@@ -4432,10 +4544,17 @@ function updateVacuums(dt) {
     if (it.t >= 1 || !stations.includes(it.vac)) removeItem(it);
   }
 }
+// What's gone into a Vacuum stays in it, and then in the bag: its raw pieces go back to the hoppers
+// (and its blueprints to the Machingeneer) only once the bag reaches a recycle bin.
+function vacSwallow(st, it) {
+  const h = st.held || (st.held = { raws: null, papers: [] });
+  h.raws = mergeRaws([h, it]); it.raws = null;
+  if (MATS[it.mat].paper) h.papers.push(it.mat);
+}
 function vacuumTap(st) {
   if (!st.fill) { st.shake = 0.5; showHint(st, 2500); return; }   // nothing in it yet
   st.fill = 0; st.anim = 1; sfx.trash();
-  emitFromStation(st, 'trashbag');
+  emitFromStation(st, 'trashbag').bagged = st.held; st.held = null;
   for (const e of elves) if (e.station === st && e.state === 'w_learn') learnStation(e, st.type);   // apprentices saw how
 }
 function drawVacuumDecor(st, { topY, topH }) {
@@ -4547,10 +4666,11 @@ function drawStation(st) {
   }
 }
 
-// The Machine Machine: a drafting board with a sheet of blueprint on it and a roller that feeds
-// the printed sheets out of its chute (the sheet slides along while it's printing).
+// The Machingeneer: a tray of blueprints, the next one to come out on top of the pile and the
+// number left in the corner, with a wish cloud beside it, and a roller that feeds sheets out.
 function drawMMDecor(st, { topY, topH }) {
-  const cx = st.cx, cy = topY + topH / 2 - 4, busy = st.queue && st.queue.length;
+  const dr = st.drafts && st.drafts[0] && st.drafts[0].w.state === 'draft' ? st.drafts[0] : null;
+  const cx = st.cx, cy = topY + topH / 2 - 4, busy = (st.queue && st.queue.length) || dr;
   roundRect(cx - 34, cy - 20, 68, 40, 4); ctx.fillStyle = '#2f5fa8'; ctx.fill(); ctx.strokeStyle = '#0f2040'; ctx.lineWidth = 2; ctx.stroke();
   ctx.save(); roundRect(cx - 34, cy - 20, 68, 40, 4); ctx.clip();
   ctx.strokeStyle = '#ffffff2a'; ctx.lineWidth = 0.8; ctx.beginPath();
@@ -4567,23 +4687,37 @@ function drawMMDecor(st, { topY, topH }) {
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(wx - 9, wy + 13, 1.8, 0, 7); ctx.fill(); ctx.beginPath(); ctx.arc(wx - 12, wy + 17, 1.1, 0, 7); ctx.fill();   // the little thought-bubbles
   ctx.strokeStyle = '#e8f0ff'; ctx.fillStyle = '#e8f0ff'; ctx.lineWidth = 1.5;   // (back to blueprint ink)
   // the arrow: its dashes march along while it's printing
-  const ax = cx - 5, ad = busy ? (performance.now() / 60) % 6 : 0;
+  const ax = cx - 7, ad = busy ? (performance.now() / 60) % 6 : 0;
   ctx.setLineDash([3, 3]); ctx.lineDashOffset = -ad;
   ctx.beginPath(); ctx.moveTo(ax, cy); ctx.lineTo(ax + 9, cy); ctx.stroke();
   ctx.setLineDash([]); ctx.lineDashOffset = 0;
   ctx.beginPath(); ctx.moveTo(ax + 8, cy - 4); ctx.lineTo(ax + 13, cy); ctx.lineTo(ax + 8, cy + 4); ctx.closePath(); ctx.fill();
-  // the machine: a box with a hopper on top, a chute, and a gear turning in its side
-  const mx = cx + 19, my = cy + 2;
-  roundRect(mx - 10, my - 8, 20, 16, 2); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(mx - 7, my - 8); ctx.lineTo(mx - 9, my - 14); ctx.lineTo(mx + 1, my - 14); ctx.lineTo(mx - 1, my - 8); ctx.stroke();   // hopper
-  ctx.beginPath(); ctx.moveTo(mx + 10, my + 3); ctx.lineTo(mx + 14, my + 3); ctx.lineTo(mx + 14, my + 8); ctx.stroke();   // chute
-  ctx.save(); ctx.translate(mx + 3, my); ctx.rotate(performance.now() / (busy ? 300 : 2500));
-  ctx.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = i % 2 ? 3.6 : 5; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.stroke();
   ctx.restore();
-  ctx.restore();
+  // the pile, the next sheet on top
+  const next = planNext(), left = planStockAll(), mx = cx + 20, my = cy - 3;
+  for (let i = Math.min(3, left - 1); i > 0; i--) { ctx.save(); ctx.translate(mx + i * 0.8, my + i * 1.8); ctx.rotate([0, 0.07, -0.06, 0.1][i]); ctx.scale(0.82, 0.82); roundRect(-17, -13, 34, 26, 2); ctx.fillStyle = '#3d70bd'; ctx.fill(); ctx.strokeStyle = '#142c58'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore(); }
+  if (next) drawMat(planMat(next), mx, my, 0, next.startsWith('card:') ? 0.65 : 0.82);
+  if (left) {
+    const bx = cx + 34, by = cy - 18, tw = left > 9 ? 22 : 17;
+    roundRect(bx - tw / 2, by - 8, tw, 16, 8); ctx.fillStyle = '#0f2040'; ctx.fill(); ctx.strokeStyle = '#e8f0ff'; ctx.lineWidth = 1.2; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = '800 12px Andika, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(left), bx, by + 0.5);
+  }
   // the roller along the front edge
   roundRect(cx - 30, cy + 17, 60, 7, 3.5); ctx.fillStyle = '#c9ced8'; ctx.fill(); ctx.strokeStyle = '#0f2040'; ctx.lineWidth = 1.5; ctx.stroke();
-  if (busy) { ctx.fillStyle = '#ffe36a'; ctx.beginPath(); ctx.arc(cx + 34, cy - 22, 3, 0, 7); ctx.fill(); }
+  if (busy) { ctx.fillStyle = '#ffe36a'; ctx.beginPath(); ctx.arc(cx - 34, cy - 20, 3, 0, 7); ctx.fill(); }
+  if (dr) {   // drafting: a pencil scribbling across the sheet, and a dot for each step of work done
+    const k = (st.draftT || 0) / DRAFT_STEP, px = cx - 26 + ((dr.steps + k) / DRAFT_STEPS) * 46, py = cy - 6 + Math.sin(performance.now() / 45) * 4;
+    ctx.save(); ctx.translate(px, py); ctx.rotate(-0.7);
+    ctx.fillStyle = '#f4c542'; ctx.strokeStyle = '#3a2a10'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.rect(-2.5, -16, 5, 13); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f0d9b0'; ctx.beginPath(); ctx.moveTo(-2.5, -3); ctx.lineTo(2.5, -3); ctx.lineTo(0, 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e88'; ctx.fillRect(-2.5, -19, 5, 3);
+    ctx.restore();
+    for (let i = 0; i < DRAFT_STEPS; i++) {
+      ctx.beginPath(); ctx.arc(cx - (DRAFT_STEPS - 1) * 5 + i * 10, cy + 31, 3.2, 0, 7);
+      ctx.fillStyle = i < dr.steps ? '#ffe36a' : '#0f2040'; ctx.fill(); ctx.strokeStyle = '#e8f0ff'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
 }
 // Blend two #rrggbb colours: t = 0 gives a, 1 gives b.
 const mixHex = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
@@ -5123,23 +5257,6 @@ function wishSprite(toy) {
   ctx = main;
   return (wishSprites[toy] = c);
 }
-// A sleeping elf's dream: a thought cloud like a child's wish, holding a toy or a machine.
-const dreamSprites = {};
-function dreamSprite(key) {
-  if (dreamSprites[key]) return dreamSprites[key];
-  const c = document.createElement('canvas'); c.width = 64 * WISH_RES; c.height = 72 * WISH_RES;
-  const main = ctx; ctx = c.getContext('2d');
-  try {
-    ctx.scale(WISH_RES, WISH_RES); ctx.drawImage(wishSprite('ball'), 0, 0, 64, 72);   // (borrow the cloud…)
-    ctx.translate(32, 26);
-    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0, 2, 19, 13, 0, 0, 7); ctx.fill();   // (…and wipe its ball off)
-    if (STATION_TYPES[key]) {   // a machine, shrunk to fit
-      const g = makeStation(key, 0, 0, 'L'), b = g.body, k = Math.min(36 / b.w, 30 / b.h);
-      ctx.scale(k, k); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2) + 1); drawStation(g);
-    } else drawMat(WISH_ICON[key], 0, 2, 0, 0.85, 4, 'L');
-  } finally { ctx = main; }
-  return (dreamSprites[key] = c);
-}
 // --- Pictures for the production chains on the intro and pause cards. A chain is written like
 // 'rubber > @press > ball > @boxer > @wrap > @bag': a material by its name, a machine with an @
 // (with its pattern after a colon: @cutter:stocking), > for an arrow and + for a plus. Every
@@ -5245,20 +5362,13 @@ const bulletHTML = b => typeof b === 'string' ? syms(b)
 const bulletLI = b => `<li${typeof b !== 'string' && !b.label ? ' class="ch"' : ''}>${bulletHTML(b)}</li>`;
 const chain = (label, s, after = '') => ({ label, chain: s, after });
 
-function drawDreams() {
-  for (const e of bed.sleepers) {
-    if (!e.dream || !e.headAt) continue;
-    const bob = Math.sin(performance.now() / 600 + e.id) * 1.5;
-    ctx.drawImage(dreamSprite(e.dream), e.headAt.x - 44, e.headAt.y - 74 + bob, 64, 72);   // the tail's tip just above the head
-  }
-}
 function drawWishes(now) {
   // settled wishes for the same toy are drawn as one cloud, with a count when there's more than one
   const lead = new Map(), count = {}, badges = [];
   for (const w of wishes) if (w.state === 'hover') { if (!lead.has(w.toy)) lead.set(w.toy, w); count[w.toy] = (count[w.toy] || 0) + 1; }
   for (const w of wishes) {
     if (w.state === 'wait' || (w.state === 'hover' && lead.get(w.toy) !== w)) continue;
-    const bob = w.state === 'hover' ? Math.sin(now / 650 + w.seed * 6) * 3 : 0;
+    const bob = w.state === 'hover' || w.state === 'draft' ? Math.sin(now / 650 + w.seed * 6) * 3 : 0;
     let sc = 1, a = 0.78;
     if (w.state === 'fly') sc = 0.35 + 0.65 * Math.min(1, w.t / 0.3);
     if (w.state === 'poof') {
@@ -5414,11 +5524,11 @@ function drawItem(it) {
 
 function elfBubble(e, x, hy) {
   let txt = null;
-  if (e.flash > 0 || e.shoutT > 0) txt = '!';
+  if (e.flash > 0) txt = '!';
   else if (e.state === 'w_learn' || e.state === 'g_look') txt = '?';   // (a curious gingerbread helper, too)
   else if (e.state === 'w_wait') txt = '…';
   else if (e.state === 'toCocoa') txt = '☕';
-  else if (e.state === 'n_dance' || e.state === 'partyDance' || e.state === 'joyDance') txt = '♪';
+  else if (e.state === 'n_dance' || e.state === 'partyDance') txt = '♪';
   else if (e.state === 'n_ride') txt = '🎢';
   if (!txt) return;
   const bx = x + 15, by = hy - 30;
@@ -5469,7 +5579,7 @@ function drawElf(e) {
   if (e.ginger) return drawGinger(e);
   const { face: s } = e, c = e.snowy ? frosted(e.colors) : e.colors, fx = e.x;
   const sit = e.state === 'timeout', pout = sit || e.poutT > 0;
-  const dancing = (e.state === 'n_dance' && !pout) || e.state === 'partyDance' || e.state === 'joyDance', groove = dancing ? Math.sin(e.danceT * Math.PI / DANCE_BEAT) : 0;
+  const dancing = (e.state === 'n_dance' && !pout) || e.state === 'partyDance', groove = dancing ? Math.sin(e.danceT * Math.PI / DANCE_BEAT) : 0;
   const x = e.x + groove * 5;   // the hips (and everything above) sway; the feet stay put
   const held = e.state === 'held';
   const crouch = e.state === 'pickup' || e.state === 'w_pickup' ? 4 : 0;
@@ -5557,8 +5667,8 @@ function drawElf(e) {
   }
   if (pout) ctx.restore();
   if (e.carry) drawMat(e.carry.mat, x, y - 52, e.carry.a, 1, 4, e.carry.side);
-  if (e.state === 'drink') {   // mug of cocoa with a curl of steam
-    const mx = x + s * 9, my = hy + 6;
+  if (e.state === 'drink' || (e.cup && e.state.startsWith('c_'))) {   // mug of cocoa with a curl of steam (drinking it, or carrying it out)
+    const mx = x + s * (e.cup ? 12 : 9), my = hy + (e.cup ? 10 : 6);
     roundRect(mx - 4, my - 4, 8, 8, 2); ctx.fillStyle = '#f3e6cf'; ctx.fill(); ctx.strokeStyle = '#6a141c'; ctx.lineWidth = 1.2; ctx.stroke();
     ctx.fillStyle = '#6b3d1f'; ctx.fillRect(mx - 3, my - 3, 6, 2);
     const t = performance.now() / 300;
@@ -5583,9 +5693,9 @@ function drawElf(e) {
 }
 
 // How many of each machine the workshop may have at once.
-const MAX_EACH = 2;
+const MAX_EACH = 2, MAX_CARDS = 2;   // (a pattern: its cards, counting the ones pinned up in machines)
 // (only ever one hopper of each material; turns are small fry: have plenty; and on the encores, one more of every machine)
-const maxOf = en => en.kind === 'hopper' ? 1 : (en.type === 'turn' ? 6 : MAX_EACH) + (round.n > MAX_LEVEL ? 1 : 0);
+const maxOf = en => en.kind === 'hopper' ? 1 : en.kind === 'card' ? MAX_CARDS : (en.type === 'turn' ? 6 : MAX_EACH) + (round.n > MAX_LEVEL ? 1 : 0);
 const hopperName = mat => (MATS[mat].label || MATS[mat].name) + ' hopper';
 
 function drawBed() {
@@ -5817,6 +5927,102 @@ function drawTree(now) {
   else if (hovered === tree) highlight(b.x - 8, b.y - 26, b.w + 16, b.h + 26);
 }
 
+// The snowman, melting: k = 0 is a fresh snowman, 1 a puddle. As he melts he sinks and spreads,
+// his balls squashing down into each other and his arms drooping, and the puddle round his base
+// grows. Whatever's still on him (buttons, nose, face) rides down with him, and ends up in the puddle.
+const SNOW_S = 1.45;   // (drawn bigger than his one square of floor: he's the day's clock, and should be seen)
+function drawSnowman(o = snowman, k = o.melt) {
+  const cx = o.x + o.w / 2, base = o.y + o.h - 8;
+  ctx.save(); ctx.translate(cx, base); ctx.scale(SNOW_S, SNOW_S); ctx.translate(-cx, -base);
+  try { drawSnowmanBody(o, k, cx, base); } finally { ctx.restore(); }
+  if (hovered === o) highlight(o.body.x - 10, o.body.y - 6, o.body.w + 20, o.body.h + 10);
+}
+function drawSnowmanBody(o, k, cx, base) {
+  const ink = '#7d93a8', snow = '#fbfdff', shade = '#dbe6f0';
+  const buttons = Math.max(0, 3 - o.taken), nose = o.taken < 4, face = o.taken < 5;
+  const wob = o.bump > 0 ? Math.sin(o.bump * 30) * o.bump * 2 : 0;
+  // the puddle: grows from a thin rim of meltwater to a wide pool
+  const pw = 16 + 20 * k, ph = 5 + 5 * k;
+  ctx.beginPath(); ctx.ellipse(cx, base + 1, pw, ph, 0, 0, 7); ctx.fillStyle = `rgba(150, 200, 235, ${0.35 + 0.35 * k})`; ctx.fill();
+  ctx.strokeStyle = `rgba(90, 150, 200, ${0.25 + 0.4 * k})`; ctx.lineWidth = 1.2; ctx.stroke();
+  if (k < 0.3) shadow(cx, base + 1, 15, 4, 0.18);
+  ctx.save(); ctx.translate(cx + wob, base); ctx.lineJoin = 'round';
+  if (k >= 0.97) {   // a puddle, and what was left on him lying in it
+    ctx.beginPath(); ctx.ellipse(0, -2, 9, 3.5, 0, Math.PI, 0); ctx.fillStyle = shade; ctx.fill();
+    const lying = [...Array(buttons).fill('coal'), ...(nose ? ['carrot'] : []), ...(face ? ['coal'] : [])];
+    lying.forEach((m, i) => drawMat(m, (i - (lying.length - 1) / 2) * 9, -1 + (i % 2) * 3, i * 1.3 + 0.4, m === 'carrot' ? 0.75 : 0.5));
+    ctx.restore(); return;
+  }
+  // three balls, bottom to top: [radius, height of its middle]; melting squashes and sinks them
+  const sink = 1 - 0.78 * k, squash = 1 - 0.45 * k, widen = 1 + 0.35 * k;
+  const balls = [[16, 15], [12, 39], [9.5, 57]].map(([r, h]) => ({ rx: r * widen, ry: r * squash, y: -h * sink }));
+  const [b0, b1, b2] = balls;
+  // twig arms out of the middle ball, drooping as he melts
+  const droop = 0.35 + 1.0 * k;
+  ctx.strokeStyle = '#5a3a1e'; ctx.lineCap = 'round';
+  for (const s of [-1, 1]) {
+    const sx = s * b1.rx * 0.8, sy = b1.y - 2, ex = sx + s * Math.cos(droop) * 18, ey = sy - Math.sin(-droop + 0.9) * 12 + k * 10;
+    ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.lineWidth = 1.1; ctx.beginPath();   // two little twigs off the end
+    const mx = sx + (ex - sx) * 0.65, my = sy + (ey - sy) * 0.65;
+    ctx.moveTo(mx, my); ctx.lineTo(mx + s * 3, my - 5); ctx.moveTo(ex, ey); ctx.lineTo(ex + s * 5, ey - 2); ctx.moveTo(ex, ey); ctx.lineTo(ex + s * 2, ey - 5); ctx.stroke();
+  }
+  for (const b of balls) {
+    ctx.beginPath(); ctx.ellipse(0, b.y, b.rx, b.ry, 0, 0, 7);
+    const g = ctx.createRadialGradient(-b.rx * 0.35, b.y - b.ry * 0.4, 1, 0, b.y, b.rx * 1.1);
+    g.addColorStop(0, snow); g.addColorStop(0.7, snow); g.addColorStop(1, shade);
+    ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.3; ctx.stroke();
+  }
+  if (k > 0.05) {   // drips running down him
+    ctx.fillStyle = '#bfe0f7';
+    for (const [dx, dy] of [[-b1.rx * 0.6, b1.y + b1.ry * 0.6], [b0.rx * 0.5, b0.y + b0.ry * 0.3], [b2.rx * 0.3, b2.y + b2.ry * 0.7]]) {
+      ctx.beginPath(); ctx.ellipse(dx, dy + 2 * k, 1.4, 2.2 + 2 * k, 0, 0, 7); ctx.fill();
+    }
+  }
+  // coal buttons down the front of the middle ball and the bottom one (the top one first to go)
+  const spots = [[0, b1.y - b1.ry * 0.35], [0, b1.y + b1.ry * 0.4], [0, b0.y - b0.ry * 0.25]];
+  for (let i = 3 - buttons; i < 3; i++) { ctx.beginPath(); ctx.arc(spots[i][0], spots[i][1], 2.4, 0, 7); ctx.fillStyle = '#26262c'; ctx.fill(); }
+  const hy = b2.y, hs = squash;
+  if (face) {   // two tiny coal eyes and a smile of tiny coals (drooping as he melts)
+    ctx.fillStyle = '#26262c';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 3.4, hy - 2.8 * hs, 1.45, 0, 7); ctx.fill(); }
+    for (let i = 0; i < 5; i++) { const t = (i - 2) / 2, sx = t * 4.4, sy = hy + 3.2 * hs + (1 - t * t) * 1.8 * hs - k * 1.5 * Math.abs(t); ctx.beginPath(); ctx.arc(sx, sy, 0.9, 0, 7); ctx.fill(); }
+  }
+  if (nose) {   // the carrot, pointing out to the side a little (it sags as he melts)
+    ctx.save(); ctx.translate(1, hy + 0.5 * hs); ctx.rotate(0.25 + 0.6 * k);
+    ctx.beginPath(); ctx.moveTo(0, -1.8); ctx.lineTo(9, 0); ctx.lineTo(0, 1.8); ctx.closePath(); ctx.fillStyle = '#f08a24'; ctx.fill(); ctx.strokeStyle = '#8a4310'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+// He melts only while the day's work is going on.
+const snowMelting = () => !round.over && round.santaT === null && !round.opening && !overlayMode && !santa;
+function updateSnowman(dt) {
+  snowman.bump = Math.max(0, snowman.bump - dt * 3);
+  if (!snowMelting() || round.melted) return;
+  snowman.melt = Math.min(1, snowman.melt + dt / SNOW_DAY);
+  if (snowman.melt < 1) return;
+  round.melted = true;   // a puddle: the day is over (see updateHud)
+  hintEl.textContent = 'The snowman has melted — the day is over! The sleigh is on its way: tidy up';
+  hintHoldUntil = performance.now() + HINT_HOLD * 4000;
+}
+// A new snowman every morning.
+function buildSnowman() { snowman.melt = 0; snowman.taken = 0; snowman.bump = 0; }
+// A tap: the next of his pieces pops off him onto the floor in front.
+function snowmanTap() {
+  const o = snowman;
+  showHint(o, 2500);
+  if (o.taken >= SNOW_PARTS.length) { sfx.reject(); o.bump = 0.6; hintEl.textContent = 'Nothing left on the snowman to take'; hintHoldUntil = performance.now() + HINT_HOLD * 2000; return; }
+  const mat = SNOW_PARTS[o.taken], z = Math.max(6, [38, 30, 16, 50, 52][o.taken] * SNOW_S * (1 - 0.78 * o.melt));
+  const it = spawn(mat, o.cx + (mat === 'carrot' ? 6 : 0), o.y + o.h - 6, z, Math.PI / 2 + rand(-0.8, 0.8), rand(60, 120), rand(90, 150));
+  aimAtOpenFloor(it, o);
+  o.taken++; o.bump = 0.6; sfx.pop();
+  const left = Math.ceil((1 - o.melt) * SNOW_DAY / 60);
+  hintEl.textContent = (mat === 'carrot' ? 'His carrot nose — leave it on the floor and a reindeer may come for it'
+    : o.taken === SNOW_PARTS.length ? 'His face: one more lump of coal' : 'A coal button — box it for a naughty child')
+    + ` · about ${left} minute${left === 1 ? '' : 's'} till he’s melted`;
+  hintHoldUntil = performance.now() + HINT_HOLD * 2500;
+}
 function drawStool() {
   const { x, y, w, h } = stool, cx = x + w / 2, base = y + h - 6, seat = base - 18, ink = '#3e2410';
   shadow(cx, base + 1, 15, 4.5, 0.3);
@@ -5944,6 +6150,7 @@ function draw(now) {
     floorBedSpots().forEach((s, i) => { const e = bed.sleepers[i + 3]; if (e) list.push([s.y, () => drawSleepingBag(e, s)]); });
   }
   list.push([tree.y + tree.h, () => drawTree(now)]);
+  list.push([snowman.y + snowman.h, () => drawSnowman()]);
   if (isPlaced(stool)) list.push([stool.y + stool.h, drawStool]);   // (with Rascal on it, if he's in timeout)
   for (const it of items) if (it.state === 'floor' || (it.state === 'belt' && !underBridge(it))) list.push([it.y, () => drawItem(it)]);
   for (const e of elves) if (e.state !== 'held' && e.state !== 'sleep' && e.state !== 'timeout') list.push([e.y, () => drawElf(e)]);
@@ -5952,15 +6159,20 @@ function draw(now) {
   for (const [, fn] of list) fn();
   for (const it of items) if (it.state === 'tossed' || it.state === 'sucked') drawItem(it);
   drawWishes(now);
-  drawDreams();
   drawBeltHandles();
   for (const d of drags.values()) {
     if (d.machine) { if (d.moved) { drawMoveGhost(d); const b = d.machine.body; highlight(b.x - 4, b.y - 2, b.w + 8, b.h + 6, !d.toBin); } }
     else if (d.elf) drawElf(d.elf);
     else if (d.wish) { ctx.globalAlpha = 0.85; ctx.drawImage(wishSprite(d.wish), d.x - 26, d.y - 22, 52, 58); ctx.globalAlpha = 1; }
     else if (d.it) {
-      if (d.build && d.build.g) {
-        const g = d.build.g;
+      if (d.build && d.build.g && !(d.build.late && performance.now() - d.lastOk.t > BUILD_GRACE)) {
+        const g = d.build.g, w = d.build.want;
+        if (w) {   // blocked where the finger is: red there (as for a machine being moved), the machine's ghost where it'll land
+          const pulse = 0.75 + 0.25 * Math.sin(now / 1000 * 7);
+          ctx.save(); roundRect(w.tx * T + (g.body.x - g.x), w.ty * T + (g.body.y - g.y), g.body.w, g.body.h, 10);
+          ctx.fillStyle = `rgba(255, 90, 90, ${0.38 * pulse})`; ctx.fill();
+          ctx.setLineDash([9, 6]); ctx.lineWidth = 4; ctx.strokeStyle = `rgba(255, 70, 70, ${pulse})`; ctx.stroke(); ctx.restore();
+        }
         ctx.save(); ctx.globalAlpha = 0.55; g.kind === 'hopper' ? drawHopper(g) : drawStation(g); ctx.restore();
         highlight(g.body.x - 4, g.body.y - 2, g.body.w + 8, g.body.h + 6, d.build.ok);
       }
@@ -5978,7 +6190,7 @@ function draw(now) {
 // ---------------------------------------------------------------------------
 let ac = null;
 function audio() {
-  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); if (musicOn) startMusic(); }
+  if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); if (musicOn) startMusic(); setTimeout(readyBells, 1500); }
   return ac;
 }
 function tone(freq, dur, type = 'square', vol = 0.05, slide = 1, delay = 0) {
@@ -5987,6 +6199,110 @@ function tone(freq, dur, type = 'square', vol = 0.05, slide = 1, delay = 0) {
   o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+// Sleigh bells, after Perry Cook's PhISEM model (STK's Shakers): a harness strap of little bells,
+// each with a loose pea inside. A shake doesn't ring a chord: it sets off a crowd of tiny random
+// collisions (hundreds a second at first, thinning out as the strap settles), and each strike rings
+// one bell: its own few inharmonic partials (STK's 2.5, 5.3, 6.5, 8.3 kHz, scaled to the bell's size),
+// the higher ones dying faster. The strap jostles all the time, jolted harder at each stride of the
+// horses' trot, and the bells are still ringing from one shake into the next.
+// The strikes are worked out here; the ringing is left to an offline audio context, in the
+// background, once per kind soon after the sound starts up. Each is then played a shade higher or
+// lower. level(k): how loud, as k goes from 0 to 1.
+const BELL_PARTIALS = [[1, 1, 0.07], [2.12, 0.7, 0.045], [2.6, 0.5, 0.035], [3.32, 0.25, 0.025]];   // [× pitch, loudness, ring time (s)]
+const BELL_TROT = 0.36, BELL_N = 9;
+function renderBells(dur, level) {
+  const sr = ac.sampleRate, n = Math.ceil((dur + 0.5) * sr), off = new OfflineAudioContext(1, n, sr);
+  const sysDecay = Math.exp(-1 / (0.07 * sr)), pHit = 900 / sr;   // the strap settles in about 0.07 s; at most ~900 strikes a second
+  // the shakes: the strap never stops jostling (small shakes at no steady beat, which is what
+  // keeps it from chuffing like a train), with a harder jolt at each stride of the trot
+  const shakes = [];
+  for (let t = rand(0, 0.03), stride = 0; t < dur; t += rand(0.05, 0.13)) {
+    const v = level(t / dur), jolt = t >= stride;
+    if (jolt) stride = t + BELL_TROT * rand(0.85, 1.2);
+    if (v > 0.02) shakes.push({ at: Math.floor(t * sr), e: v * (jolt ? rand(0.7, 1) : rand(0.15, 0.4)) });
+  }
+  // the strikes, bell by bell
+  const strikes = Array.from({ length: BELL_N }, () => off.createBuffer(1, n, sr));
+  const hits = strikes.map(b => b.getChannelData(0));
+  let energy = 0, si = 0;
+  for (let i = 0; i < n; i++) {
+    while (si < shakes.length && shakes[si].at <= i) energy = Math.min(1.2, energy + shakes[si++].e);
+    energy *= sysDecay;
+    if (energy > 0.002 && Math.random() < pHit * Math.min(1, energy * 2))   // a pea strikes a bell
+      hits[Math.floor(Math.random() * BELL_N)][i] += energy * rand(0.3, 1) * (Math.random() < 0.5 ? -1 : 1);
+  }
+  // each bell: a few sizes, each slightly out of tune with the rest. Each partial is a two-pole
+  // resonator: a very narrow band-pass, which has STK's gentle cut of the lowest and highest
+  // (x[n] - x[n-2]) built in. Its Q sets how long it rings; louder by Q, as a narrower one
+  // lets less of each strike through.
+  strikes.forEach(buf => {
+    const src = off.createBufferSource(), f0 = 2500 * rand(0.82, 1.3); src.buffer = buf;
+    for (const [k, g, tau] of BELL_PARTIALS) {
+      const f = f0 * k * rand(0.98, 1.02); if (f > sr * 0.45) continue;   // (too high to play)
+      const bp = off.createBiquadFilter(), gn = off.createGain(), q = Math.PI * f * tau * rand(0.8, 1.2);
+      bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; gn.gain.value = g * q / 100;
+      src.connect(bp).connect(gn).connect(off.destination);
+    }
+    src.start(0);
+  });
+  return off.startRendering().then(buf => {
+    // as loud as the loudest moment asks for, at most about as loud as the other little sounds
+    const x = buf.getChannelData(0); let peak = 0, top = 0;
+    for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+    for (let k = 0; k <= 1; k += 0.05) top = Math.max(top, level(k));
+    const gain = peak > 0 ? 0.085 * top / peak : 0;
+    for (let i = 0; i < x.length; i++) x[i] *= gain;
+    return buf;
+  });
+}
+const BELL_RUNS = {
+  in: () => [SANTA_T.arrive + 0.3, k => 0.15 + 0.85 * k],               // the sleigh coming in: nearer and nearer
+  out: () => [SANTA_T.depart, k => 1 - 0.95 * k],                        // …and away
+  past: () => [SLEIGH_PAST, k => 0.4 * Math.sin(Math.PI * Math.min(1, k))],   // streaking past the windows, outside
+};
+const bellBufs = {};   // kind → the rendered bells (or, while they're being rendered, a promise of them)
+function readyBells() {   // one at a time
+  const key = Object.keys(BELL_RUNS).find(k => !bellBufs[k]);
+  if (!key || !window.OfflineAudioContext) return;
+  bellBufs[key] = renderBells(...BELL_RUNS[key]()).then(b => { bellBufs[key] = b; readyBells(); }, () => { delete bellBufs[key]; });
+}
+function bells(key) {
+  if (!ac) return;
+  const buf = bellBufs[key];
+  if (!(buf instanceof AudioBuffer)) { readyBells(); return; }   // (not rendered yet: no bells this time)
+  const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = rand(0.97, 1.03);
+  s.connect(ac.destination); s.start(ac.currentTime + 0.02);
+}
+// "Tee-hee!": a small high voice. A soft tap of a t, a bright "ee" (a buzz shaped by the low hum
+// and the high ring, around 2.8 and 3.4 kHz, that make that vowel), then a breath of h into a
+// longer "hee" that starts higher and falls away, as a giggle does.
+function vowelEe(t, dur, f0, f1, vol) {
+  const o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain(), mix = ac.createGain();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.04, t + dur * 0.3); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  lfo.frequency.value = 7; lg.gain.value = f0 * 0.015; lfo.connect(lg).connect(o.frequency);   // (a little wobble in the voice)
+  for (const [type, f, q, k] of [['lowpass', 900, 0.7, 0.55], ['bandpass', 2800, 6, 1], ['bandpass', 3400, 9, 0.5]]) {
+    const b = ac.createBiquadFilter(), bg = ac.createGain(); b.type = type; b.frequency.value = f; b.Q.value = q; bg.gain.value = k;
+    o.connect(b).connect(bg).connect(mix);
+  }
+  g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.025);
+  g.gain.setValueAtTime(vol, t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  mix.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); lfo.start(t); lfo.stop(t + dur);
+}
+function breath(t, dur, type, f, q, vol) {   // a puff of noise: the t (short, sharp) or the h (breathy)
+  const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = hiss(); b.type = type; b.frequency.value = f; b.Q.value = q;
+  g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(b).connect(g).connect(ac.destination); s.start(t); s.stop(t + dur + 0.01);
+}
+function teehee(f0, delay) {
+  if (!ac) return;
+  const t = ac.currentTime + delay;
+  breath(t, 0.022, 'highpass', 4500, 0.7, 0.05);           // t
+  vowelEe(t + 0.012, 0.17, f0, f0 * 0.97, 0.14);           // ee
+  breath(t + 0.24, 0.09, 'bandpass', 2800, 1.2, 0.045);    // h
+  vowelEe(t + 0.3, 0.3, f0 * 1.08, f0 * 0.72, 0.13);        // hee…
 }
 // A whistled call, held at full breath then let go (tone() fades from the start, which suits
 // a whistle less well): each note slides from f0 to f1, with a little warble.
@@ -6000,7 +6316,9 @@ function whistle(f0, f1, dur, delay = 0, vol = 0.07) {
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); lfo.start(t); lfo.stop(t + dur);
 }
 const sfx = {
-  wakeCall: () => { whistle(1250, 2300, 0.26); whistle(2250, 1150, 0.42, 0.34); },   // "wheet-wheeoo!" — up you get!
+  bellsIn: () => bells('in'), bellsOut: () => bells('out'), bellsPast: () => bells('past'),
+  hehe: () => teehee(680, 0.06),
+  draft: () => { if (!ac) return; const t = ac.currentTime; breath(t, 0.07, 'bandpass', 3200, 2, 0.03); breath(t + 0.1, 0.06, 'bandpass', 3900, 2, 0.025); },   // a pencil, scratch-scratch   // a gingerbread man comes to life
   snooze: () => { tone(392, 0.2, 'sine', 0.035, 0.75); tone(294, 0.3, 'sine', 0.03, 0.75, 0.16); },
   suck: () => tone(260, 0.16, 'sawtooth', 0.018, 2.2),
   recycle: () => { tone(700, 0.1, 'sine', 0.05, 0.45); tone(350, 0.12, 'triangle', 0.04, 0.6, 0.06); },
@@ -6036,6 +6354,7 @@ const sfx = {
   grant: () => { tone(1568, 0.12, 'sine', 0.045, 0.5); tone(2093, 0.2, 'triangle', 0.03, 1, 0.06); tone(2637, 0.18, 'sine', 0.025, 1, 0.12); },
   reject: () => tone(150, 0.12, 'sawtooth', 0.04, 0.8),
   learn: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'triangle', 0.06, 1, i * 0.08)),
+  pour: () => { tone(330, 0.18, 'sine', 0.03, 1.5); tone(520, 0.08, 'triangle', 0.025, 1.2, 0.12); },
   refreshed: () => { tone(880, 0.08, 'sine', 0.05, 1.2); tone(1320, 0.1, 'sine', 0.04, 1, 0.08); },
   lift: () => tone(500, 0.08, 'sine', 0.05, 1.6),
   place: () => tone(400, 0.08, 'triangle', 0.05, 0.7),
@@ -6087,6 +6406,7 @@ function pickAt(p) {
     || (isPlaced(cocoa) && onBody(cocoa, p) ? cocoa : null)
     || (isPlaced(bed) && onBody(bed, p) ? bed : null)
     || (isPlaced(stool) && onBody(stool, p) ? stool : null)
+    || (onBody(snowman, p) ? snowman : null)
     || (onBody(tree, p) ? tree : null)
     || (onBody(runway, p) ? runway : null)
     || itemAt(p, p.touch ? 24 : 14);
@@ -6110,7 +6430,7 @@ new MutationObserver(() => {
 function showDefaultHint() { hintEl.textContent = DEFAULT_HINT; hintHoldUntil = performance.now() + HINT_HOLD * 4000; }
 function elfInfo(e) {
   const knows = [...e.knows].map(jobName);
-  const job = e.station ? (knowsJob(e, e.station.type) ? `working the ${machineName(e.station)}${e.station.halted ? ' (holding back — there’s enough out for today’s Nice List)' : e.jammed ? ' (waiting — the belt is bunched up)' : ''}` : `learning the ${machineName(e.station)} — show them once!`) : 'no job';
+  const job = e.station === cocoa ? 'serving cocoa to tired elves' : e.station ? (knowsJob(e, e.station.type) ? `working the ${machineName(e.station)}${e.station.halted ? ' (holding back — there’s enough out for today’s Nice List)' : e.jammed ? ' (waiting — the belt is bunched up)' : ''}` : `learning the ${machineName(e.station)} — show them once!`) : 'no job';
   if (e.naughty) return `${e.name}, the naughty elf: ${job} · knows ${knows.length ? knows.join(', ') : 'nothing yet'} · stamina ${Math.round(e.stamina / NAUGHTY.max * 100)}% · loves dancing (and bumping into things), naps instead of cocoa, and gets bored of any job after ${e.focus[0]}–${e.focus[1]} seconds${isPlaced(stool) ? ' (a timeout on the stool makes it longer)' : ''}`;
   if (e.ginger) return `${e.name}, a gingerbread helper: ${job} · knows every job · ${Math.ceil(Math.max(0, e.shift))}s of his shift left · drag onto a station`;
   return `${e.name}: ${job} · knows ${knows.length ? knows.join(', ') : 'nothing yet'} · stamina ${Math.round(e.stamina * 100)}% · drag onto a station`;
@@ -6144,11 +6464,11 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   const wt = mmachine() && !elfAt(p) ? wishAt(p) : null;
-  if (wt) {   // a wish cloud: drag a copy of it (the wish itself stays put) to the Machine Machine
+  if (wt) {   // a wish cloud: drag a copy of it (the wish itself stays put) to the Machingeneer
     const d = { wish: wt, x: p.x, y: p.y, hover: false, touch: p.touch };
     drags.set(e.pointerId, d);
     try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    sfx.grab(); hintEl.textContent = 'Drop the wish on the Machine Machine to print the plans for it'; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
+    sfx.grab(); hintEl.textContent = 'Drop the wish on the Machingeneer to get the plans for it'; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
     moveDrag(d, p);
     return;
   }
@@ -6225,14 +6545,14 @@ function moveDrag(d, p) {
       }
     }
     if (round.opening || o.fixed) return;   // everything stays put during day one's opening (and the fireplace always does)
-    const mm = mmachine(), movable = (o.kind === 'station' || o.kind === 'hopper') && !o.pad && !o.stay && !o.fixed;   // the pad (and the Gift hopper, and the Machine Machine) are there to stay
-    if (!d.moved) { d.moved = true; d.from = { tx: o.tx, ty: o.ty }; sfx.lift(); ejectMachine(o); if (!d.touch) canvas.style.cursor = 'grabbing'; hintEl.textContent = o.runway ? 'Moving the Sleigh Landing — the sleigh will land wherever you leave it' : o.pad ? 'Moving the Letters hopper — slide it onto open floor' : o === bag && mm ? 'Moving the Toy Bag — slide it onto open floor, or onto the Machine Machine for the plans of the letter and boxing machines' : o.stay ? `Moving the ${o.name} — slide it onto open floor` : `Moving the ${machineName(o)} — slide it onto open floor${mm && movable ? ', onto the Machine Machine to print a copy, or into a recycle bin to recycle it' : ''}`; hintHoldUntil = performance.now() + HINT_HOLD * 2000; }
+    const mm = mmachine(), movable = (o.kind === 'station' || o.kind === 'hopper') && !o.pad && !o.stay && !o.fixed;   // the pad (and the Gift hopper, and the Machingeneer) are there to stay
+    if (!d.moved) { d.moved = true; d.from = { tx: o.tx, ty: o.ty }; sfx.lift(); ejectMachine(o); if (!d.touch) canvas.style.cursor = 'grabbing'; hintEl.textContent = o.runway ? 'Moving the Sleigh Landing — the sleigh will land wherever you leave it' : o.pad ? 'Moving the Letters hopper — slide it onto open floor' : o === bag && mm ? 'Moving the Toy Bag — slide it onto open floor, or onto the Machingeneer for the plans of the letter and boxing machines' : o.stay ? `Moving the ${o.name} — slide it onto open floor` : `Moving the ${machineName(o)} — slide it onto open floor${mm && movable ? ', onto the Machingeneer to print a copy, or into a recycle bin to recycle it' : ''}`; hintHoldUntil = performance.now() + HINT_HOLD * 2000; }
     const tx = Math.round((p.x - d.off.x) / T), ty = Math.round((p.y - d.off.y) / T);
     if ((tx !== o.tx || ty !== o.ty) && canPlace(o, tx, ty)) { moveMachine(o, tx, ty); sfx.place(); }
     // where the finger is asking for (kept on the floor), for the ghost drawn while it's blocked
     d.want = { tx: Math.max(0, Math.min(COLS - o.tw, tx)), ty: Math.max(2, Math.min(ROWS - o.th, ty)) };
-    // dragging a machine (or the Toy Bag) onto the Machine Machine prints its plans; into a recycle
-    // bin, a machine folds back up into its schematic (once there's a Machine Machine to print it again)
+    // dragging a machine (or the Toy Bag) onto the Machingeneer prints its plans; into a recycle
+    // bin, a machine folds back up into its schematic (once there's a Machingeneer to print it again)
     d.toMM = !!mm && o !== mm && (movable || o === bag) && onBody(mm, p);
     d.toBin = movable && mm && !d.toMM ? (binCs.find(c => isPlaced(c.obj) && c.hit(p)) || {}).obj || null : null;
     return;
@@ -6248,7 +6568,7 @@ function moveDrag(d, p) {
     d.hover = (e.naughty && isPlaced(stool) && distToRect(q.x, q.y, stool.body) <= T / 2 ? stool : null) || st || (isPlaced(cocoa) && onBody(cocoa, q) ? cocoa : null) || (isPlaced(bed) && onBody(bed, q) ? bed : null) || jobNear(q);
     if (d.hover !== prev) {
       hintEl.textContent = !d.hover ? `Drop ${e.name} on a station to give them a job, or on the floor to let them rest`
-        : d.hover === cocoa ? `Drop ${e.name} here for a cocoa break`
+        : d.hover === cocoa ? (e.naughty ? `Drop ${e.name} here for a cocoa break` : `Drop ${e.name} here to serve cocoa: mugs for tired elves, wherever they are`)
         : d.hover === bed ? `Drop ${e.name} here for a nap`
         : d.hover === stool ? `Drop ${e.name} here for a ${TIMEOUT}-second timeout`
         : d.hover.type === 'mm' ? `Drop ${e.name} here to be a mechanic: they’ll unpack any crate`
@@ -6281,11 +6601,19 @@ function moveDrag(d, p) {
     if (planCount(tok) >= maxOf(planEntry(tok))) { d.build = { full: true }; if (!d.fullSaid) { d.fullSaid = true; hintEl.textContent = plan.kind === 'hopper' ? `There’s already a ${planName(tok)} — only one of each is allowed` : `${maxOf(planEntry(tok)) === 2 ? 'Both' : 'All ' + maxOf(planEntry(tok))} ${plural(planName(tok))} are out already — recycle one first (drag it into a recycle bin)`; hintHoldUntil = performance.now() + HINT_HOLD * 2500; } return; }
     const g = d.ghostOf || (d.ghostOf = plan.kind === 'hopper' ? makeHopper(plan.mat, 0, 2) : makeStation(plan.type, 0, 2));
     const tx = Math.round(it.x / T - g.tw / 2), ty = Math.round((it.y - 16) / T - g.th / 2);
-    Object.assign(g, { tx, ty, x: tx * T, y: ty * T, side: sideAt(tx, g.tw) });
+    // Fingers wobble as they lift: if this spot is blocked, the machine still lands on the last open
+    // spot it was over (as a machine being moved stays where it last fitted), and the ghost shows there.
+    let at = { tx, ty }, want = null;
+    if (canPlace(g, tx, ty)) d.lastOk = { tx, ty, t: performance.now() };
+    else if (d.lastOk && canPlace(g, d.lastOk.tx, d.lastOk.ty)) { at = d.lastOk; want = { tx, ty }; }
+    Object.assign(g, { tx: at.tx, ty: at.ty, x: at.tx * T, y: at.ty * T, side: sideAt(at.tx, g.tw) });
     finishPlace(g);
-    d.build = { g, ok: canPlace(g, tx, ty) };
+    d.build = { g, ok: canPlace(g, at.tx, at.ty), want };
   }
+  // just slid onto a belt from open floor (a wobble as the finger lifts): still lands on that floor
+  else if (plan && d.onBelt && !round.over && d.lastOk && d.ghostOf && performance.now() - d.lastOk.t < BUILD_GRACE && canPlace(d.ghostOf, d.lastOk.tx, d.lastOk.ty)) d.build = { g: d.ghostOf, ok: true, late: true };
 }
+const BUILD_GRACE = 250;   // ms a schematic may stray onto a belt and still unfold where it just was
 
 canvas.addEventListener('pointermove', e => {
   const p = toWorld(e);
@@ -6407,7 +6735,7 @@ function endDrag(e) {
       }
       else if (d.toBin && e.type !== 'pointercancel') {
         removeMachine(o); sfx.trash(); d.toBin.lid = 1;
-        hintEl.textContent = `Threw the ${machineName(o)} away — the Machine Machine can always print another`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
+        hintEl.textContent = `Threw the ${machineName(o)} away — its blueprint is back in the Machingeneer`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
       }
       return;
     }
@@ -6419,12 +6747,13 @@ function endDrag(e) {
     }
     else if (o.kind === 'station') clickStation(o, d.start);
     else if (o === tree) { tree.twinkle = 1; sfx.twinkle(); showHint(o, 2500); }
+    else if (o === snowman) snowmanTap();
     else showHint(o, 2500);
     return;
   }
   if (d.elf) { placeElf(d.elf, d.hover); return; }
   const { it, hist } = d, c = d.hover;
-  if (d.build && d.build.ok && e.type !== 'pointercancel') {   // the schematic unfolds into its machine
+  if (d.build && d.build.ok && e.type !== 'pointercancel' && !(d.build.late && performance.now() - d.lastOk.t > BUILD_GRACE)) {   // the schematic unfolds into its machine
     const g = d.build.g;
     removeItem(it); addMachine(g); g.build = { n: 0 }; clearElvesFromMachines(); sfx.place();
     hintEl.textContent = `A ${machineName(g)} in its crate — tap it ${BUILD_TAPS} times to unpack it (or let an elf who knows how)`; hintHoldUntil = performance.now() + HINT_HOLD * 3500;
@@ -6455,7 +6784,8 @@ function placeElf(e, target) {
   }
   if (target === cocoa) {   // set down beside the pot (not on it, where they'd be stuck)
     e.cocoaAt = null; const s = cocoaSpot(e); e.x = s.x; e.y = s.y;
-    e.state = 'toCocoa'; return;   // (they keep their job, for after)
+    if (e.naughty) { e.state = 'toCocoa'; return; }   // (Rascal just has a mug: he keeps his job, for after)
+    assignElf(e, cocoa); return;                       // anyone else: serving cocoa
   }
   if (target === bed) { tuckIn(e); return; }
   if (target === stool && e.naughty) { startTimeout(e); return; }
@@ -6542,7 +6872,7 @@ function allHandsCleanup() {
     e.prevJob = e.station && !e.station.build ? e.station : null;   // (a crate will have been unpacked, or gone)
     const can = cans.reduce((a, b) => Math.hypot(a.cx - e.x, a.cy - e.y) <= Math.hypot(b.cx - e.x, b.cy - e.y) ? a : b);
     e.knows.add('bin');
-    if (e.state === 'toCocoa' || e.state === 'drink' || e.state === 'sleep' || e.state === 'joyDance') { e.station = can; e.crating = false; continue; }
+    if (e.state === 'toCocoa' || e.state === 'drink' || e.state === 'sleep') { e.station = can; e.crating = false; continue; }
     assignElf(e, can);
   }
 }
@@ -6585,7 +6915,7 @@ function updateHud() {
   if (html + sides !== lastQuotaHtml) { $('quotaLabel').innerHTML = html; $('sideChip').innerHTML = sides; lastQuotaHtml = html + sides; }
   if (round.opening && !round.over && !zoomTween && wishes.filter(w => w.state === 'hover').length >= levelDef(round.n).opening.wishes) endOpening();
   // Nice List full → Santa is on his way; whatever is on the floor when he lands is what he sees.
-  if (!round.over && round.santaT === null && quotaMet()) {
+  if (!round.over && round.santaT === null && dayDone()) {
     round.santaT = SANTA_DELAY; sfx.sleigh();   // (cut short below as soon as the floor is spotless)
     allHandsCleanup();
   }
@@ -6834,6 +7164,7 @@ function updateSanta(dt) {
   const s = santa;
   if (!s || s.phase === 'gone') return;
   s.t += dt;
+  if (s.phase !== s.rang) { s.rang = s.phase; if (s.phase === 'arrive') sfx.bellsIn(); else if (s.phase === 'depart') sfx.bellsOut(); }
   if (s.phase === 'gifts' && s.gifts.length && (s.giftT -= dt) <= 0) deliverTreeGift(s);
   if (s.phase === 'arrive') {
     const p = Math.min(1, s.t / SANTA_T.arrive);
@@ -7054,13 +7385,13 @@ function drawFloorReindeer(r) {
   ctx.restore();
 }
 
-// The wandering reindeer. Candy left lying still on the floor for a few seconds brings one in
+// The wandering reindeer. Candy (or a carrot) left lying still on the floor for a few seconds brings one in
 // from the nearer side of the room; it walks round the machines to the nearest piece, lowers
 // its head and eats it, chews happily, then goes for the next. With no candy left it walks off.
 const DEER_WAIT = 4, DEER_SPEED = 70, DEER_REACH = 41;   // seconds candy lies still first; px/s; hooves to muzzle
 const DEER_T = { lower: 0.4, eat: 2, raise: 0.4, chew: 1.6 };
 let deer = null;   // { x, y, face, state, t, anim, head, full, target, path }
-const stillCandy = it => it.mat === 'candy' && it.state === 'floor' && it.z === 0 && Math.hypot(it.vx, it.vy) < 4;
+const stillCandy = it => (it.mat === 'candy' || it.mat === 'carrot') && it.state === 'floor' && it.z === 0 && Math.hypot(it.vx, it.vy) < 4;
 // Where to stand so the muzzle reaches the candy: on whichever side of it is open floor.
 function deerSpot(it, fromX) {
   const sides = it.x >= fromX ? [1, -1] : [-1, 1];   // approach from the side it's coming from
@@ -7300,8 +7631,18 @@ function drawMailSack(x, y, tilt, full = 1) {
 }
 
 function loadSleigh() {
-  if (round.over || !quotaMet()) return;
+  if (round.over || !dayDone()) return;
   round.over = true; round.delivered = { ...bag.counts };
+  // the wishes that didn't come true: each costs the workshop's record a lump of coal for the day,
+  // and they carry over to tomorrow (read ones as wish clouds, unread ones still in their letters)
+  const unread = {}, read = {};
+  for (const k in round.quota) {
+    const left = Math.max(0, round.quota[k] - (bag.counts[k] || 0)), seen = Math.max(0, (round.found[k] || 0) - (bag.counts[k] || 0));
+    if (seen) read[k] = Math.min(left, seen);
+    if (left - (read[k] || 0) > 0) unread[k] = left - (read[k] || 0);
+  }
+  round.unfulfilled = Object.values(read).concat(Object.values(unread)).reduce((a, b) => a + b, 0);
+  if (round.unfulfilled) { record.coal++; carryOver = { read, unread, letters: Math.max(0, round.letters - round.filed) }; }
   round.mess = items.filter(isMess).length;   // what Santa saw when he arrived
   // Overproduction: every finished gift (or naughty box) left out of the bag: on the floor,
   // on a belt, in a machine, in an elf's arms, or put by in the Gift hopper.
@@ -7332,15 +7673,19 @@ function showSummary() {
     return `<td class="rw" data-got="${got ? 1 : 0}" data-mats="${mats.join(' ')}" title="${b.name}"></td>`;
   };
   const row = (label, val, key) => `<tr><td>${label}</td><td>${val}</td>${reward(key)}</tr>`;
+  const unf = round.unfulfilled || 0;
+  const coalCell = unf ? '<td class="rw" data-got="1" data-coal="1" data-mats="coal" title="A lump of coal on the workshop’s record"></td>' : '<td class="rw"></td>';
   const finale = santa && santa.finale;
   $('card').innerHTML = `
-    <h2>${round.n === MAX_LEVEL ? '🎅 Christmas Eve delivered!' : `🛷 Level ${round.n} delivered!`}</h2>
+    <h2>${round.melted && unf ? '☃️ The snowman melted!' : round.n === MAX_LEVEL ? '🎅 Christmas Eve delivered!' : `🛷 Level ${round.n} delivered!`}</h2>
+    ${unf ? `<p style="margin:0 0 6px">${unf} wish${unf === 1 ? '' : 'es'} didn’t come true in time: ${unf === 1 ? 'it carries' : 'they carry'} over to tomorrow, and the workshop gets a lump of coal on its record.</p>` : ''}
     <p style="margin:0 0 6px"><b>${verdict}</b></p>
     ${mailFor ? `<p style="margin:0 0 8px">✉ The elves delivered <b>${mailFor.count}</b> letters to Santa into the Letters hopper for tomorrow!</p>` : ''}
     ${santa && santa.newElves ? `<p style="margin:0 0 8px">🧝 <b>${namesList(santa.newElves)}</b> rode in on the sleigh and joined the workshop!</p>` : ''}
     <table class="tally">
       <tr><td colspan="3" style="text-align:center;padding-bottom:4px">${Object.keys(q).map(k =>   // (the Nice List's always full by now: just what went, pictured)
         `<span style="white-space:nowrap;margin:0 5px"><img src="${chainIcon(WISH_ICON[k])}" alt="${TOYS[k]}" title="${TOYS[k]}" style="height:1.7em;vertical-align:middle"> ×${d[k]}</span>`).join('')}</td></tr>
+      <tr><td>Wishes not granted</td><td>${unf}</td>${coalCell}</tr>
       ${row(`Extra gifts (overproduction)${round.kept ? ` · ${round.kept} kept in the Gift hopper` : ''}`, extra, 'extra')}
       ${row('Raw pieces made', round.made, 'made')}
       ${row('Pieces recycled', round.recycled, 'recycled')}
@@ -7367,7 +7712,8 @@ function runTally() {
     if (cell) {
       const got = cell.dataset.got === '1';
       cell.innerHTML = cell.dataset.mats.split(' ').map(m => `<img class="${got ? 'pop' : 'missed'}" src="${chainIcon(m)}" alt="">`).join('');
-      if (got) {
+      if (cell.dataset.coal) { sfx.thud('coal'); sfx.trash(); wait = 700; }
+      else if (got) {
         sfx.reward(won++);
         for (let k = 0; k < 10; k++) {   // a burst of sparkles out of it
           const s = document.createElement('span'), a = k / 10 * Math.PI * 2 + Math.random() * 0.4, r = 22 + Math.random() * 14;
@@ -7410,7 +7756,9 @@ function treeLine() {
       <span style="display:inline-block;margin:6px 0 2px">${pics(tree.hung.map(h => h.mat), maxN, 'ornament_s')}</span><br>
       <span style="display:inline-block;margin:0 0 2px">${pics(tree.lit.map(h => h.mat), maxK, 'bulb_y')}</span><br>
       <span style="display:inline-block;margin:0 0 4px">${pics(Array(sn).fill('snowball'), SNOW_MAX, 'snowball')}</span><br>
-      <small style="font-size:15px">${verdict}</small></p>`;
+      <small style="font-size:15px">${verdict}</small></p>
+      <p style="margin:0 0 12px;font-size:17px">${record.coal ? `<b>Your record:</b> ${record.coal} lump${record.coal === 1 ? '' : 's'} of coal, one for every day a wish didn’t come true in time<br><span style="display:inline-block;margin:6px 0 2px">${Array(record.coal).fill(`<img src="${chainIcon('coal')}" alt="coal" style="height:1.5em;vertical-align:middle">`).join('')}</span>`
+        : '<b>Your record:</b> not a single lump of coal — every wish came true in time! ⭐'}</p>`;
   }
 }
 // Day one's opening is over (its wishes hang over the Toy Bag): a moment to see the clouds,
@@ -7444,25 +7792,35 @@ function nextRound() {
 // whole workshop and the day carries on under its own title (see endOpening). The rest of
 // the day's machines are there all along, just out of the close-up.
 const LEVELS = [
-  { title: 'Children wish it, elves dish it', add: ['opener', 'nicelist', 'bins', 'cocoa', 'hopper:rubber', 'press', 'boxer', 'wrap'], quota: { ball: 5 },
+  // Day one makes no toys: five balls and five block sets wait in piles on the floor (piles: the balls
+  // beside the Box Station, the block sets beside the Gift Wrap; with two fingers, beside green's
+  // Box Station instead),
+  // to be boxed, wrapped and bagged for its three ball wishes and two block-set wishes. The piles
+  // aren't mess (see dayOneStock); what's left of them carries on to day two.
+  { title: 'Children wish it, elves dish it', add: ['mm', 'opener', 'nicelist', 'bins', 'cocoa', 'boxer', 'wrap'], quota: { ball: 3, set: 2 },
+    piles: { ball: { n: 5, at: [6.2, 9.4] }, boxset: { n: 5, at: [14.4, 10.6], duo: [6.2, 9.4] } },
     opening: { title: 'Dear Santa', wishes: 3,
       bullets: ['tap the Letters hopper to eject a letter', 'drag items to the next appropriate work station', 'tap a work station multiple times to do work'] },
-    bullets: ['tap the hopper to eject raw material', chain('', 'rubber > @press > ball > @boxer > @wrap > @bag')] },
-  { title: 'Elf School', add: ['bed', 'hopper:wood', 'paint', 'assembly'], quota: { ball: 6, set: 3 },
-    bullets: ['move an elf to a work station, then tap that station while they watch: they’ll learn the job', chain('', 'wood > @paint > @assembly > @wrap > @bag')] },
+    bullets: [chain('', 'ball > @boxer > @wrap > @bag'), chain('', 'boxset > @wrap > @bag')] },
+  // Day two brings no toy machines either: once the piles run out, a wish goes to the Machingeneer
+  // for the plans to make its toy. (need: what a player who jumps past day two finds built.)
+  { title: 'Elf School', add: ['bed'], need: ['hopper:rubber', 'press', 'hopper:wood', 'paint', 'assembly'], quota: { ball: 6, set: 3 },
+    bullets: ['move an elf to a work station, then tap that station while they watch: they’ll learn the job',
+              'a wish for a toy nobody can make yet goes to the Machingeneer: it drafts the blueprints for it — drag each one onto open floor to build it'] },
   { title: 'Naughty or Nice', add: [], quota: { ball: 20, set: 8, naughty: 6 },
     bullets: [{ label: 'pull a yellow chute tab {drag4} to lay a conveyor&nbsp;belt', scene: 'belt' },
               chain('naughty children get coal<br>', 'coal > @boxer > @bag'),
               'watch out for Rascal, the naughty elf'] },
-  // A day off from balls and block sets: the floor is cleared for the soft toys — teddies and
-  // candy stockings — and the new machines arrive in crates (crated: true) to be unpacked, by
-  // you or by elves you teach (the Conveyor Turn among them, new today). The second Cutting Station comes set to the stocking pattern.
-  // 'at' places each copy of a machine (there are two of some) in this day's layout: a
-  // cutter → sewing column down each side of the room, the one cloth hopper at the head of the
-  // left one, with stuffing beside it (teddies), sugar and the Candy Machine beside the right one (stockings).
-  { title: 'Total Re-tulle', clear: true, crated: true, dreams: ['cutter', 'sew', 'bear', 'stocking'],
-    add: ['hopper:cloth', 'cutter', 'cutter', 'sew', 'sew', 'hopper:stuffing', 'hopper:sugar', 'candy', 'boxer', 'wrap', 'gifthopper', 'turn'],
-    at: { cloth: [[6, 2]], cutter: [[6, 5], [20, 5]], sew: [[6, 8], [20, 8]], stuffing: [[3, 8]], sugar: [[23, 5]], candy: [[23, 8]] },   // (the rubber and block lines' columns)
+  // The soft toys — teddies and candy stockings — join the balls and block sets: their machines
+  // arrive in crates (crated: true) to be unpacked, by you or by elves you teach (the Conveyor Turn
+  // among them, new today), on the open floor around yesterday's workshop. The second Cutting
+  // Station comes set to the stocking pattern. 'at' places each copy of a machine (there are two
+  // of some): the teddy line down the open left side (cloth over a cutter over the sewing, stuffing
+  // beside it), and on the right, sugar over the Candy Machine, with (two fingers) a second
+  // cutter → sewing column below them for stockings.
+  { title: 'Total Re-tulle', crated: true,
+    add: ['hopper:cloth', 'cutter', 'cutter', 'sew', 'sew', 'hopper:stuffing', 'hopper:sugar', 'candy', 'gifthopper', 'turn'],
+    at: { cloth: [[3, 3]], cutter: [[3, 5], [23, 8]], sew: [[3, 8], [23, 11]], stuffing: [[1, 8]], sugar: [[23, 3]], candy: [[23, 5]] },
     modes: { cutter: [null, 'stocking'] },
     // one finger: just the left-hand column, and a Stocking pattern card by the Candy
     // Machine for switching its cutter over between teddies and stockings
@@ -7475,8 +7833,7 @@ const LEVELS = [
               chain('', 'sugar > @candy > candy'),
               chain('', 'cloth > @cutter:stocking + candy > @sew > stocking > @bag')] },
   { title: 'The Big Night', add: ['mm', 'vacuum', 'stool'], quota: { ball: 24, bear: 8, set: 10, stocking: 8, car: 6, piano: 1, naughty: 8 },
-    bullets: ['drop a wish cloud on the Machine Machine to get what you need to make that toy',
-              chain('', 'rubber > @press:tire > wheels'),
+    bullets: [chain('', 'rubber > @press:tire > wheels'),
               chain('', 'wood > @cutter:carbody > @paint + wheels > @assembly > car_r'),
               chain('', 'wood > @cutter:pianokeys > @paint > @assembly > piano', 'one key at a time')] },
 ];
@@ -7533,7 +7890,7 @@ const SPOT = {
   opener: [10, 2], nicelist: [16, 2],
   wood: [20, 2], paint: [20, 6], assembly: [21, 10], turn: [0, 8],
   cloth: [6, 2], cutter: [6, 5], sew: [6, 8], stuffing: [3, 8],
-  candy: [23, 8], sugar: [23, 5], vacuum: [0, 6],
+  candy: [23, 8], sugar: [23, 5], vacuum: [0, 6], mm: [COLS - 2, 2],
 };
 // Put a machine at its usual spot, or the nearest free spot if players built there.
 function placeNear(o, tx, ty) {
@@ -7556,25 +7913,26 @@ function removeFixture(o) {
   const j = containers.findIndex(c => c.obj === o); if (j >= 0) containers.splice(j, 1);
 }
 
-// Some days start on a cleared floor (levelDef(n).clear): everything built before is cleared
+// A day can start on a cleared floor (levelDef(n).clear; none does now: every day carries on from
+// the day before, as it was left): everything built before is cleared
 // away overnight (the elves keep what they've learnt), leaving just the letter machines, the
-// fireplace, the bag, cocoa, bed and recycle bins. Day 4 then lays out its own soft-toy line, and
-// Christmas Eve (and the encores) carries on from it, adding to it from the Machine Machine.
+// fireplace, the bag, cocoa, bed and recycle bins.
 const lastClear = n => { for (let k = Math.min(n, MAX_LEVEL); k > 0; k--) if (levelDef(k).clear) return k; return 0; };
 const LETTER_TYPES = ['opener', 'nicelist'];
 function clearFloor() {
   for (const o of [...stations, ...hoppers]) if (!o.pad && !o.fixed && !o.stay && !LETTER_TYPES.includes(o.type)) removeMachine(o);
 }
-function addLevelMachines(n, fixturesOnly = false, crated = false) {
+function addLevelMachines(n, fixturesOnly = false, crated = false, past = false) {
   const crate = o => { if (crated) o.build = { n: 0 }; };   // (arrives in a crate, to be unpacked)
   const def = levelDef(n), copies = {};
-  for (const tok of def.add) {
+  for (const tok of [...def.add, ...(past ? def.need || [] : [])]) {   // (past: a day jumped over, its blueprints long since built)
+    if (tok.startsWith('hopper:') ? hoppers.some(h => h.mat === tok.slice(7)) : def.add.includes(tok) ? false : stations.some(o => o.type === tok)) continue;
     if (tok === 'cocoa') placeFixture(cocoa);
     else if (tok === 'bins') bins.filter(b => SIDES_IN_PLAY().includes(b.side)).forEach(placeFixture);
     else if (tok === 'bed') placeFixture(bed);
     else if (tok === 'stool') placeFixture(stool);
-    // the Machine Machine stands right beside the Toy Bag, on its right
-    else if (tok === 'mm') { if (!mmachine()) { const tx = bag.tx + bag.tw, ty = bag.ty, o = makeStation('mm', tx, ty, 'R'); o.queue = []; if (placeNear(o, tx, ty)) addMachine(o); } }
+    // the Machingeneer is there from day one, in the far top-right corner, its chute on the bottom
+    else if (tok === 'mm') { if (!mmachine()) { const [tx, ty] = SPOT.mm, o = makeStation('mm', tx, ty, 'R'); o.out = 'S'; o.queue = []; if (placeNear(o, tx, ty)) addMachine(o); } }
     else if (tok === 'gifthopper') { if (!hoppers.includes(giftHopper) && placeNear(giftHopper, giftHopper.home0.tx, giftHopper.home0.ty)) { addMachine(giftHopper); crate(giftHopper); } }
     // the letter machines always come back: every day starts with letters to read
     else if (!fixturesOnly || tok === 'opener' || tok === 'nicelist') for (const side of players === 1 ? ['L'] : [...(TEAM_SIDE[tok.replace('hopper:', '')] || 'L')]) {
@@ -7599,7 +7957,7 @@ function addLevelMachines(n, fixturesOnly = false, crated = false) {
 }
 
 // (The encores' gingerbread needs an Oven, which nobody starts with: a gingerbread wish on the
-// Machine Machine prints its plans, with the rest of the line's.)
+// Machingeneer prints its plans, with the rest of the line's.)
 // New elves wait in two staggered rows, alternating left and right.
 const namesList = ns => ns.length < 2 ? ns.join('') : ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1];
 function addLevelElf() {
@@ -7624,18 +7982,128 @@ function resetWorkshop() {
   for (const o of [cocoa, bed, stool, ...bins]) removeFixture(o);
   bed.sleepers = [];
   items.length = 0; tree.hung = []; tree.lit = []; tree.snow = 0; tree.star = false;
-  for (const o of [bag, pad, giftHopper, runway, tree, cocoa, bed, stool, ...bins]) { Object.assign(o, { tx: o.home0.tx, ty: o.home0.ty, x: o.home0.tx * T, y: o.home0.ty * T }); finishPlace(o); }
+  record.coal = 0; carryOver = null;
+  for (const o of [bag, pad, giftHopper, runway, tree, cocoa, bed, stool, snowman, ...bins]) { Object.assign(o, { tx: o.home0.tx, ty: o.home0.ty, x: o.home0.tx * T, y: o.home0.ty * T }); finishPlace(o); }
   for (const b of bins) b.count = 0;
   bag.counts = emptyCounts(); bag.bySide = { L: emptyCounts(), R: emptyCounts() };
   bag.recent = []; bag.launch = 0; sleighT = -1;
 }
 
+// --- Saved layouts. Each day's workshop is saved as the day begins (one for each day, for one
+// finger and for two): where every machine, hopper and fixture stands, which way its chute
+// faces and how long its belt is, what each machine is set to make, any crates still to unpack,
+// the gifts kept in the Gift hopper, the tree's decorations and the season's record of coal.
+// Coming back to that day (Pick a day, switching between one and two fingers, or opening the
+// game again) lays the workshop out just as it was. Loose pieces, what's inside the machines,
+// and the elves aren't saved: the elves turn up for work as usual.
+// LAYOUT_V goes up whenever the days' machines change (day one's piles of toys, say): a layout
+// saved before then would bring back machines a day no longer has, so it's ignored.
+const LAYOUT_V = 2;
+const layoutKey = n => `elfLayout${players}_${n}`;
+const spotOf = o => ({ tx: o.tx, ty: o.ty });
+function saveLayout(n) {
+  const beltOf = o => (o.belt && o.belt.len) || 0;
+  const mach = o => ({ k: o.kind, type: o.type, mat: o.mat, side: o.side, ...spotOf(o), out: o.out, outSet: !!o.outSet, belt: beltOf(o), seq: (o.belt && o.belt.seq) || 0,
+    mode: o.mode || null, fresh: !!o.fresh, build: o.build ? o.build.n : null });
+  const L = {
+    v: LAYOUT_V,
+    machines: [...stations, ...hoppers.filter(h => !h.pad && !h.fixed && h !== giftHopper)].map(mach),
+    gift: hoppers.includes(giftHopper) ? { ...mach(giftHopper), gifts: giftHopper.gifts.map(it => [it.mat, it.side || 'L']) } : null,
+    pad: { ...spotOf(pad), out: pad.out, outSet: !!pad.outSet, belt: beltOf(pad), seq: (pad.belt && pad.belt.seq) || 0 },
+    fixed: Object.fromEntries([['bag', bag], ['runway', runway], ['tree', tree], ['snowman', snowman], ['cocoa', cocoa], ['bed', bed], ['stool', stool], ...bins.map((b, i) => ['bin' + i, b])]
+      .map(([k, o]) => [k, { ...spotOf(o), placed: isPlaced(o) }])),
+    tree: { hung: tree.hung.map(h => [h.slot, h.mat]), lit: tree.lit.map(h => [h.slot, h.mat]), snow: tree.snow, star: tree.star },
+    coal: record.coal,
+  };
+  try { localStorage.setItem(layoutKey(n), JSON.stringify(L)); } catch (e) {}
+}
+function loadLayout(n) {
+  try { const L = JSON.parse(localStorage.getItem(layoutKey(n))); return L && L.v === LAYOUT_V ? L : null; } catch (e) { return null; }
+}
+// Lay out a saved workshop (on an empty floor: see resetWorkshop).
+function applyLayout(L) {
+  try { layLayout(L); } catch (e) { console.warn('saved layout not loaded', e); return false; }
+  return true;
+}
+function layLayout(L) {
+  // the fixtures: all lifted first, so that two which swapped places don't block each other
+  const fixtures = Object.entries({ bag, runway, tree, snowman, cocoa, bed, stool, ...Object.fromEntries(bins.map((b, i) => ['bin' + i, b])) }).filter(([k]) => L.fixed[k]);
+  // (off the floor only: the Toy Bag and recycle bins stay where things can be dropped in them)
+  for (const [, o] of fixtures) { const i = obstacles.indexOf(o); if (i >= 0) obstacles.splice(i, 1); }
+  for (const [k, o] of fixtures) {
+    const sp = L.fixed[k];
+    if (!sp.placed && [cocoa, bed, stool, ...bins].includes(o)) { removeFixture(o); continue; }   // (these come and go: see placeFixture)
+    if (!placeNear(o, sp.tx, sp.ty)) placeNear(o, o.home0.tx, o.home0.ty);
+    obstacles.push(o);
+    const c = binCs.find(c => c.obj === o); if (c && !containers.includes(c)) containers.push(c);
+  }
+  const fit = (o, m) => {
+    o.out = m.out || o.out; o.outSet = m.outSet;
+    if (m.belt) o.belt = { len: m.belt, seq: 0, order: m.seq };
+  };
+  const pi = obstacles.indexOf(pad); if (pi >= 0) obstacles.splice(pi, 1);
+  if (!placeNear(pad, L.pad.tx, L.pad.ty)) placeNear(pad, pad.home0.tx, pad.home0.ty);
+  if (pi >= 0) obstacles.push(pad);
+  fit(pad, L.pad);
+  for (const m of L.machines) {
+    if (m.k === 'hopper' ? !MATS[m.mat] : !STATION_TYPES[m.type]) continue;   // (anything a later version of the game no longer has)
+    const o = m.k === 'hopper' ? makeHopper(m.mat, m.tx, m.ty) : makeStation(m.type, m.tx, m.ty, m.side);
+    if (m.mode && !m.fresh && m.mode !== o.mode) setMode(o, m.mode);
+    if (m.type === 'mm') o.queue = [];
+    if (!placeNear(o, m.tx, m.ty)) continue;
+    fit(o, m); addMachine(o);
+    if (m.build != null) o.build = { n: m.build };
+  }
+  if (L.gift) {
+    const g = L.gift;
+    if (placeNear(giftHopper, g.tx, g.ty)) {
+      addMachine(giftHopper); fit(giftHopper, g);
+      if (g.build != null) giftHopper.build = { n: g.build };
+      for (const [mat, side] of g.gifts.filter(([mat]) => MATS[mat])) { const it = spawn(mat, giftHopper.cx, giftHopper.cy, 0, 0, 0, 0); removeItem(it); Object.assign(it, { side, claimed: false }); giftHopper.gifts.push(it); }
+    }
+  }
+  // the belts, oldest first (a newer belt bridges over an older one), each cut short if it no longer fits
+  for (const o of [pad, ...stations, ...hoppers].filter(o => o.belt).sort((a, b) => a.belt.order - b.belt.order)) { o.belt.seq = ++beltSeq; delete o.belt.order; refitBelt(o); }
+  tree.hung = L.tree.hung.filter(([, mat]) => MATS[mat]).map(([slot, mat]) => ({ slot, mat, swing: 0 }));
+  tree.lit = L.tree.lit.filter(([, mat]) => MATS[mat]).map(([slot, mat]) => ({ slot, mat, swing: 0 }));
+  tree.snow = L.tree.snow; tree.star = L.tree.star;
+  record.coal = L.coal || 0;
+  clearElvesFromMachines();
+}
+
+// A day's piles of ready-made toys (levelDef(n).piles), heaped on the floor.
+function addPiles(n) {
+  const piles = n <= MAX_LEVEL && levelDef(n).piles; if (!piles) return;
+  for (const [mat, p] of Object.entries(piles)) {
+    let [tx, ty] = p.at;
+    if (players === 2 && p.duo) [tx, ty] = [COLS - p.duo[0], p.duo[1]];   // (green's pile: the mirror of that spot, on green's side)
+    for (let i = 0; i < p.n; i++) {
+      const a = i * 2.4, r = i ? 9 + 3 * i : 0;   // a little heap, spiralling out
+      const it = spawn(mat, tx * T + Math.cos(a) * r, ty * T + Math.sin(a) * r * 0.7, 0, 0, 0, 0);
+      it.a = rand(-0.4, 0.4); it.pile = true;
+    }
+  }
+}
+// Day one's toys (the piles, boxed or not) aren't mess, and cleanup elves leave them be.
+const WHOLE_TOY = { ball: 'ball', boxball: 'ball', boxset: 'set', teddy: 'bear', boxbear: 'bear', car_r: 'car', car_y: 'car', car_b: 'car', boxcar: 'car',
+                    piano: 'piano', boxpiano: 'piano', cookie: 'gingerbread', boxcookie: 'gingerbread', boxcoal: 'naughty' };
+const dayOneStock = it => round.n === 1 && (WHOLE_TOY[it.mat] === 'ball' || WHOLE_TOY[it.mat] === 'set');
 function startLevel(n, fresh) {
   noteReached(n);
   round.serial++; santa = null; deer = null; zoomTween = null; openingBars = null;
   const opening = !!levelDef(n).opening && n <= MAX_LEVEL;
-  if (fresh) { resetWorkshop(); const c = lastClear(n); for (let k = 1; k <= Math.min(n, MAX_LEVEL); k++) addLevelMachines(k, k < c, k === n && levelDef(n).crated); }
+  const carry = fresh ? null : carryOver; carryOver = null;
+  buildSnowman();
+  let saved = fresh ? loadLayout(n) : null;
+  if (fresh) {
+    resetWorkshop();
+    // back to a day played before: the workshop as it was that morning (or, should the saved
+    // layout not load, the day's usual one)
+    if (saved && !applyLayout(saved)) { resetWorkshop(); saved = null; }
+    if (!saved) { const c = lastClear(n); for (let k = 1; k <= Math.min(n, MAX_LEVEL); k++) addLevelMachines(k, k < c, k === n && levelDef(n).crated, k < n); }
+  }
   else if (n <= MAX_LEVEL) { if (levelDef(n).clear) clearFloor(); addLevelMachines(n, false, levelDef(n).crated); }
+  addPiles(n);
   gingerToCookies();   // (any helper still about: a gingerbread friend now)
   while (elves.length < elfCount(n) && !opening) addLevelElf();   // (day one's elf comes on the sleigh)
   if (fresh) for (const e of elves) delete e.prevJob;
@@ -7649,20 +8117,30 @@ function startLevel(n, fresh) {
   // level menu, say, even out of day one's close-up); day one's opening then zooms in
   if ((players === 2 || opening || fresh) && cam.z > 1.02) zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
   if (opening) focusOpening();
-  Object.assign(round, { n, quota: levelQuota(n), mmTip: false, made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null, gifts: [], bonuses: null, extra: 0, kept: 0 });
+  Object.assign(round, { n, quota: levelQuota(n), melted: false, unfulfilled: 0, made: 0, trashed: 0, used: 0, recycled: 0, over: false, santaT: null, mess: 0, delivered: null, gifts: [], bonuses: null, extra: 0, kept: 0 });
   // The day's letters: already tipped onto the pad by last night's sleigh, or (a fresh start,
   // the encores) waiting on it now — or, on day one, on their way by sleigh (startDelivery).
   // The list starts empty until they're read.
   round.mailed = !fresh && mailFor && mailFor.n === n;
   if (round.mailed) round.letters = mailFor.count;
   else { const ls = makeLetters(round.quota); round.letters = ls.length; if (opening) startDelivery(ls); else pad.letters.push(...ls); }
+  if (carry) {   // yesterday's unread letters are still about (in the hopper, on the floor), and their wishes and the read ones are on today's list too
+    round.letters += carry.letters;
+    for (const part of [carry.read, carry.unread]) for (const k in part) round.quota[k] = (round.quota[k] || 0) + part[k];
+  }
   if (!opening) mailFor = null;   // (day one's letters are still on the sleigh)
   round.filed = 0;
   wishes.length = 0;
   stockHoppers(round.quota);
   round.found = Object.fromEntries(Object.keys(round.quota).map(k => [k, 0]));
   round.granted = Object.fromEntries(Object.keys(round.quota).map(k => [k, 0]));
+  if (carry) {   // the read ones float back up out of the Letter Reading station first thing
+    const from = stations.find(o => o.type === 'nicelist') || pad;
+    let i = 0;
+    for (const k in carry.read) for (let j = 0; j < carry.read[k]; j++) { round.found[k] = (round.found[k] || 0) + 1; makeWish(k, from, 0.6 + 0.35 * i++); }
+  }
   lastQuotaHtml = '';
+  if (!saved) saveLayout(n);
   if (!(santa && santa.delivery)) showLevelIntro(n);   // (day one's card waits till the sleigh's letters are in the hopper)
 }
 
@@ -7707,16 +8185,15 @@ function showLevelIntro(n) {
   $('nextBtn').onclick = () => { audio(); closeCard(); };
   if ($('lvlBtn')) $('lvlBtn').onclick = () => showLevelMenu(false, () => showLevelIntro(n));
 }
-// The Machine Machine card (see updateWishes): a wish cloud → the Machine Machine → the plans it prints.
-const MM_TIP_TOYS = ['car', 'piano'];
-const mmTipPlans = toy => wishPlans(toy).map(planMat);   // (the sheets it prints)
+// The Machingeneer card (see updateWishes): a wish cloud → the Machingeneer → the plans it prints.
+const mmTipPlans = toy => draftPlans(toy).map(planMat);   // (the sheets it prints)
 function showMMTip(toy) {
   const pic = (src, alt) => `<img src="${src}" alt="${alt}" title="${alt}">`;
   const plans = mmTipPlans(toy);
-  const html = [pic(wishSprite(toy).toDataURL(), 'a wish cloud'), pic(chainIcon('@mm'), 'Machine Machine'), ...plans.map(m => pic(chainIcon(m), MATS[m].name.split(' — ')[0]))]
+  const html = [pic(wishSprite(toy).toDataURL(), 'a wish cloud'), pic(chainIcon('@mm'), 'Machingeneer'), ...plans.map(m => pic(chainIcon(m), MATS[m].name.split(' — ')[0]))]
     .map((img, i) => i === 0 ? `<span>${img}</span>` : `<span><span class="cj">${i === 2 ? '→' : i === 1 ? '→' : '+'}</span>${img}</span>`).join('');
   showCard('tip', `<h2>💭 A wish for something new!</h2>
-    <p style="margin:0 0 10px">Nobody in the workshop knows how to make a ${toy === 'car' ? 'toy car' : 'piano'} yet. Drag the wish cloud off the Toy Bag and drop it on the <b>Machine Machine</b>: it prints the plans for the machines and pattern cards that make it.</p>
+    <p style="margin:0 0 10px">The workshop can’t make ${toyName(toy)} yet, so the wish has gone to the <b>Machingeneer</b>. It’s drafting the plans: out come the blueprints for what’s missing (tap it to hurry it along). Drag each one onto open floor to build it — then the wish goes on to the Toy Bag.</p>
     <div class="todo"><span class="chain">${html}</span></div>
     <div class="cardBtns"><button id="nextBtn">Got it →</button></div>`);
   $('card').classList.add('intro');
@@ -7871,11 +8348,15 @@ function bell(freq, t, ring, vol = 0.09) {   // glockenspiel-ish: fundamental pl
   musicVoice('sine', freq, t, ring, vol);
   musicVoice('sine', freq * 3, t, Math.min(0.25, ring), vol * 0.28);
 }
-function jingle(t, vol) {      // a shake of sleigh bells: a tick of filtered noise
+function hiss() {   // a scrap of white noise, made once
   if (!noiseBuf) {
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.2, ac.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
+  return noiseBuf;
+}
+function jingle(t, vol) {      // a shake of sleigh bells: a tick of filtered noise
+  hiss();
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 7000;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
@@ -8002,13 +8483,14 @@ function frame(now) {
     updateMM(dt);
     updateWishes(dt);
     updateDeer(dt);
+    updateSnowman(dt);
     updateSanta(dt);
     stepZoomTween(dt);
     updateMusicMood(dt);
     if (!round.over && round.santaT !== null) {
       if (round.santaT > SANTA_TIDY_DELAY && !items.some(isMess)) round.santaT = SANTA_TIDY_DELAY;   // spotless: no need to wait
       round.santaT = Math.max(0, round.santaT - dt);
-      if (sleighT < 0 && round.santaT <= SLEIGH_PAST) sleighT = 0;   // the last few seconds: the sleigh streaks past the windows
+      if (sleighT < 0 && round.santaT <= SLEIGH_PAST) { sleighT = 0; sfx.bellsPast(); }   // the last few seconds: the sleigh streaks past the windows
       if (round.santaT === 0) loadSleigh();
     }
   }
