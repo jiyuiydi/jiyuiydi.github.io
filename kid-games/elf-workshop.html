@@ -542,10 +542,10 @@ const PATTERNS = {
   bear:     { name: 'Teddy bear', machine: 'cutter' },
   stocking: { name: 'Stocking',   machine: 'cutter' },
   carbody:  { name: 'Car body',   machine: 'cutter', from: CAR_LEVEL },
-  pianokeys: { name: 'Piano keys', machine: 'cutter', from: CAR_LEVEL },
+  pianokeys: { name: 'Piano keys', machine: 'cutter', from: CAR_LEVEL + 1 },   // pianos: the encores (too much on Christmas Eve, with cars new too)
   blockset: { name: 'Block set',  machine: 'assembly' },
   car:      { name: 'Toy car',    machine: 'assembly', from: CAR_LEVEL },
-  piano:    { name: 'Piano',      machine: 'assembly', from: CAR_LEVEL },
+  piano:    { name: 'Piano',      machine: 'assembly', from: CAR_LEVEL + 1 },
   gingerbread: { name: 'Gingerbread cookie', machine: 'cutter', from: CAR_LEVEL + 1 },   // the encores (CAR_LEVEL is Christmas Eve)
 };
 // A gingerbread man's outline, about 24 tall (feet at y 11.5, head top at -13.5), centred.
@@ -1063,7 +1063,7 @@ const STATION_TYPES = {
   cutter: {
     name: 'Cutting Station', need: 3,
     front: '#8a5a7a', top: '#b07c9e', ink: '#3a1f33',
-    help: 'Cutting Station — drop in cloth (or a bare wood block, for the car body and piano keys patterns; brown sugar, for a gingerbread cookie), then tap 3 times to cut out the pattern, and once more to send it out (it drops a few scraps). The piano keys pattern cuts one block into five keys. Drop a pattern card on it to change shape',
+    help: 'Cutting Station — drop in cloth (or a bare wood block, for the car body and piano keys patterns; brown sugar, for a gingerbread cookie), then tap 3 times to cut out the pattern, and once more to send it out (it drops a few scraps). The piano keys pattern cuts one block into five keys, and sends them out one a tap. Drop a pattern card on it to change shape',
     scrapChance: 1 / 3,   // now and then a cut leaves offcuts, always out of the same side
     // the pattern pinned to the cutter decides the shape (and the bench colour)
     modes: ['bear', 'stocking', 'carbody', 'pianokeys', 'gingerbread'],
@@ -1072,7 +1072,7 @@ const STATION_TYPES = {
     // car bodies and piano keys are sawn from bare wood only (painted afterwards), so painted blocks stay for block sets
     slots: { in: (m, st) => m === cutterTakes(st) },
     elfWants: (st, m) => !st.parts.in && m === cutterTakes(st),
-    produce: (p, st) => st.mode === 'carbody' ? 'carbody' : st.mode === 'pianokeys' ? PIANO_CUT
+    produce: (p, st) => st.mode === 'carbody' ? 'carbody' : st.mode === 'pianokeys' ? PIANO_CUT.slice(st.keysSent || 0)
       : st.mode === 'gingerbread' ? 'gbdough' : st.mode === 'stocking' ? 'cutsock' : 'cutbear', decor: drawCutterDecor, icon: 'cutbear',
   },
   sew: {
@@ -1152,7 +1152,7 @@ const STATION_TYPES = {
   mm: {
     name: 'Machingeneer', need: 0, stay: true,
     front: '#2a4a7c', top: '#4a6fa8', ink: '#0f2040',
-    help: 'Machingeneer — a hopper of blueprints, as many as the workshop has room for. A wish for a toy nobody can make yet comes here first: it drafts the plans, out come the blueprints, and the wish goes on to the Toy Bag. Tap it for the blueprint on top (or, while it’s drafting, to hurry it along), or drop a wish cloud (or a toy, or a piece of one) on it for the plans to make that toy. The Toy Bag gets the letter and boxing machines; any machine, a copy of itself. Drag a schematic onto open floor to start building it; drop a pattern card on its machine; put spare paper back in. Its belt only moves while sheets come out. Drop an elf on it to make them a mechanic',
+    help: 'Machingeneer — a hopper of blueprints, as many as the workshop has room for. A wish for a toy nobody can make yet comes here first: it drafts the plans, out come the blueprints, and the wish goes on to the Toy Bag. Tap it for the blueprint on top (or, with a wish on it, to draft that wish’s plans: a step a tap), or drop a wish cloud (or a toy, or a piece of one) on it for the plans to make that toy. The Toy Bag gets the letter and boxing machines; any machine, a copy of itself. Drag a schematic onto open floor to start building it; drop a pattern card on its machine; put spare paper back in. Its belt only moves while sheets come out. Drop an elf on it to make them a mechanic',
     slots: { in: () => false }, produce: () => null, decor: drawMMDecor, onClick: mmTap,
   },
   wrap: {
@@ -1174,6 +1174,7 @@ const SEW_FILL = { cutbear: 'stuffing', cutsock: 'candy' };      // shape → fi
 const SEW_PAIRS = { stuffing: 'cutbear', candy: 'cutsock' };     // filling → shape
 const SEW_OUT = { cutbear: 'teddy', cutsock: 'stocking' };
 function setMode(st, mode) {
+  if (st.keysSent && mode !== st.mode) takeFinished(st);   // (keys already cut: the rest drop out)
   st.mode = mode; st.fresh = false;
   if (st.type === 'assembly') st.piano = mode === 'piano' ? st.piano || { n: 0, filled: [], raws: null } : null;
   Object.assign(st, st.looks[mode]);
@@ -1398,7 +1399,7 @@ const isPlaced = o => obstacles.includes(o);
 // the gap behind a tall machine (as it would behind a real one).
 function computeBody(o) {
   const rise = o.kind === 'hopper' ? HOPPER_HT - 6 : o.kind === 'station' || o.kind === 'cocoa' ? (o.bodyRise ?? o.ht - 6)
-    : o.kind === 'bag' ? 40 : o.kind === 'stool' ? 16 : o.kind === 'snowman' ? 88 : o.kind === 'tree' ? 96 : o.kind === 'bed' ? 44 : o.kind === 'bin' ? 14 : 0;
+    : o.kind === 'bag' ? 0 : o.kind === 'stool' ? 16 : o.kind === 'snowman' ? 88 : o.kind === 'tree' ? 96 : o.kind === 'bed' ? 44 : o.kind === 'bin' ? 14 : 0;
   o.body = { x: o.x + 2, y: o.y - rise, w: o.w - 4, h: o.h + rise };
   o.foot = { x: o.x + 2, y: o.y, w: o.w - 4, h: o.h };
 }
@@ -1822,7 +1823,7 @@ function openWishes(toy) {   // how many wishes for this toy still want a gift i
   return asked - waiting;
 }
 const wishOpen = toy => openWishes(toy) > 0;
-const bagC = { obj: bag, accepts: it => !!bagGift(it.mat) && wishOpen(bagGift(it.mat)), hit: p => inBox(p, bag.x - 4, bag.y - 30, bag.w + 8, bag.h + 30),
+const bagC = { obj: bag, accepts: it => !!bagGift(it.mat) && wishOpen(bagGift(it.mat)), hit: p => inBox(p, bag.x - 4, bag.y - 4, bag.w + 8, bag.h + 4),   // (just the sack: not the wishes over it)
                approach: () => ({ x: bag.cx, y: bag.y - 12 }) };
 const binCs = bins.map(b => ({
   obj: b, accepts: it => !MATS[it.mat].keep, hit: p => inBox(p, b.x - 6, b.y - 20, b.w + 12, b.h + 22),
@@ -2083,6 +2084,8 @@ function makeWish(toy, st, delay) {
 // the rest queued behind it, away from the wall.
 function mmSlot(m, i, n) {
   const b = m.body;
+  if (i === 0) return { x: m.cx, y: b.y + b.h / 2 };   // the one being drafted: on the drafting table
+  i--;
   if (b.y - 34 >= WALL + 24) { const dir = m.cx < W / 2 ? 1 : -1; return { x: Math.max(30, Math.min(W - 30, m.cx + dir * i * 44)), y: b.y - 34 }; }
   const dir = m.cx < W / 2 ? 1 : -1, x0 = dir > 0 ? b.x + b.w + 30 : b.x - 30;
   return { x: Math.max(30, Math.min(W - 30, x0 + dir * i * 44)), y: Math.max(WALL + 24, b.y + 30) };
@@ -2226,12 +2229,18 @@ function aimAtOpenFloor(it, from) {
   }
 }
 
-function emitFromStation(st, mat, batch) {   // (batch: the rest of a batch coming out together, e.g. piano keys: they queue behind the first)
+// (batch: the rest of a batch coming out together, e.g. piano keys. Each takes the free place on
+// the belt nearest the chute, a piece's width clear of the rest; once the belt has no room left,
+// the others go on the floor: nothing ever piles up at the chute.)
+function emitFromStation(st, mat, batch) {
   const s = beltStart(st);
   const it = spawn(mat, s.x + s.dx * 8, s.dy < 0 ? st.body.y - 6 : s.dy > 0 ? s.y + 6 : st.cy + 6, 10,
                    Math.atan2(s.dy, s.dx) + rand(-0.5, 0.5), rand(90, 170), rand(160, 240));
   it.a = rand(-0.4, 0.4);
-  if (feedsOut(st, it) && (batch || chuteRoom(st))) beltAdd(st, it); else aimAtOpenFloor(it, st);   // (backed up to the chute: onto the floor)
+  const at = !feedsOut(st, it) ? null : batch ? beltFreeNear(st, 0) : chuteRoom(st) ? 0 : null;
+  if (at === null) aimAtOpenFloor(it, st);   // (no belt, or no room on it: onto the floor)
+  else if (!batch) beltAdd(st, it);
+  else { Object.assign(it, { state: 'belt', on: st, d: at, claimed: false, vx: 0, vy: 0, vz: 0, va: 0 }); placeOnBelt(it); }
   sfx.pop();
   return it;
 }
@@ -2256,7 +2265,7 @@ function finish(st, outMat, drop) {
   const raws = mergeRaws(used);
   for (const it of used) { removeItem(it); if (MATS[it.mat].raw) round.used++; }
   for (const k in st.parts) st.parts[k] = null;
-  st.clicks = 0;
+  st.clicks = 0; st.keysSent = 0;
   if (outMat === 'gbman') {   // the Oven: no piece comes out, but a gingerbread helper
     for (const e of elves) if (e.station === st && e.state === 'w_learn') learnStation(e, st.type);
     return hatchHelper(st, raws, drop);
@@ -2351,8 +2360,8 @@ function draftPlans(toy) {
 }
 // A wish for a toy the workshop can't make floats to the Machingeneer first (unless another wish for
 // that toy is there already: its plans will do for both). It takes DRAFT_STEPS steps of work to draft
-// the plans (a tap does a step at once), then out they all come, and the wish goes on to the Toy Bag.
-const DRAFT_STEPS = 5, DRAFT_STEP = 0.9;
+// the plans, one for each tap (it doesn't draft by itself), then out they all come, and the wish goes on to the Toy Bag.
+const DRAFT_STEPS = 5;
 // The toys of a kind about the workshop, made or part-way to the bag: loose, on a belt, in a
 // machine, in an elf's hands, or put by in the Gift hopper.
 const toysOnHand = toy => items.filter(it => it.state !== 'sucked' && (WHOLE_TOY[it.mat] === toy || MATS[it.mat].gift === toy)).length
@@ -2376,16 +2385,18 @@ function updateDrafts(m, dt) {
   while (m.drafts[0] && m.drafts[0].w.state === 'draft' && !m.drafts[0].steps && !draftPlans(m.drafts[0].toy).length) {
     const w = m.drafts.shift().w; Object.assign(w, { dest: 'bag', state: 'wait', delay: 0.3, sx: w.x, sy: w.y, held: true });
   }
-  const d = m.drafts[0];
-  if (!d || d.w.state !== 'draft') { m.draftT = 0; return; }
-  m.draftT = (m.draftT || 0) + dt;
-  if (m.draftT < DRAFT_STEP) return;
-  m.draftT = 0; d.steps++; m.anim = 1; sfx.draft();
-  if (d.steps < DRAFT_STEPS) return;
+}
+// One step of work on the wish being drafted (a tap): false if there's none waiting on the table.
+function draftStep(m) {
+  const d = (m.drafts || [])[0];
+  if (!d || d.w.state !== 'draft') return false;
+  d.steps++; m.anim = 1; sfx.draft();
+  if (d.steps < DRAFT_STEPS) { hintEl.textContent = `Drafting the plans for ${toyName(d.toy)}: ${d.steps}/${DRAFT_STEPS} — keep tapping`; hintHoldUntil = performance.now() + HINT_HOLD * 2000; return true; }
   m.drafts.shift();
   const toks = draftPlans(d.toy);
   if (toks.length) { sendPlans(m, toks); sfx.learn(); hintEl.textContent = `Drafted! The plans for ${toyName(d.toy)}: ` + toks.map(planName).join(', ') + ' — drag each blueprint onto open floor to build it'; hintHoldUntil = performance.now() + HINT_HOLD * 4000; }
   Object.assign(d.w, { dest: 'bag', state: 'wait', delay: 0.3, sx: d.w.x, sy: d.w.y, held: true });   // off to the Toy Bag, as the sheets come out
+  return true;
 }
 function sendPlans(m, toks) {
   m.sent = m.sent || {}; m.queue = m.queue || [];
@@ -2394,7 +2405,10 @@ function sendPlans(m, toks) {
 }
 function mmTap(m) {
   const t = planNext();
-  if (m.drafts && m.drafts.length) { m.draftT = DRAFT_STEP; hintEl.textContent = `The Machingeneer is drafting the plans for ${toyName(m.drafts[0].toy)} — tap to hurry it along`; hintHoldUntil = performance.now() + HINT_HOLD * 2000; return; }
+  if (m.drafts && m.drafts.length) {   // a wish on the table: each tap is a step of drafting its plans
+    if (draftStep(m)) return;
+    hintEl.textContent = `A wish for ${toyName(m.drafts[0].toy)} is on its way to the Machingeneer — tap once it’s there to draft its plans`; hintHoldUntil = performance.now() + HINT_HOLD * 2000; return;
+  }
   if (!t) { m.shake = 1; sfx.reject(); hintEl.textContent = 'The Machingeneer has no blueprints to give out: the workshop has all it needs for now. Recycle a machine or a blueprint to get its sheet back'; }
   else { sendPlans(m, [t]); sfx.emit(520); hintEl.textContent = `Out comes the ${planName(t)}${t.startsWith('card:') ? ' card' : ' blueprint'} — drop a wish on the Machingeneer to pick out the plans for that toy`; }
   hintHoldUntil = performance.now() + HINT_HOLD * 3000;
@@ -2459,21 +2473,23 @@ function applyCard(st, it) {
   }
 }
 // --- Crates. Day 4's new machines arrive in crates, and so does every machine built from a
-// schematic. A crate needs BUILD_TAPS taps of work to unpack: from a player, or from an elf who
+// schematic. A crate needs buildTaps(o) taps of work (BUILD_TAPS; a one-tile crate, half that: its
+// planks are as thick as a big crate's, so it has only half as many) to unpack: from a player, or from an elf who
 // knows how ('crate': shown once, like any job, by unpacking a crate while they watch; a
 // mechanic on the Machingeneer knows already). Until then the machine does nothing:
 // nothing goes in and nothing comes out.
 const BUILD_TAPS = 10;
+const buildTaps = o => o.tw * o.th <= 1 ? BUILD_TAPS / 2 : BUILD_TAPS;
 function buildTap(o) {
   for (const e of elves) if (e.station === o && e.state === 'w_learn') learnStation(e, 'crate');   // apprentices saw how
   o.build.n++; o.hitAt = performance.now(); bustle(o);
   sfx.hammer();
-  if (o.build.n < BUILD_TAPS) return;
+  if (o.build.n < buildTaps(o)) return;
   o.build = null; o.anim = 1; o.shake = 0.4; sfx.learn();
   hintEl.textContent = `The ${machineName(o)} is built and ready to work`; hintHoldUntil = performance.now() + HINT_HOLD * 2500;
 }
 const sites = () => [...stations, ...hoppers].filter(o => o.build);
-const siteHelp = o => `${machineName(o)} — still in its crate (${o.build.n}/${BUILD_TAPS}): tap it to prise off a plank. Drop an elf on it and unpack it while they watch, and they’ll unpack every crate${mmachine() ? ' (a mechanic from the Machingeneer knows how already)' : ''}`;
+const siteHelp = o => `${machineName(o)} — still in its crate (${o.build.n}/${buildTaps(o)}): tap it to prise off a plank. Drop an elf on it and unpack it while they watch, and they’ll unpack every crate${mmachine() ? ' (a mechanic from the Machingeneer knows how already)' : ''}`;
 // Each tap does one step of the work. When the last step's done the finished piece stays on
 // show (its pips turn green), and one more tap sends it out. (Letter Reading's last step,
 // filing the letter away, is its send-off: its wish floats out there and then.)
@@ -2491,7 +2507,12 @@ function workStation(st) {
   if (st.mode === 'piano') return pianoWork(st);
   if (!isFull(st)) { st.shake = 1; sfx.reject(); return; }
   if (st.parts.in && st.parts.in.alive) { hopOut(st.parts.in); return; }   // (he's not staying to be boxed up)
-  if (st.clicks >= st.need && !st.complete) { bustle(st); finish(st, st.produce(st.parts, st)); return; }
+  if (st.clicks >= st.need && !st.complete) {
+    const made = st.produce(st.parts, st);
+    // several pieces (the piano keys): one comes out per tap, the last with what went in
+    if (Array.isArray(made) && made.length > 1) { emitFromStation(st, made[0]); st.keysSent = (st.keysSent || 0) + 1; st.anim = 1; bustle(st); return; }
+    bustle(st); finish(st, made); return;
+  }
   st.clicks++; st.anim = 1; bustle(st);
   sfx.work(st.type, st.clicks);
   if (st.clicks >= st.need) st.complete ? st.complete(st) : workReady(st);
@@ -2556,6 +2577,15 @@ function paintPots(st) {
   if (keyOnPaint(st) || line === 'keys') return [{ c: 'w', x: st.cx - 28, y: topY + 15 }, { c: 'k', x: st.cx + 28, y: topY + 15 }];
   return ['r', 'y', 'b'].map((c, i) => ({ c, x: st.cx - 28 + i * 28, y: topY + 15 }));
 }
+// The colour being put on has to suit the piece in the station: a piano key only its own colour,
+// sugar brown, anything else red, yellow or blue. A piece taken out half-painted (bumped out by
+// Rascal, or the station moved) leaves its colour behind: whatever goes in next starts afresh.
+function fitPaint(st) {
+  const it = st.parts.in;
+  if (!it || !st.color) return;
+  const ok = MATS[it.mat].key ? st.color === keyPaint(it.mat) : it.mat === 'sugar' ? st.color === 'n' : 'ryb'.includes(st.color);
+  if (!ok) { st.color = null; st.clicks = 0; }
+}
 // Nearest pot within reach (fingers get more slack; pots are 28px apart so it never overlaps).
 function potAt(st, p) {
   let best = null, bd = p.touch ? 22 : 14;
@@ -2572,6 +2602,7 @@ function paintClick(st, p) {
 // The colour a tap on the station (not a pot) paints, as an elf does it: the coat already
 // started, or else the next colour round the pots in turn (red, yellow, blue, red...).
 function nextPaint(st) {
+  fitPaint(st);
   if (keyOnPaint(st)) return keyPaint(st.parts.in.mat);
   if (sugarOnPaint(st)) return 'n';
   if (st.color) return st.color;
@@ -2579,6 +2610,7 @@ function nextPaint(st) {
   return c;
 }
 function paintTap(st, c) {
+  fitPaint(st);
   // painted all over: any tap now sends it out (whichever pot)
   if (st.color && st.clicks >= st.need) { const k = st.color; st.color = null; bustle(st); finish(st, paintedOf(st.parts.in.mat, k)); return; }
   if (st.color !== c) { st.color = c; st.clicks = 0; }
@@ -4009,6 +4041,7 @@ function danceBump(e, side) {
   // stations: what's loaded in pops back out
   for (const st of stations) {
     if (distToRect(e.x, e.y, st.body) > R) continue;
+    if (st.keysSent) { takeFinished(st); st.shake = 1; hit = true; continue; }   // (the rest of the keys, already cut)
     for (const k in st.parts) {
       const it = st.parts[k]; if (!it) continue;
       st.parts[k] = null;
@@ -4599,12 +4632,12 @@ function drawSite(o) {
   const b = o.body, n = o.build.n, saved = o.build;
   o.build = null; o.inCrate = true;   // the machine itself, underneath (its chute isn't fitted yet)
   try { o.kind === 'hopper' ? drawHopper(o) : drawStation(o); } finally { o.build = saved; o.inCrate = false; }
-  const bx = b.x - 3, by = b.y - 3, bw = b.w + 6, bh = b.h + 6, ph = bh / BUILD_TAPS;
+  const N = buildTaps(o), bx = b.x - 3, by = b.y - 3, bw = b.w + 6, bh = b.h + 6, ph = bh / N;
   const plank = i => ({ x: bx, y: by + i * ph, w: bw, h: ph });
   // the planks still on
   ctx.save();
-  ctx.beginPath(); for (let i = n; i < BUILD_TAPS; i++) { const q = plank(i); ctx.rect(q.x, q.y, q.w, q.h); } ctx.clip();
-  for (let i = n; i < BUILD_TAPS; i++) {
+  ctx.beginPath(); for (let i = n; i < N; i++) { const q = plank(i); ctx.rect(q.x, q.y, q.w, q.h); } ctx.clip();
+  for (let i = n; i < N; i++) {
     const q = plank(i);
     ctx.fillStyle = i % 3 === 0 ? '#c8945a' : i % 3 === 1 ? '#bd8950' : '#cf9c62'; ctx.fillRect(q.x, q.y, q.w, q.h);
     ctx.strokeStyle = '#a87440'; ctx.lineWidth = 0.8; ctx.beginPath();   // a little grain
@@ -4706,7 +4739,7 @@ function drawMMDecor(st, { topY, topH }) {
   roundRect(cx - 30, cy + 17, 60, 7, 3.5); ctx.fillStyle = '#c9ced8'; ctx.fill(); ctx.strokeStyle = '#0f2040'; ctx.lineWidth = 1.5; ctx.stroke();
   if (busy) { ctx.fillStyle = '#ffe36a'; ctx.beginPath(); ctx.arc(cx - 34, cy - 20, 3, 0, 7); ctx.fill(); }
   if (dr) {   // drafting: a pencil scribbling across the sheet, and a dot for each step of work done
-    const k = (st.draftT || 0) / DRAFT_STEP, px = cx - 26 + ((dr.steps + k) / DRAFT_STEPS) * 46, py = cy - 6 + Math.sin(performance.now() / 45) * 4;
+    const px = cx - 26 + (dr.steps / DRAFT_STEPS) * 46, py = cy - 6 + Math.sin(performance.now() / 45) * 4;
     ctx.save(); ctx.translate(px, py); ctx.rotate(-0.7);
     ctx.fillStyle = '#f4c542'; ctx.strokeStyle = '#3a2a10'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.rect(-2.5, -16, 5, 13); ctx.fill(); ctx.stroke();
@@ -4779,9 +4812,10 @@ function drawPaintDecor(st, { topY, topH }) {
     ctx.fillStyle = PAINT[p.c].top; ctx.fillRect(p.x - 10, p.y + 2, 20, 3);
     if (st.parts.in && !keyOnPaint(st) && !sugarOnPaint(st) && hovered === st && hoveredPot === p.c) { ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, 13, 10, 0, 0, 7); ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 2; ctx.stroke(); }
   }
+  fitPaint(st);
   if (st.parts.in) {
     drawMat(st.parts.in.mat, wx, wy - 2, 0.08);
-    if (st.color) { ctx.globalAlpha = st.clicks / st.need; drawMat(paintedOf(st.parts.in.mat, st.color), wx, wy - 2, 0.08); ctx.globalAlpha = 1; }
+    if (st.color && MATS[paintedOf(st.parts.in.mat, st.color)]) { ctx.globalAlpha = st.clicks / st.need; drawMat(paintedOf(st.parts.in.mat, st.color), wx, wy - 2, 0.08); ctx.globalAlpha = 1; }
   }
   if (st.anim > 0 && st.color) {
     const bx = wx - 16 + (1 - st.anim) * 32, by = wy - 6;
@@ -5460,8 +5494,8 @@ function drawBag() {
   const asked = Object.values(round.found).reduce((a, b) => a + b, 0);   // only the wishes read so far
   if (!santa || !santa.toy) plate(`Toy Bag ${bagTotal()}/${asked}`, cx, y + hh - 10, 92, '#540e15');
   const over = draggingOver(bagC);
-  if (over) highlight(x - 6, y - 30, w + 12, hh + 30, bagC.accepts(over.it));
-  else if (draggingOver(bag)) highlight(x - 6, y - 30, w + 12, hh + 30, true);
+  if (over) highlight(x - 6, y - 6, w + 12, hh + 6, bagC.accepts(over.it));
+  else if (draggingOver(bag)) highlight(x - 6, y - 6, w + 12, hh + 6, true);
 }
 
 // --- Item pictures. Drawing a piece from its shapes every frame (slabs, grain, stitching…) is
@@ -5694,8 +5728,10 @@ function drawElf(e) {
 
 // How many of each machine the workshop may have at once.
 const MAX_EACH = 2, MAX_CARDS = 2;   // (a pattern: its cards, counting the ones pinned up in machines)
-// (only ever one hopper of each material; turns are small fry: have plenty; and on the encores, one more of every machine)
-const maxOf = en => en.kind === 'hopper' ? 1 : en.kind === 'card' ? MAX_CARDS : (en.type === 'turn' ? 6 : MAX_EACH) + (round.n > MAX_LEVEL ? 1 : 0);
+// (only ever one hopper of each material, and one of each letter machine; turns are small fry: have a few;
+// and on the encores, one more of every other machine)
+const ONE_ONLY = ['opener', 'nicelist'];
+const maxOf = en => en.kind === 'hopper' ? 1 : en.kind === 'card' ? MAX_CARDS : ONE_ONLY.includes(en.type) ? 1 : (en.type === 'turn' ? 4 : MAX_EACH) + (round.n > MAX_LEVEL ? 1 : 0);
 const hopperName = mat => (MATS[mat].label || MATS[mat].name) + ' hopper';
 
 function drawBed() {
@@ -6156,7 +6192,7 @@ function draw(now) {
   for (const e of elves) if (e.state !== 'held' && e.state !== 'sleep' && e.state !== 'timeout') list.push([e.y, () => drawElf(e)]);
   if (deer) list.push([deer.y, () => drawDeer(now)]);
   list.sort((a, b) => a[0] - b[0]);
-  for (const [, fn] of list) fn();
+  for (const [, fn] of list) { ctx.save(); try { fn(); } catch (e) { frameFault(e); ctx.setTransform(view.dpr * view.s, 0, 0, view.dpr * view.s, view.dpr * view.ox, view.dpr * view.oy); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); ctx.save(); } ctx.restore(); }   // (after a fault: back to the room's clip, as draw() set it up)
   for (const it of items) if (it.state === 'tossed' || it.state === 'sucked') drawItem(it);
   drawWishes(now);
   drawBeltHandles();
@@ -6756,7 +6792,7 @@ function endDrag(e) {
   if (d.build && d.build.ok && e.type !== 'pointercancel' && !(d.build.late && performance.now() - d.lastOk.t > BUILD_GRACE)) {   // the schematic unfolds into its machine
     const g = d.build.g;
     removeItem(it); addMachine(g); g.build = { n: 0 }; clearElvesFromMachines(); sfx.place();
-    hintEl.textContent = `A ${machineName(g)} in its crate — tap it ${BUILD_TAPS} times to unpack it (or let an elf who knows how)`; hintHoldUntil = performance.now() + HINT_HOLD * 3500;
+    hintEl.textContent = `A ${machineName(g)} in its crate — tap it ${buildTaps(g)} times to unpack it (or let an elf who knows how)`; hintHoldUntil = performance.now() + HINT_HOLD * 3500;
     return;
   }
   if (c) { if (!deposit(it, c)) reject(it, c); return; }
@@ -7832,10 +7868,10 @@ const LEVELS = [
               chain('', 'cloth > @cutter:bear + stuffing > @sew > teddy > @boxer > @wrap > @bag'),
               chain('', 'sugar > @candy > candy'),
               chain('', 'cloth > @cutter:stocking + candy > @sew > stocking > @bag')] },
-  { title: 'The Big Night', add: ['mm', 'vacuum', 'stool'], quota: { ball: 24, bear: 8, set: 10, stocking: 8, car: 6, piano: 1, naughty: 8 },
-    bullets: [chain('', 'rubber > @press:tire > wheels'),
-              chain('', 'wood > @cutter:carbody > @paint + wheels > @assembly > car_r'),
-              chain('', 'wood > @cutter:pianokeys > @paint > @assembly > piano', 'one key at a time')] },
+  { title: 'The Big Night', add: ['mm', 'vacuum', 'stool'], quota: { ball: 24, bear: 8, set: 10, stocking: 8, car: 6, naughty: 8 },
+    bullets: [chain('', 'card_tire > @press'),
+              chain('', 'rubber > @press:tire > wheels'),
+              chain('', 'wood > @cutter:carbody > @paint + wheels > @assembly > car_r')] },
 ];
 const MAX_LEVEL = LEVELS.length;
 const levelDef = n => LEVELS[Math.min(n, MAX_LEVEL) - 1];
@@ -7864,6 +7900,7 @@ function levelQuota(n) {
   const extra = Math.max(0, n - MAX_LEVEL);   // encore levels after Christmas Eve keep growing
   if (n > MAX_LEVEL) q.gingerbread = 2;   // and wish for gingerbread friends (see GINGER)
   for (const k in q) q[k] += k === 'ball' ? 5 * extra : 2 * extra;
+  if (extra) q.piano = extra;   // and pianos: one on the first encore, a piano more each day after
   if (players === 1) for (const k in q) q[k] = Math.max(1, Math.ceil(q[k] * 2 / 3));
   else if (levelDef(n).duoLetters && n <= MAX_LEVEL) for (const k in q) q[k] *= levelDef(n).duoLetters;   // (two players, some days: more letters)
   return q;
@@ -8166,6 +8203,7 @@ function closeCard() {
 }
 // The day's card: a title, a few short bullets, and the countdown pinned up in the corner.
 const levelBullets = n => n > MAX_LEVEL ? ['an even longer Nice List',
+    chain('pianos:', 'wood > @cutter:pianokeys > @paint > @assembly > piano', 'one key at a time'),
     chain('gingerbread cookies:', 'sugar > @paint > brownsugar > @cutter:gingerbread > gbdough > @oven > cookie')]   // (that they hop out alive and help for a while is left as a surprise)
   : [...levelDef(n).bullets, ...(players === 1 && levelDef(n).solo && levelDef(n).solo.bullets || [])];
 // What today's card says right now: day one's opening has its own title and bullets.
@@ -8193,7 +8231,7 @@ function showMMTip(toy) {
   const html = [pic(wishSprite(toy).toDataURL(), 'a wish cloud'), pic(chainIcon('@mm'), 'Machingeneer'), ...plans.map(m => pic(chainIcon(m), MATS[m].name.split(' — ')[0]))]
     .map((img, i) => i === 0 ? `<span>${img}</span>` : `<span><span class="cj">${i === 2 ? '→' : i === 1 ? '→' : '+'}</span>${img}</span>`).join('');
   showCard('tip', `<h2>💭 A wish for something new!</h2>
-    <p style="margin:0 0 10px">The workshop can’t make ${toyName(toy)} yet, so the wish has gone to the <b>Machingeneer</b>. It’s drafting the plans: out come the blueprints for what’s missing (tap it to hurry it along). Drag each one onto open floor to build it — then the wish goes on to the Toy Bag.</p>
+    <p style="margin:0 0 10px">The workshop can’t make ${toyName(toy)} yet, so the wish has gone to the <b>Machingeneer</b>. Tap it to draft the plans, a step a tap: out come the blueprints for what’s missing. Drag each one onto open floor to build it — then the wish goes on to the Toy Bag.</p>
     <div class="todo"><span class="chain">${html}</span></div>
     <div class="cardBtns"><button id="nextBtn">Got it →</button></div>`);
   $('card').classList.add('intro');
@@ -8456,7 +8494,23 @@ window.addEventListener('keydown', e => { if (e.key === 'm' && !e.ctrlKey && !e.
 // Main loop
 // ---------------------------------------------------------------------------
 let last = 0;
+// Should anything go wrong in a frame (a bug), the game carries on: the frame is skipped, the
+// drawing state is put straight (an error part-way through drawing can leave the canvas clipped
+// or transformed), and the loop asks for the next frame as usual. Each different error is logged once.
+const faultsSeen = new Set();
+function frameFault(e) {
+  const k = String(e && e.stack || e);
+  if (!faultsSeen.has(k)) { faultsSeen.add(k); console.error('Elf Factory frame error:', e); }
+  for (let i = 0; i < 64; i++) ctx.restore();   // (unwind any save() left open: extra restores do nothing)
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+}
 function frame(now) {
+  let sleep = false;
+  try { sleep = frameStep(now); } catch (e) { frameFault(e); }
+  if (sleep) { loopAsleep = true; return; }
+  requestAnimationFrame(frame);
+}
+function frameStep(now) {
   // (never negative: a frame stamped a moment before the loop was woken would otherwise run time
   // backwards, and every fading wobble, shake and flare would grow instead of dying away)
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000 || 0)); last = now;
@@ -8499,8 +8553,7 @@ function frame(now) {
   draw(now);
   // Paused (and nothing being dragged): the picture can't change, so stop asking for frames
   // until the game resumes (wakeLoop) — the page then uses almost no CPU.
-  if (paused && !drags.size) { loopAsleep = true; return; }
-  requestAnimationFrame(frame);
+  return paused && !drags.size;
 }
 function wakeLoop() {
   if (!loopAsleep) return;
