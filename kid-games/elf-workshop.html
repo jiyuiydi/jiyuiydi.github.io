@@ -56,6 +56,16 @@
   .meter > div { height: 100%; width: 0%; border-radius: 6px; transition: width .2s, background .2s; }
   #quotaFill { background: #f2c94c; }
   .done { color: #8ee69a; }
+  .toy { white-space: nowrap; margin-left: 4px; }
+  .toy img { height: 1.6em; width: 1.6em; margin: -0.2em 2px -0.2em 0; vertical-align: middle; background: #ffffff38; border-radius: 5px; }   /* (light behind it: coal and pianos are dark) */
+  /* one line of chips and buttons over the back wall, never a second over the machines: if it's
+     tight, the Nice List folds onto two lines inside its own chip */
+  @media (min-width: 700px) {
+    #topbar { flex-wrap: nowrap; align-items: flex-start; }
+    #topbar .chip, .btns { flex: none; }
+    #topbar .chip.list { flex: 0 1 auto; min-width: 0; }
+    .btns { flex-wrap: nowrap; }
+  }
   .sideL { color: #c9a2f0; font-weight: 700; } .sideR { color: #7fe0a0; font-weight: 700; }
   button {
     touch-action: manipulation;
@@ -100,6 +110,13 @@
   #overlay table { margin: 0 auto 10px; border-collapse: collapse; font-size: 16px; }
   #overlay td { padding: 2px 10px; text-align: left; }
   #overlay td:last-child { text-align: right; }
+  #overlay .good { color: #1f8a3f; font-weight: 700; }   /* the tally: a number as good as it needs to be */
+  /* the options: a row each, its switch at the right */
+  #overlay .opts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; text-align: left; }
+  #overlay .opts button { display: flex; justify-content: space-between; align-items: center; gap: 24px; text-align: left; padding: 8px 14px; }
+  #overlay .opts small { display: block; font-size: 12px; opacity: .8; }
+  #overlay .opts b { min-width: 2.2em; text-align: right; }
+  @media (max-height: 560px) { #overlay .opts { display: grid; grid-template-columns: 1fr 1fr; } }   /* (a phone on its side: two across, so they fit without scrolling) */
   #overlay .sideL { color: #6a3d9a; } #overlay .sideR { color: #1f7a3f; }
   /* The day's tally: a highlight runs down it, and the rows that earned something for the tree
      get it in the reward column, with a pop and a burst of sparkles. */
@@ -186,11 +203,12 @@
   @media (orientation: portrait) and (pointer: coarse) { #rotate { display: block; animation: fadeAway 6s forwards; } }
   @keyframes fadeAway { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
   /* phones and small tablets: a slimmer top bar, icon-only buttons */
+  @media (max-width: 1750px) { .title, .wide, .meter, button .lbl { display: none; } }   /* (room for the whole Nice List on one line) */
   @media (max-width: 1000px), (max-height: 560px) {
     .title { display: none; }
     #topbar { gap: 5px; }
     .chip { font-size: 12px; padding: 3px 7px; gap: 5px; }
-    .meter { display: none; }
+    .meter, .wide { display: none; }
     button { font-size: 14px; padding: 4px 9px; border-bottom-width: 3px; }
     button .lbl { display: none; }
     .hint { font-size: calc(11px + 4pt); padding: 2px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -207,16 +225,15 @@
   <div id="topbar">
     <div class="title">Elf Factory</div>
     <div class="chip" id="dayChip"></div>
-    <div class="chip">🎁 Nice List <div class="meter"><div id="quotaFill"></div></div> <span id="quotaLabel"></span></div>
+    <div class="chip list"><div class="meter"><div id="quotaFill"></div></div> <span id="quotaLabel"></span></div>
     <div class="chip" id="sideChip"></div>
-    <div class="chip">Clutter <div class="meter"><div id="clutterFill"></div></div> <span id="clutterLabel">Tidy</span></div>
+    <div class="chip"><span class="wide">Clutter</span> <div class="meter"><div id="clutterFill"></div></div> <span id="clutterLabel">Tidy</span></div>
     <div class="btns">
     <button id="offBtn" title="Take every elf off its machine (cleanup, Toy Bag and Gift hopper elves keep going)">🏠<span class="lbl"> Elves off machines</span></button>
     <button id="loadBtn">🎅 Call Santa now</button>
-    <button id="musicBtn" title="Music on/off (M)">🔇<span class="lbl"> Music</span></button>
-    <button id="gridBtn" title="Show the floor grid (G)">#<span class="lbl"> Grid</span></button>
     <button id="fitBtn" title="Zoom back out to the whole workshop">🔍<span class="lbl"> Whole room</span></button>
     <button id="fsBtn" title="Full screen">⛶<span class="lbl"> Full screen</span></button>
+    <button id="setBtn" title="Options">⚙️<span class="lbl"> Options</span></button>
     <button id="pauseBtn" title="Pause (Esc)">⏸</button>
     </div>
   </div>
@@ -242,21 +259,19 @@ const screenCtx = ctx;   // (draw() starts every frame back on it: a sprite that
 let view = { s: 1, ox: 0, oy: 0, dpr: 1 };
 let loopAsleep = false;   // true while paused: no frames are being drawn (see frame / wakeLoop)
 
-// The room fits between the top bar and the hint line. Pinching (or the mouse wheel) zooms
+// The room fits the whole screen: the top bar lies over the back wall (just decoration), and the
+// hint line over the front of the floor while it's showing. Pinching (or the mouse wheel) zooms
 // in up to CAM_MAX; dragging empty floor then pans. cam.z is the zoom over the fitted size.
 const cam = { z: 1 }, CAM_MAX = 3;
-let fitS = 1, region = { top: 44, bottom: 600 };
+let fitS = 1, region = { top: 0, bottom: 600 };
 function resize() {
   // (capped at 2: a 3× phone screen would paint over twice the pixels for barely any extra sharpness)
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
-  const bar = document.getElementById('topbar');
   const centre = view.s ? { x: (cw / 2 - view.ox) / view.s, y: ((region.top + region.bottom) / 2 - view.oy) / view.s } : null;
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
-  // on a short screen the bar may overlap the back wall (just decoration) to give the floor more room
-  const barBottom = bar ? bar.offsetTop + bar.offsetHeight + 4 : 44;
-  region = { top: ch < 560 ? Math.min(barBottom, 34) : Math.max(30, barBottom), bottom: ch - (ch < 560 ? 20 : 30) };
+  region = { top: 0, bottom: ch };
   fitS = Math.min(cw / W, (region.bottom - region.top) / H);
   const s = fitS * cam.z;
   view = { s, ox: centre ? cw / 2 - centre.x * s : 0, oy: centre ? (region.top + region.bottom) / 2 - centre.y * s : 0, dpr };
@@ -537,18 +552,18 @@ function stockingPath() {
 
 // Cardstock patterns with a dashed outline of what they make. Each one pins onto one
 // kind of machine; 'from' holds a pattern back until the level that needs it.
-const CAR_LEVEL = 5;   // Christmas Eve: every wish is on the list
+const CAR_LEVEL = 5, PIANO_LEVEL = 6, GINGER_LEVEL = 7;   // the days toy cars, pianos (Christmas Eve) and gingerbread (the encores) are first wished for
 const PATTERNS = {
   ball:     { name: 'Ball',       machine: 'press' },
-  tire:     { name: 'Wheels',     machine: 'press', from: CAR_LEVEL },
+  tire:     { name: 'Wheels',     machine: 'press', news: CAR_LEVEL },   // (on the menu from the start, so a new Rubber Stamp has something to choose; news: the day it's first needed)
   bear:     { name: 'Teddy bear', machine: 'cutter' },
   stocking: { name: 'Stocking',   machine: 'cutter' },
   carbody:  { name: 'Car body',   machine: 'saw', from: CAR_LEVEL },
-  pianokeys: { name: 'Piano keys', machine: 'saw', from: CAR_LEVEL + 1 },   // pianos: the encores (too much on Christmas Eve, with cars new too)
+  pianokeys: { name: 'Piano keys', machine: 'saw', from: PIANO_LEVEL },
   blockset: { name: 'Block set',  machine: 'assembly' },
   car:      { name: 'Toy car',    machine: 'assembly', from: CAR_LEVEL },
-  piano:    { name: 'Piano',      machine: 'assembly', from: CAR_LEVEL + 1 },
-  gingerbread: { name: 'Gingerbread cookie', machine: 'cutter', from: CAR_LEVEL + 1 },   // the encores (CAR_LEVEL is Christmas Eve)
+  piano:    { name: 'Piano',      machine: 'assembly', from: PIANO_LEVEL },
+  gingerbread: { name: 'Gingerbread cookie', machine: 'cutter', from: GINGER_LEVEL },
 };
 // A gingerbread man's outline, about 24 tall (feet at y 11.5, head top at -13.5), centred.
 function gbPath() {
@@ -624,7 +639,7 @@ function drawTemplate(kind, x, y, sc = 1, a = 0) {
 }
 // The dashed blueprint of what a pattern makes, centred on the origin (about 28×30), without its card.
 function patternShape(kind) {
-  if (kind === 'bear') { ctx.scale(0.95, 0.95); bearSilhouette('#e3ecf8', '#2f5fa8'); }
+  if (kind === 'bear') { ctx.scale(0.95, 0.95); ctx.setLineDash([3, 2]); bearSilhouette('#e3ecf8', '#2f5fa8'); ctx.setLineDash([]); }
   else if (kind === 'stocking') { ctx.translate(-2, 0); stockingPath(); dashedOutline(); }
   else if (kind === 'ball') { ctx.beginPath(); ctx.arc(0, 0, 11, 0, 7); dashedOutline(); ctx.fillStyle = '#2f5fa855'; ctx.fillRect(-11, -3, 22, 6); }
   else if (kind === 'tire') { for (const [dx, dy] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) { ctx.beginPath(); ctx.arc(dx, dy, 5, 0, 7); dashedOutline(); ctx.beginPath(); ctx.arc(dx, dy, 2, 0, 7); ctx.strokeStyle = '#2f5fa8'; ctx.lineWidth = 1; ctx.stroke(); } }
@@ -1201,7 +1216,7 @@ function setMode(st, mode) {
 // tap on one sets it (see clickStation). Only patterns that need choosing are on it: the ones from
 // today on (PATTERNS[k].from) whose material another of them takes too. A pattern with a material
 // of its own (brown sugar: gingerbread) sets itself when that goes in, and so does the only one there
-// is (the Saw on Christmas Eve, before pianos), so then there's no menu at all. The Assembly Table
+// is (the Saw, the day before pianos), so then there's no menu at all. The Assembly Table
 // has no menu: the first part put on it says what it's making.
 const hasMenu = st => !!st.modes && !st.freshLook;
 const inMenu = st => hasMenu(st) && !st.mode;
@@ -1415,7 +1430,7 @@ const tree = { ...placed({ tx: 1, ty: ROWS - 2, tw: 2, th: 1 }),   // two tiles 
                kind: 'tree', name: 'Christmas Tree', twinkle: 0, hung: [], lit: [], snow: 0, star: false,
                help: 'Christmas tree — drag it anywhere you like. Tap it to make the lights dance (and to take a snowball back off it)! Earn the day’s bonuses for ornaments, light bulbs and snowballs to put on it' };
 tree.cx = tree.x + tree.w / 2; tree.cy = tree.y + tree.h / 2;
-// Christmas Eve's timeout stool, in the back-left corner. Drop Rascal on it
+// The timeout stool (from the day before Christmas Eve), in the back-left corner. Drop Rascal on it
 // and he sits there for TIMEOUT seconds (a countdown over his head), then sulks off back to
 // his usual mischief, pouting for POUT seconds. Every timeout makes him stick at a job a
 // little longer (see assignElf / e.focus), and halves the odds of his mischief: snatching
@@ -1440,9 +1455,15 @@ stool.cx = stool.x + stool.w / 2; stool.cy = stool.y + stool.h / 2;
 // one put there first, before any of his own pieces. (Tomorrow's snowman still has them, as the
 // floor still has its loose pieces; a workshop set out afresh or loaded from its save, neither.)
 const SNOW_DAY = 600, SNOW_HOLD_MAX = 6;
-const SNOW_PARTS = ['coal', 'coal', 'coal', 'carrot', 'coal'];
-const snowman = { ...placed({ tx: 2, ty: 2, tw: 1, th: 1 }), kind: 'snowman', name: 'Snowman', stay: true, melt: 0, taken: 0, bump: 0, held: 0,
-                  help: 'Snowman — the day’s clock (and he’ll hold up to six snowballs for you: drop them on him, tap him to get them back first): he melts as the day goes on, and when he’s a puddle the day is over, whether or not every wish came true (any that didn’t carry over to tomorrow, with a lump of coal on your record). Tap him for his coal buttons, his carrot nose (a reindeer treat) and his face. Drag him anywhere' };
+// The Options card can turn the time limit off: then he doesn't melt at all. Stood by the fireplace
+// (right in front of it or beside that, up to a tile away) he melts SNOW_FIRE times as fast.
+const SNOW_FIRE = 10;
+let snowClock = true;
+try { snowClock = localStorage.getItem('elfSnowClock') !== 'off'; } catch (e) {}
+const byTheFire = () => snowman.tx >= fireplace.tx - 1 && snowman.tx <= fireplace.tx + fireplace.tw && snowman.ty <= fireplace.ty + fireplace.th + 1;
+const meltRate = () => !snowClock ? 0 : byTheFire() ? SNOW_FIRE : 1;
+const snowman = { ...placed({ tx: 2, ty: 2, tw: 1, th: 1 }), kind: 'snowman', name: 'Snowman', stay: true, melt: 0, buttons: 3, nose: true, face: true, bump: 0, held: 0,
+                  help: 'Snowman — the day’s clock (and he’ll hold up to six snowballs for you: drop them on him, tap him to get them back first): he melts as the day goes on, and when he’s a puddle the day is over, whether or not every wish came true (any that didn’t carry over to tomorrow, with a lump of coal on your record). Tap him for his coal buttons, his carrot nose (a reindeer treat) and his face. Drag him anywhere, but by the fire he melts ten times as fast' };
 snowman.cx = snowman.x + snowman.w / 2; snowman.cy = snowman.y + snowman.h / 2;
 
 const obstacles = [...bins, bag, cocoa, bed, tree, snowman];
@@ -1459,6 +1480,9 @@ function computeBody(o) {
     : o.kind === 'bag' ? 0 : o.kind === 'stool' ? 16 : o.kind === 'snowman' ? 88 : o.kind === 'tree' ? 96 : o.kind === 'bed' ? 44 : o.kind === 'bin' ? 14 : 0;
   o.body = { x: o.x + 2, y: o.y - rise, w: o.w - 4, h: o.h + rise };
   o.foot = { x: o.x + 2, y: o.y, w: o.w - 4, h: o.h };
+  // What a tap or a drop counts on: the body, but for the Rubber Stamp just its table (its pillars and
+  // ram stand up over the floor behind, which can still be reached).
+  o.hit = o.type === 'press' ? { ...o.body, y: o.y - (o.ht - 6), h: o.h + o.ht - 6 } : o.body;
 }
 obstacles.forEach(computeBody);
 
@@ -1491,7 +1515,7 @@ const onAnyBody = (o, p) => bodiesOf(o).some(b => inBox(p, b.x, b.y, b.w, b.h));
 // a whole tile at a time (hoppers pour downward, stations sideways). Whatever the
 // machine makes rides the belt, and the belt drops it into the machine at its far end
 // as soon as that machine has room; until then pieces queue up behind each other, back to
-// the chute, where one more can wait: past that, what comes out tumbles onto the floor. A belt that doesn't run into anything drops pieces off its end.
+// the chute, and then the machine keeps its next piece till there's room (see outBlocked). A belt that doesn't run into anything drops pieces off its end.
 // A belt can bridge across another belt; one that ends on another belt merges into it. A loose
 // piece lying on a belt gets picked up. Belts stop at walls, machines and Santa's landing pad;
 // machines can't be put down on a belt, but elves just step over them.
@@ -1581,10 +1605,11 @@ function couldAccept(c, it) {
   return activeSlots(o).some(k => o.slots[k](it.mat, o));
 }
 // Where a new piece out of this machine goes: onto its belt, or straight into the machine
-// its chute touches (if that machine could take it). Otherwise it lands on the floor.
+// its chute touches (if that machine could take it), or the belt passing in front of its chute. Otherwise it lands on the floor.
 const feedsOut = (o, it) => {
   if (o.belt && o.belt.len) return true;
-  return beltEnds(o).some(c => couldAccept(c, it));
+  const ends = beltEnds(o);
+  return ends.length ? ends.some(c => couldAccept(c, it)) : !!beltMerge(o);
 };
 const beltItems = o => items.filter(i => i.state === 'belt' && i.on === o);
 function beltPos(o, d) {
@@ -1593,8 +1618,27 @@ function beltPos(o, d) {
 }
 // Is there room at the chute end for one more piece? (No piling up: when the belt's backed up
 // right to the chute, or the machine the chute feeds directly is busy with one already waiting,
-// the next piece out lands on the floor instead.)
+// the next piece has to wait: see outBlocked.)
 const chuteRoom = o => !beltItems(o).some(i => i.d < BELT_GAP);
+// Nothing comes out of a machine whose way out is backed up: its belt full right to the chute, or the
+// machine its chute feeds directly (one that could use the piece) busy with another already waiting.
+// It keeps the piece till there's room. With no belt, and nothing at the chute that could take the
+// piece, it just drops on the floor. Dragging a machine empties it onto the floor either way.
+const outBlocked = (o, mat) => feedsOut(o, { mat, state: 'floor' }) && !chuteRoom(o);
+function sayBlocked(o) {
+  o.shake = 1; sfx.reject();
+  hintEl.textContent = `The ${machineName(o)} can’t send anything out: its way out is backed up. Clear some room first`;
+  hintHoldUntil = performance.now() + HINT_HOLD * 3000;
+}
+// What the next tap would send out of a station (null: that tap's just work), and whether it can't.
+function nextOut(st) {
+  if (st.build) return null;
+  if (st.vacuum) return st.fill ? 'trashbag' : null;
+  if (st.mode === 'piano') return st.parts.key && pianoNextPos(st, st.parts.key.mat) === 'frame' ? 'piano' : null;
+  const m = [].concat(finishedMat(st))[0];
+  return m === 'gbman' ? 'cookie' : m || null;
+}
+function sendBlocked(st) { const m = nextOut(st); return !!m && outBlocked(st, m); }
 // A new piece lands at the chute end, behind whatever is already queued there.
 function beltAdd(o, it) {
   const minD = Math.min(Infinity, ...beltItems(o).map(i => i.d));
@@ -1683,7 +1727,7 @@ function updateTurns(dt) {
       ahead = it.tt;
       it.x = o.cx; it.y = o.cy;   // (for anything that asks where it is)
       if (it.tt < 1 || it !== inside[0]) continue;
-      if (beltLen(o) || beltTarget(o)) {   // out onto the belt (or straight into the next machine)
+      if (beltLen(o) || beltTarget(o) || beltMerge(o)) {   // out onto the belt (or straight into the next machine)
         if (!beltItems(o).some(i => i.d < BELT_GAP)) { beltAdd(o, it); ahead = Infinity; }
         continue;
       }
@@ -1713,8 +1757,10 @@ function refitBelt(o) {
 }
 // A belt that ends on (or right against) another belt running across it merges into it:
 // its pieces ride on to where the two meet and step across. Where along each belt that is.
+// A chute with no belt of its own pours onto a belt that crosses right in front of it the same way (over
+// a short slide: see drawSlide). The belt is within the first tile out, whichever way the chute faces.
 function beltMerge(o) {
-  const n = beltLen(o); if (!n) return null;
+  const n = beltLen(o); if (o.build || (o.noOut && !o.fire)) return null;
   const s = beltStart(o), oy = s.y + (s.dx ? 6 : 0);
   let best = null;
   for (const m of beltOwners()) {
@@ -1723,7 +1769,7 @@ function beltMerge(o) {
     // o's line meets m's line: how far along o, and how far along m
     const d = s.dx ? (ms.x - s.x) * s.dx : (my - oy) * s.dy;
     const md = s.dx ? (oy - my) * ms.dy : (s.x - ms.x) * ms.dx;
-    if (d < (n - 1) * T - 4 || d > n * T + BELT_W / 2 + 4) continue;   // only at the far end (elsewhere it's a bridge)
+    if (n ? d < (n - 1) * T - 4 || d > n * T + BELT_W / 2 + 4 : d < 0 || d > T + 2) continue;   // only at the far end (elsewhere it's a bridge)
     if (md < 0 || md > m.belt.len * T - BELT_END) continue;
     if (!best || d < best.d) best = { m, d, md };
   }
@@ -1753,7 +1799,7 @@ function beltPickups() {
 function updateBelts(dt) {
   beltPickups();
   for (const o of [...hoppers, ...stations]) {
-    if (o.type === 'mm' && !(o.runT > 0)) continue;   // (it only runs while printing)
+    if (o.type === 'mm' && beltLen(o) && !(o.runT > 0)) continue;   // (it only runs while printing)
     const queued = beltItems(o);
     if (!beltLen(o) && !queued.length) continue;
     // A held hopper's belt stands still, once what's already on it has run as far as it can
@@ -1860,10 +1906,10 @@ function clearElvesFromMachines() {
     if (e.home && elfBlocked(e.home.x, e.home.y)) e.home = null;   // its spot is built over: back to the landing
   }
 }
-const onBody = (o, p) => inBox(p, o.body.x, o.body.y, o.body.w, o.body.h);
+const onBody = (o, p) => inBox(p, o.hit.x, o.hit.y, o.hit.w, o.hit.h);
 
 // Anything you can drop a piece into (a little more forgiving than the tap area).
-const stationHit = (st, p) => inBox(p, st.body.x - 6, st.body.y - 4, st.body.w + 12, st.body.h + 6);
+const stationHit = (st, p) => inBox(p, st.hit.x - 6, st.hit.y - 4, st.hit.w + 12, st.hit.h + 6);
 const freeSlot = (st, it) => Object.keys(st.slots).find(k => !st.parts[k] && st.slots[k](it.mat, st));
 const activeSlots = st => st.modeSlots ? st.modeSlots[st.mode] : Object.keys(st.slots);
 const isFull = st => activeSlots(st).every(k => st.parts[k]);
@@ -1884,8 +1930,8 @@ const binCs = bins.map(b => ({
   obj: b, accepts: it => !MATS[it.mat].keep, hit: p => inBox(p, b.x - 6, b.y - 20, b.w + 12, b.h + 22),
 }));
 // The snowman's hands: a snowball dropped anywhere on him (arms and all) goes into them. His own
-// coal and carrot go back on too, the last one taken off first (face, nose, then the buttons).
-const snowPartBack = m => snowman.taken > 0 && snowman.melt < 1 && m === SNOW_PARTS[snowman.taken - 1];
+// coal and carrot go back on too, in any order (coal: his face first, if that's gone, then the buttons).
+const snowPartBack = m => snowman.melt < 1 && (m === 'carrot' ? !snowman.nose : m === 'coal' && (!snowman.face || snowman.buttons < 3));
 const snowmanC = { obj: snowman, accepts: it => isSnowball(it) ? snowman.held < SNOW_HOLD_MAX : snowPartBack(it.mat),
                    hit: p => inBox(p, snowman.cx - 40, snowman.body.y - 20, 80, snowman.body.h + 20) };
 // Rascal: a snowball dropped on him hits him, just as his hit the other elves (see snowballHit).
@@ -1946,9 +1992,15 @@ function ejectMachine(o) {
   }
   if (o.relay) for (const it of turnItems(o)) spillTurn(it, o);
   o.clicks = 0;
-  // an emptied Assembly Table goes back to its plain look (unless there's a piano part-built on it:
-  // the keys already fitted stay, and so does the piano pattern)
-  if (o.freshLook && !(o.piano && o.piano.n)) makeFresh(o);
+  if (o.piano && o.piano.n) {   // a piano part-built: every key fitted so far comes back off (the first with the wood they're all made of)
+    o.piano.filled.forEach((pos, i) => {
+      const it = spawn(pianoBlack(pos) ? 'key_black' : 'key_white', o.cx + rand(-30, 30), Math.min(H - 14, o.y + o.h + 12), 20, Math.PI / 2 + rand(-1.3, 1.3), rand(40, 170), rand(110, 200));
+      if (!i) it.raws = o.piano.raws;
+    });
+    o.piano = null;
+  }
+  // an emptied Assembly Table goes back to its plain look
+  if (o.freshLook) makeFresh(o);
 }
 function removeMachine(o) {
   clearBelt(o);
@@ -2135,6 +2187,7 @@ const letterWishes = L => L.naughty ? ['naughty'] : [L.toy, L.stocking && 'stock
 // hover there until a matching gift goes in the bag (or is already waiting in it).
 const wishes = [];
 const WISH_ICON = { ball: 'ball', bear: 'teddy', set: 'boxset', stocking: 'stocking', car: 'car_r', piano: 'piano', gingerbread: 'cookie', naughty: 'boxcoal' };
+const TOY_ICON = k => k === 'naughty' ? 'coal' : WISH_ICON[k];   // (in the top bar and the Gift hopper: a naughty box shows what's in it, too)
 function makeWish(toy, st, delay) {
   const sx = st.cx, sy = st.body.y + 14;
   wishes.push({ toy, x: sx, y: sy, sx, sy, t: 0, delay, state: 'wait', seed: Math.random(), dur: 0 });
@@ -2288,29 +2341,32 @@ function takeFromHopper(h, it) {
   sfx.emit(MATS[h.mat].pitch); bustle(h);
   return true;
 }
-// (The Gift hopper sends out the gift most wished for, or the one given.)
+// (The Gift hopper sends out the gift most wished for, or the one given.) True if something came out.
 function emitHopper(h, quiet = false, giftMat = null) {
   if (!hopperHas(h)) {
     if (!quiet) { sfx.reject(); hintEl.textContent = h.letters ? 'No letters waiting in the Letters hopper — the sleigh brings more at the end of the day'
       : h.gifts ? 'The Gift hopper is empty — drop a spare gift (or a naughty box) in to keep it for later'
       : h.fire ? 'No more coal today — toss a spare lump back on the fire to reuse it'
       : `The ${hopperName(h.mat)} is empty for today — drop spare ${(MATS[h.mat].label || MATS[h.mat].name).toLowerCase()} back in to reuse it`; hintHoldUntil = performance.now() + HINT_HOLD * 2500; }
-    return;
+    return false;
   }
+  if (h.gifts) giftMat = giftMat || pickGift(h, giftsOnTheWay());
+  if (outBlocked(h, giftMat || h.mat)) { if (!quiet) sayBlocked(h); return false; }
   const s = beltStart(h);
   const at = [s.x + s.dx * 6, s.dy < 0 ? h.body.y - 6 : s.dy > 0 ? s.y + 4 : s.y - 4, s.dy > 0 ? 18 : 26,
         Math.atan2(s.dy, s.dx) + rand(-0.5, 0.5), rand(130, 270), rand(120, 260)];
   let it;
-  if (h.gifts) it = unstashGift(h, giftMat || pickGift(h, giftsOnTheWay()), ...at);
+  if (h.gifts) it = unstashGift(h, giftMat, ...at);
   else { it = spawn(h.mat, ...at); takeFromHopper(h, it); }
-  const fed = feedsOut(h, it) && chuteRoom(h);   // (backed up to the chute: it tumbles onto the floor)
+  const fed = feedsOut(h, it);   // (there's room: see outBlocked)
   if (h.halted || !fed) aimAtOpenFloor(it, h);
   if (h.halted || !feedsOut(h, it)) it.setOut = true;   // (put out on the floor on purpose: see strayFor)
   if (h.halted) {   // its elf is holding it back: the piece pops out onto the floor, not the belt
     if (!quiet) { hintEl.textContent = `The ${hopperName(h.mat)}’s elf is holding back — there’s enough ${(MATS[h.mat].label || MATS[h.mat].name).toLowerCase()} out for today’s Nice List, so its belt is stopped`; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
-    return;
+    return true;
   }
   if (fed) beltAdd(h, it);
+  return true;
 }
 
 // A piece popping loose out of a chute flies on the angle it was given, unless a machine
@@ -2403,7 +2459,7 @@ const PLAN_CHAIN = {
 };
 const BAG_CHAIN = ['opener', 'nicelist', 'boxer', 'wrap'];
 // Every sheet the Machingeneer deals in (an Oven, like its pattern, only once there's gingerbread to bake).
-const PLAN_FROM = { oven: CAR_LEVEL + 1 };
+const PLAN_FROM = { oven: GINGER_LEVEL };
 const PLAN_CATALOGUE = [...new Set([...PLAN_HOPPERS.map(m => 'hopper:' + m), ...Object.values(PLAN_CHAIN).flat(), ...BAG_CHAIN, 'vacuum', 'turn'])];
 const planFrom = tok => PLAN_FROM[tok] || 0;
 const mmachine = () => stations.find(s => s.type === 'mm');
@@ -2519,6 +2575,7 @@ function mmTap(m) {
     hintEl.textContent = `A wish for ${toyName(m.drafts[0].toy)} is on its way to the Machingeneer — tap once it’s there to draft its plans`; hintHoldUntil = performance.now() + HINT_HOLD * 2000; return;
   }
   if (!t) { m.shake = 1; sfx.reject(); hintEl.textContent = 'The Machingeneer has no blueprints to give out: the workshop has all it needs for now. Recycle a machine or a blueprint to get its sheet back'; }
+  else if (m.queue && m.queue.length && m.stuckT > 1) { sayBlocked(m); return; }   // (stuckT: how long a sheet's been waiting to get out)
   else { sendPlans(m, [t]); sfx.emit(520); hintEl.textContent = `Out comes the ${planName(t)} blueprint — drop a wish on the Machingeneer to pick out the plans for that toy`; }
   hintHoldUntil = performance.now() + HINT_HOLD * 3000;
 }
@@ -2554,6 +2611,9 @@ function updateMM(dt) {
   if (!m.queue || !m.queue.length) return;
   m.printT = (m.printT || 0) - dt;
   if (m.printT > 0) return;
+  // no way out: the sheets wait (and the belt runs on, if that's what it takes to make room)
+  if (outBlocked(m, m.queue[0])) { m.stuckT = (m.stuckT || 0) + dt; m.runT = Math.max(m.runT || 0, 0.1); return; }
+  m.stuckT = 0;
   m.printT = 0.55; m.runT = 0.55;
   const it = emitFromStation(m, m.queue.shift());
   it.a = rand(-0.2, 0.2); m.anim = 1;
@@ -2574,7 +2634,7 @@ function mmTake(m, it) {
 // knows how ('crate': shown once, like any job, by unpacking a crate while they watch; a
 // mechanic on the Machingeneer knows already). Until then the machine does nothing:
 // nothing goes in and nothing comes out.
-const BUILD_TAPS = 10;
+const BUILD_TAPS = 4;
 const buildTaps = o => o.tw * o.th <= 1 ? BUILD_TAPS / 2 : BUILD_TAPS;
 function buildTap(o) {
   for (const e of elves) if (e.station === o && e.state === 'w_learn') learnStation(e, 'crate');   // apprentices saw how
@@ -2603,6 +2663,7 @@ function workStation(st) {
   if (st.mode === 'piano') return pianoWork(st);
   if (!isFull(st)) { st.shake = 1; sfx.reject(); return; }
   if (st.parts.in && st.parts.in.alive) { hopOut(st.parts.in); return; }   // (he's not staying to be boxed up)
+  if (sendBlocked(st)) { sayBlocked(st); return; }
   if (st.clicks >= st.need && !st.complete) {
     const made = st.produce(st.parts, st);
     // several pieces (the piano keys): one comes out per tap, the last with what went in
@@ -2663,6 +2724,7 @@ const pianoTakes = (st, m) => pianoNextPos(st, m) !== -1;
 function pianoWork(st) {
   const it = st.parts.key, p = st.piano;
   if (!it || !p) { st.shake = 1; sfx.reject(); return; }
+  if (sendBlocked(st)) { sayBlocked(st); return; }
   st.anim = 1; bustle(st);
   const pos = pianoNextPos(st, it.mat);
   if (pos === 'frame') {
@@ -2732,6 +2794,7 @@ function nextPaint(st) {
 function paintTap(st, c) {
   fitPaint(st);
   // painted all over: any tap now sends it out (whichever pot)
+  if (sendBlocked(st)) { sayBlocked(st); return; }
   if (st.color && st.clicks >= st.need) { const k = st.color; st.color = null; bustle(st); finish(st, paintedOf(st.parts.in.mat, k)); return; }
   if (st.color !== c) { st.color = c; st.clicks = 0; }
   st.paintMode = paintLine(st.parts.in.mat);   // (what it's painting now is what its elf fetches from here on)
@@ -2748,8 +2811,10 @@ function deposit(it, c) {
     it.popT = BOX_POP;
   }
   if (o === snowman && !isSnowball(it)) {   // a piece of him, back where it was
-    removeItem(it); snowman.taken--; snowman.bump = 0.6; sfx.place();
-    hintEl.textContent = it.mat === 'carrot' ? 'His carrot nose, back on' : snowman.taken === SNOW_PARTS.length - 1 ? 'His face, back on' : 'A coal button, back on';
+    removeItem(it); snowman.bump = 0.6; sfx.place();
+    if (it.mat === 'carrot') { snowman.nose = true; hintEl.textContent = 'His carrot nose, back on'; }
+    else if (!snowman.face) { snowman.face = true; hintEl.textContent = 'His face, back on'; }
+    else { snowman.buttons++; hintEl.textContent = 'A coal button, back on'; }
     hintHoldUntil = performance.now() + HINT_HOLD * 2000;
     return true;
   }
@@ -2829,6 +2894,7 @@ function reject(it, c) {
   // A try at the recycle bin, even with something that can't go in, shows an apprentice there the job
   // (what they learn is to throw away only what may be thrown away).
   if (o.kind === 'bin') for (const e of elves) if (e.station === o && e.state === 'w_learn') learnStation(e, 'bin');
+  if (o.kind === 'station' && inMenu(o) && !o.build && menuModes(o).some(k => MODE_TAKES[o.type](k, it.mat))) { hintEl.textContent = `First tap a pattern to choose what this ${o.name} makes`; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
   if (o.kind === 'bin' && (isDeco(it) || it.mat === 'treestar')) { hintEl.textContent = 'Not in the recycle bin! Hang it on the Christmas tree 🎄'; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
   else if (o === bag && bagGift(it.mat)) { hintEl.textContent = `No child has wished for that yet — ${isPlaced(giftHopper) ? 'keep it in the Gift hopper' : 'leave it on the floor'} until a letter asks for one`; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
   else if (o === bag) { hintEl.textContent = 'Only wrapped gifts (and candy stockings) go in the Toy Bag'; hintHoldUntil = performance.now() + HINT_HOLD * 3000; }
@@ -2965,7 +3031,7 @@ const ELF_NAMES = ['Jingle', 'Tinsel', 'Sprout', 'Pip', 'Holly', 'Nutmeg', 'Clov
                    'Sugarplum', 'Mittens', 'Frost', 'Peppermint', 'Snowdrop', 'Jolly', 'Juniper', 'Bramble'];
 // The crew at the start of level n (ELF_CREW[n]; there's no level 0): one on the first day (who rides
 // in on the sleigh with the first letters: see startDelivery), then 5, 9 (one of them the naughty elf),
-// 11 and 13 on Christmas Eve (and the encores).
+// 11 and 13 from the day before Christmas Eve on.
 const ELF_CREW = [0, 1, 5, 9, 11, 13];
 const elfCount = n => ELF_CREW[Math.min(n, ELF_CREW.length - 1)];
 // The naughty elf, Rascal, rides in with the crew for level 3: white hat, grey clothes. His
@@ -3033,7 +3099,7 @@ const helpers = () => elves.filter(e => e.ginger);
 // A helper dropped on an empty Box Station by hand does the same.
 const PRETEND = [4, 10], BOX_POP = 0.45;   // seconds he keeps it up; seconds in the box
 function playsCookie(st) {
-  return (beltLen(st) > 0 || beltTargets(st).some(t => !t.build && (t.type === 'boxer' || t.relay))) && chuteRoom(st);
+  return (beltLen(st) > 0 || (!beltTarget(st) && !!beltMerge(st)) || beltTargets(st).some(t => !t.build && (t.type === 'boxer' || t.relay))) && chuteRoom(st);
 }
 const boxHolding = it => stations.find(o => Object.values(o.parts).includes(it)) || null;
 // The game's up: he jumps to his feet, and lands on open floor beside where he was.
@@ -3475,7 +3541,7 @@ function beltBlocker(st) {
     const q = beltItems(o); if (!q.length) continue;
     const front = q.reduce((a, b) => b.d > a.d ? b : a);
     if (front.d < Math.max(0, beltLen(o) * T - BELT_END) - 0.5 || beltTaker(o, front) || wants(st, front.mat)) continue;
-    if (q.some(i => i !== front && wants(st, i.mat)) || (o.kind === 'hopper' && !o.gifts && hopperHas(o) && wants(st, o.mat))) return { it: front, o };
+    if (q.some(i => i !== front && wants(st, i.mat)) || feedNet(st).some(u => u.kind === 'station' && nextOut(u) && wants(st, nextOut(u)) && sendBlocked(u)) || (o.kind === 'hopper' && !o.gifts && hopperHas(o) && wants(st, o.mat))) return { it: front, o };
   }
   return null;
 }
@@ -3541,7 +3607,7 @@ function feedNet(st) {
       if (!seen.has(o) && beltTargets(o).includes(tgt)) add(o);
   };
   const merges = into => {   // belts that end on this one's belt
-    for (const o of beltOwners()) if (!seen.has(o) && beltMerge(o)?.m === into) add(o);
+    for (const o of [...hoppers, ...stations]) if (!seen.has(o) && (beltLen(o) || !beltEnds(o).length) && beltMerge(o)?.m === into) add(o);
   };
   visit(st);
   return net;
@@ -3568,6 +3634,7 @@ function refreshClaims() {
 function workerPlan(e, now) {
   const st = e.station;
   e.spot = null;   // (done where they were: next time, whichever side is nearest then)
+  if (st.kind === 'station') e.jammed = false;
   if (st.build && !knowsJob(e, 'crate')) { e.state = 'w_learn'; return; }   // watching how a crate's unpacked
   if (st.type === 'mm' || e.crating) {   // unpacking: off to the nearest crate, if there is one
     let best = null, bd = Infinity;
@@ -3586,7 +3653,7 @@ function workerPlan(e, now) {
   if (!knowsJob(e, st.type)) { e.state = 'w_learn'; return; }
   if (st === giftHopper) {   // first, out with any gift a wish is waiting for; then collecting: the nearest loose spare, into the hopper
     const gm = giftToEject();
-    if (gm) { e.giftMat = gm; e.state = 'w_eject'; e.timer = 0.35; e.path = null; return; }
+    if (gm && !outBlocked(giftHopper, gm)) { e.giftMat = gm; e.state = 'w_eject'; e.timer = 0.35; e.path = null; return; }
     const it = nearestInput(e, st, now);
     if (it) { takeClaim(it, e); e.state = 'w_fetch'; e.stuckT = 0; e.lastX = e.x; e.lastY = e.y; e.path = null; }
     else { e.state = 'w_wait'; e.timer = 0.6; }
@@ -3615,7 +3682,7 @@ function workerPlan(e, now) {
     const coming = feeders.flatMap(beltMoving).filter(i => wants(st, i.mat));
     if (coming.length && activeSlots(st).length === 1) { e.state = 'w_wait'; e.timer = 0.4; return; }
     skip = new Set(coming.map(i => i.mat));
-    const h = feeders.find(o => o.kind === 'hopper' && !o.gifts && hopperHas(o) && !o.halted && !skip.has(o.mat) && wants(st, o.mat));
+    const h = feeders.find(o => o.kind === 'hopper' && !o.gifts && hopperHas(o) && !o.halted && !skip.has(o.mat) && wants(st, o.mat) && !outBlocked(o, o.mat));
     if (h) { e.hopper = h; e.state = 'w_remote'; e.timer = 0.35; return; }
   }
   // The Toy Bag's elf knows the Gift hopper: the gift most wished for (and not already on its
@@ -3623,7 +3690,7 @@ function workerPlan(e, now) {
   // there's nothing wanted lying nearer on the floor.
   e.hopper = null; e.giftMat = null;
   const gift = st === bag && hoppers.includes(giftHopper) ? pickGift(giftHopper, giftsOnTheWay(), true) : null;
-  if (gift && feedNet(bag).includes(giftHopper)) { e.hopper = giftHopper; e.giftMat = gift; e.state = 'w_remote'; e.timer = 0.35; return; }
+  if (gift && feedNet(bag).includes(giftHopper) && !outBlocked(giftHopper, gift)) { e.hopper = giftHopper; e.giftMat = gift; e.state = 'w_remote'; e.timer = 0.35; return; }
   const it = nearestInput(e, st, now, skip);
   if (it) { takeClaim(it, e); e.state = 'w_fetch'; e.stuckT = 0; e.lastX = e.x; e.lastY = e.y; e.path = null; return; }
   if (skip && skip.size) { e.state = 'w_wait'; e.timer = 0.4; return; }   // the rest is on its way
@@ -3803,7 +3870,7 @@ function elfBrain(e, dt, now) {
       e.timer -= dt;
       if (e.timer <= 0) {
         const gm = giftToEject();   // (still wanted, and still in there?)
-        if (gm) { emitHopper(giftHopper, true, gm); e.stamina = Math.max(0, e.stamina - STAMINA.tap); }
+        if (gm && emitHopper(giftHopper, true, gm)) e.stamina = Math.max(0, e.stamina - STAMINA.tap);
         e.giftMat = null; e.state = 'w_plan';
       }
       break;
@@ -3840,8 +3907,9 @@ function elfBrain(e, dt, now) {
       if (stray) { takeClaim(stray, e); e.spot = null; e.state = 'w_fetch'; e.jammed = false; e.stuckT = 0; e.lastX = e.x; e.lastY = e.y; e.path = null; break; }
       if (!hopperHas(h)) { e.feedT = 0.5; rest(0.5); break; }   // empty for today: wait (pieces put back refill it)
       if (h.halted) { e.feedT = 0.5; e.jammed = false; rest(0.5); break; }   // enough of it out for today's list: hold off
-      if (!beltLen(h) && !beltTarget(h)) {   // no belt to feed (and not chuting into a machine): tip it out, one by one, until there's enough out for today
-        emitHopper(h, true); e.tapT = 1; e.jammed = false;
+      if (!beltLen(h) && !beltTarget(h) && !beltMerge(h)) {   // no belt to feed (and not chuting into a machine): tip it out, one by one, until there's enough out for today
+        if (!emitHopper(h, true)) { e.jammed = true; e.feedT = 0.3; rest(0.3); break; }
+        e.tapT = 1; e.jammed = false;
         e.stamina = Math.max(0, e.stamina - STAMINA.tap);
         e.feedT = FEED.start * 0.6;
         break;
@@ -3850,8 +3918,8 @@ function elfBrain(e, dt, now) {
         e.feedGap = Math.min(FEED.max, (e.feedGap || FEED.start) * 1.1); e.feedT = 0.2; e.jammed = true;
         break;
       }
-      e.jammed = false;
-      emitHopper(h, true); e.tapT = 1;
+      if (!emitHopper(h, true)) { e.jammed = true; e.feedT = 0.3; rest(0.3); break; }
+      e.jammed = false; e.tapT = 1;
       e.stamina = Math.max(0, e.stamina - STAMINA.tap);
       e.feedGap = Math.max(FEED.min, (e.feedGap || FEED.start) * 0.85);   // flowing freely: a little quicker each time
       e.feedT = e.feedGap;
@@ -3864,8 +3932,7 @@ function elfBrain(e, dt, now) {
       if (e.timer <= 0) {
         const h = e.hopper, gm = e.giftMat; e.hopper = null; e.giftMat = null;
         if (h && hoppers.includes(h) && feedNet(e.station).includes(h) && !h.halted && hopperHas(h)) {
-          emitHopper(h, true, gm);
-          e.stamina = Math.max(0, e.stamina - STAMINA.tap);
+          if (emitHopper(h, true, gm)) e.stamina = Math.max(0, e.stamina - STAMINA.tap);
         }
         e.state = 'w_plan';
       }
@@ -3909,6 +3976,8 @@ function elfBrain(e, dt, now) {
       if (st.vacuum ? st.fill < VAC_CAP : !isFull(st)) { e.state = 'w_plan'; break; }
       e.timer -= dt;
       if (e.timer <= 0) {
+        e.jammed = !!sendBlocked(st);
+        if (e.jammed) { e.timer = 0.3; rest(0.3); break; }   // done, but there's no room for it to come out: wait
         e.timer = e.ginger ? 0.45 * GINGER.tap : 0.45; e.tapT = 1;   // (helpers work slowly)
         e.stamina = Math.max(0, e.stamina - STAMINA.tap);
         // blocks follow block-set demand; a car can be any colour
@@ -4211,7 +4280,7 @@ function danceSpot(e) {
 function jobNear(q) {
   let best = null, bd = T / 2;
   const spots = [...stations.filter(s => !s.noElf), ...hoppers.filter(h => !h.noElf), bag, ...binCs.filter(c => isPlaced(c.obj)).map(c => c.obj)];
-  for (const o of spots) { const b = o.body; if (!b) continue; const d = distToRect(q.x, q.y, b); if (d <= bd) { bd = d; best = o; } }
+  for (const o of spots) { const b = o.hit; if (!b) continue; const d = distToRect(q.x, q.y, b); if (d <= bd) { bd = d; best = o; } }
   return best;
 }
 const distToRect = (x, y, r) => Math.hypot(Math.max(r.x - x, 0, x - (r.x + r.w)), Math.max(r.y - y, 0, y - (r.y + r.h)));
@@ -4485,6 +4554,7 @@ function drawPadHoppers() {
 }
 
 let showGrid = false;
+try { showGrid = localStorage.getItem('elfGrid') === 'on'; } catch (e) {}
 function drawGrid() {
   ctx.strokeStyle = showGrid ? '#ffffff55' : '#ffffff10';
   ctx.lineWidth = 1; ctx.beginPath();
@@ -4559,7 +4629,7 @@ function drawGiftHopper(h) {
   ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'; ctx.font = `800 ${cols === 3 ? 10 : 12}px Andika, sans-serif`; ctx.lineJoin = 'round';
   grid.forEach(({ mat: m, n, cx, cy, cw, ch: chh }) => {
     if (m === next) { ctx.fillStyle = '#ffd84a55'; ctx.beginPath(); ctx.ellipse(cx, cy, cw * 0.46, chh * 0.44, 0, 0, 7); ctx.fill(); }
-    drawMat(WISH_ICON[bagGift(m)] || m, cx - 3, cy + 2, 0, sc);   // (shown unwrapped, so you can see what's in there)
+    drawMat(TOY_ICON(bagGift(m)) || m, cx - 3, cy + 2, 0, sc);   // (shown unwrapped, so you can see what's in there)
     if (hovered === h && hoveredGift === m) { roundRect(cx - cw / 2 + 1, cy - chh / 2 + 1, cw - 2, chh - 2, 4); ctx.strokeStyle = '#ffe36a'; ctx.lineWidth = 2; ctx.stroke(); }   // (a tap sends out one of these)
     const label = '×' + n, lx = cx + cw / 2 - 2, ly = cy + chh / 2 - 2;
     ctx.lineWidth = 3; ctx.strokeStyle = '#163222'; ctx.strokeText(label, lx, ly);
@@ -4782,6 +4852,7 @@ function vacSwallow(st, it) {
 }
 function vacuumTap(st) {
   if (!st.fill) { st.shake = 0.5; showHint(st, 2500); return; }   // nothing in it yet
+  if (sendBlocked(st)) { sayBlocked(st); return; }
   st.fill = 0; st.anim = 1; sfx.trash();
   emitFromStation(st, 'trashbag').bagged = st.held; st.held = null;
   for (const e of elves) if (e.station === st && e.state === 'w_learn') learnStation(e, st.type);   // apprentices saw how
@@ -4887,7 +4958,7 @@ function drawStation(st) {
   }
   if (!st.noPlate) plate(st.name, st.cx, y + hh - ht - 10, 84, ink);
   ctx.restore();
-  const hb = [st.body.x - 2, st.body.y + 1, st.body.w + 4, st.body.h - 2];
+  const hb = [st.hit.x - 2, st.hit.y + 1, st.hit.w + 4, st.hit.h - 2];
   if (hovered === st) highlight(...hb);
   for (const d of drags.values()) {
     if (d.elf && d.hover === st) highlight(...hb, true);
@@ -5931,19 +6002,19 @@ function drawElf(e) {
 
 // How many of each machine the workshop may have at once: it grows with the days, so the
 // Machingeneer's pile stays small. One of each; from day 4 (Total Re-tulle) a second Box Station and
-// Gift Wrap (every gift goes through them); on the encores two of everything, and three of those.
-// Only ever one hopper of each material, and one of each letter machine. One Vacuum (two on the
-// encores). Turns: two, three from Christmas Eve. (Two players: a Box Station and a Gift Wrap each,
+// Gift Wrap (every gift goes through them); from Christmas Eve (pianos) two of everything, and three of those.
+// Only ever one hopper of each material, and one of each letter machine. One Vacuum (two from
+// Christmas Eve). Turns: two, three from the day of the toy cars. (Two players: a Box Station and a Gift Wrap each,
 // from the start.)
 const ONE_ONLY = ['opener', 'nicelist'], GIFT_LINE = ['boxer', 'wrap'];
 // The hint when there's no room for another: "already a Rubber Stamp (one's all for now)", "Both Paint Stations are out already".
 const allOut = tok => { const n = maxOf(planEntry(tok)); return n === 1 ? `There’s already a ${planName(tok)} — one’s all for now` : `${n === 2 ? 'Both' : 'All ' + n} ${plural(planName(tok))} are out already`; };
-const encore = () => round.n > MAX_LEVEL;
+const roomy = () => round.n >= PIANO_LEVEL;
 const maxOf = en => en.kind === 'hopper' || ONE_ONLY.includes(en.type) ? 1
   : en.type === 'turn' ? (round.n < CAR_LEVEL ? 2 : 3)
-  : en.type === 'vacuum' ? (encore() ? 2 : 1)
-  : GIFT_LINE.includes(en.type) ? (encore() ? 3 : round.n >= 4 || players === 2 ? 2 : 1)
-  : encore() ? 2 : 1;
+  : en.type === 'vacuum' ? (roomy() ? 2 : 1)
+  : GIFT_LINE.includes(en.type) ? (roomy() ? 3 : round.n >= 4 || players === 2 ? 2 : 1)
+  : roomy() ? 2 : 1;
 const hopperName = mat => (MATS[mat].label || MATS[mat].name) + ' hopper';
 
 function drawBed() {
@@ -6000,10 +6071,11 @@ const TREE_TIERS = [   // [bottom, top, half-width at the bottom]
 ];
 const LIGHT_COLS = ['#ff5a5a', '#ffd84a', '#5ad1ff', '#8cff6a', '#ff9af0'];
 // The hooks earned ornaments hang on: [x, y, radius]. Two can be earned each day (the
-// Flushed and 5-second rule bonuses), so there's a hook for every one of the five days'.
+// Flushed and 5-second rule bonuses), so there's a hook for every one of the six days'.
 const TREE_HOOKS = [
   [-17, -25, 5], [15, -44, 4.6], [-9, -68, 4.2], [18, -22, 4.8], [0, -37, 4.6],
   [-1, -19, 4.8], [-12, -47, 4.6], [14, -56, 4], [9, -66, 4.2], [3, -85, 3.6],
+  [-25, -19, 4.4], [2, -52, 4.2],
 ];
 // The day's ornament colours, round the box: red, gold, blue, silver.
 const ORNAMENTS = ['ornament_r', 'ornament_y', 'ornament_b', 'ornament_s'];
@@ -6014,9 +6086,9 @@ const isBulb = it => !!MATS[it.mat].bulb;
 const isSnowball = it => !!MATS[it.mat].snow;
 const isDeco = it => isOrnament(it) || isBulb(it) || isSnowball(it);
 // Snowballs thrown on the tree: two a day at most (the Every wish granted and Clean floor
-// bonuses), ten to make it properly wintry (SNOW_FULL: how many give the whiteness five used to;
+// bonuses), twelve to make it properly wintry (SNOW_FULL: how many give the whiteness five used to;
 // the five after that pile on more, so the last of them make the biggest show).
-const SNOW_MAX = 10, SNOW_FULL = 6;
+const SNOW_MAX = 12, SNOW_FULL = 7;
 const snowOut = () => tree.snow + items.filter(isSnowball).length + snowman.held;
 // A tap on the tree: the lights dance, and if it has snow on it, a snowball comes back off it
 // (the last one thrown), to be thrown again or kept.
@@ -6031,7 +6103,7 @@ function treeTap() {
 const treeTop = () => ({ x: tree.cx, y: tree.y + tree.h - 8, z: (-TREE_TIERS[3][1] + 3) * TREE_S });
 const hookAt = i => [TREE_HOOKS[i][0] * TREE_S, TREE_HOOKS[i][1] * TREE_S];   // a hook, relative to the tree's base
 // The sockets along the strands of lights, bottom tier to top: [x, y] in design units.
-const LIGHT_SOCKETS = [4, 3, 2, 1].flatMap((n, i) => Array.from({ length: n }, (_, k) => { const p = strandAt(i, (k + 0.5) / n); return [p.x, p.y + 1]; }));
+const LIGHT_SOCKETS = [5, 4, 2, 1].flatMap((n, i) => Array.from({ length: n }, (_, k) => { const p = strandAt(i, (k + 0.5) / n); return [p.x, p.y + 1]; }));
 const socketAt = i => [LIGHT_SOCKETS[i][0] * TREE_S, LIGHT_SOCKETS[i][1] * TREE_S];
 // Ornaments (bulbs) on the tree plus any still waiting around the workshop (on the floor, in a hand...).
 const ornamentsOut = () => tree.hung.length + items.filter(isOrnament).length;
@@ -6203,7 +6275,7 @@ function drawSnowman(o = snowman, k = o.melt) {
 }
 function drawSnowmanBody(o, k, cx, base) {
   const ink = '#7d93a8', snow = '#fbfdff', shade = '#dbe6f0';
-  const buttons = Math.max(0, 3 - o.taken), nose = o.taken < 4, face = o.taken < 5, held = o.held || 0;
+  const { buttons, nose, face } = o, held = o.held || 0;
   const wob = o.bump > 0 ? Math.sin(o.bump * 30) * o.bump * 2 : 0;
   // the puddle: grows from a thin rim of meltwater to a wide pool
   const pw = 16 + 20 * k, ph = 5 + 5 * k;
@@ -6271,14 +6343,14 @@ const snowMelting = () => !round.over && round.santaT === null && !round.opening
 function updateSnowman(dt) {
   snowman.bump = Math.max(0, snowman.bump - dt * 3);
   if (!snowMelting() || round.melted) return;
-  snowman.melt = Math.min(1, snowman.melt + dt / SNOW_DAY);
+  snowman.melt = Math.min(1, snowman.melt + dt * meltRate() / SNOW_DAY);
   if (snowman.melt < 1) return;
   round.melted = true;   // a puddle: the day is over (see updateHud)
   hintEl.textContent = 'The snowman has melted — the day is over! The sleigh is on its way: tidy up';
   hintHoldUntil = performance.now() + HINT_HOLD * 4000;
 }
 // A new snowman every morning.
-function buildSnowman() { snowman.melt = 0; snowman.taken = 0; snowman.bump = 0; }
+function buildSnowman() { Object.assign(snowman, { melt: 0, buttons: 3, nose: true, face: true, bump: 0 }); }
 // A tap: the next of his pieces pops off him onto the floor in front.
 function snowmanTap() {
   const o = snowman;
@@ -6292,15 +6364,17 @@ function snowmanTap() {
     hintHoldUntil = performance.now() + HINT_HOLD * 2500;
     return;
   }
-  if (o.taken >= SNOW_PARTS.length) { sfx.reject(); o.bump = 0.6; hintEl.textContent = 'Nothing left on the snowman to take'; hintHoldUntil = performance.now() + HINT_HOLD * 2000; return; }
-  const mat = SNOW_PARTS[o.taken], z = Math.max(6, [38, 30, 16, 50, 52][o.taken] * SNOW_S * (1 - 0.78 * o.melt));
+  const part = o.buttons ? 'button' : o.nose ? 'nose' : o.face ? 'face' : null;   // (the next to come off)
+  if (!part) { sfx.reject(); o.bump = 0.6; hintEl.textContent = 'Nothing left on the snowman to take'; hintHoldUntil = performance.now() + HINT_HOLD * 2000; return; }
+  const mat = part === 'nose' ? 'carrot' : 'coal', z = Math.max(6, (part === 'nose' ? 50 : part === 'face' ? 52 : [16, 30, 38][o.buttons - 1]) * SNOW_S * (1 - 0.78 * o.melt));
   const it = spawn(mat, o.cx + (mat === 'carrot' ? 6 : 0), o.y + o.h - 6, z, Math.PI / 2 + rand(-0.8, 0.8), rand(60, 120), rand(90, 150));
   aimAtOpenFloor(it, o);
-  o.taken++; o.bump = 0.6; sfx.pop();
-  const left = Math.ceil((1 - o.melt) * SNOW_DAY / 60);
+  if (part === 'button') o.buttons--; else o[part] = false;
+  o.bump = 0.6; sfx.pop();
+  const left = Math.ceil((1 - o.melt) * SNOW_DAY / 60 / (meltRate() || 1));
   hintEl.textContent = (mat === 'carrot' ? 'His carrot nose — leave it on the floor and a reindeer may come for it'
-    : o.taken === SNOW_PARTS.length ? 'His face: one more lump of coal' : 'A coal button — box it for a naughty child')
-    + ` · about ${left} minute${left === 1 ? '' : 's'} till he’s melted`;
+    : part === 'face' ? 'His face: one more lump of coal' : 'A coal button — box it for a naughty child')
+    + (snowClock ? ` · about ${left} minute${left === 1 ? '' : 's'} till he’s melted${byTheFire() ? ' (it’s hot by the fire!)' : ''}` : ' · no time limit: he isn’t melting');
   hintHoldUntil = performance.now() + HINT_HOLD * 2500;
 }
 function drawStool() {
@@ -6355,7 +6429,20 @@ function drawCocoa() {
 const beltSeqOf = o => (o.belt && o.belt.seq) || 0;
 const underBridge = it => it.state === 'belt' && beltLen(it.on) > 0 && beltOwners().some(m => m !== it.on
   && beltSeqOf(m) > beltSeqOf(it.on) && beltHoriz(m) !== beltHoriz(it.on) && pointInRect(it.x, it.y, beltRect(m), 4));
+// The slide from a chute onto the belt passing in front of it.
+function drawSlide(o) {
+  if (beltLen(o) || beltTarget(o)) return;
+  const mg = beltMerge(o); if (!mg) return;
+  const s = beltStart(o), L = mg.d - BELT_W / 2; if (L < 3) return;
+  const cy = s.y + (s.dx ? 6 : 0), hw = 9;
+  ctx.save(); ctx.translate(s.x, cy); ctx.rotate(Math.atan2(s.dy, s.dx));
+  ctx.fillStyle = '#9aa3ae'; ctx.strokeStyle = '#1e2a35'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.rect(-2, -hw, L + 4, hw * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c9d0d8'; ctx.fillRect(-1, -hw + 5, L + 2, hw * 2 - 10);
+  ctx.restore();
+}
 function drawBelts(now) {
+  for (const o of [...hoppers, ...stations]) drawSlide(o);
   for (const o of beltOwners().sort((a, b) => beltSeqOf(a) - beltSeqOf(b))) {
     const shift = o.beltPhase || 0;   // (stops when the belt does)
     const { x: x0, y: y0, w, h, horiz, cy, s, L } = beltRect(o);
@@ -6463,8 +6550,8 @@ function draw(now) {
   ctx.restore();
   // The big tree against the back wall pokes up out of the top of the room
   if (isPlaced(tree) && tree.y + tree.h - 8 - treeTop().z - 30 < 0) { ctx.save(); ctx.beginPath(); ctx.rect(0, -1000, W, 1000); ctx.clip(); drawTree(now); ctx.restore(); }
-  const nk = nightness(now);
-  if (nk > 0) drawNight(now, nk);
+  const night = nightLights(now);
+  if (night) drawNight(now, night);
   drawOpeningBars();
 }
 
@@ -6476,12 +6563,28 @@ function audio() {
   if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); if (musicOn) startMusic(); setTimeout(readyBells, 1500); }
   return ac;
 }
+// Every sound effect goes out through one volume (sfxBus), so the Options card can hush them all, the
+// ones already sounding too. The music has its own (musicGain).
+let soundOn = true, sfxGain = null;
+try { soundOn = localStorage.getItem('elfSound') !== 'off'; } catch (e) {}
+function sfxBus() {
+  if (!sfxGain) { sfxGain = ac.createGain(); sfxGain.gain.value = soundOn ? 1 : 0; sfxGain.connect(ac.destination); }
+  return sfxGain;
+}
+function toggleSound() {
+  soundOn = !soundOn;
+  try { localStorage.setItem('elfSound', soundOn ? 'on' : 'off'); } catch (e) {}
+  audio(); sfxBus().gain.setTargetAtTime(soundOn ? 1 : 0, ac.currentTime, 0.02);
+  if (soundOn) sfx.place();
+  refreshOptions();
+}
+window.addEventListener('keydown', e => { if (e.key === 's' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSound(); });
 function tone(freq, dur, type = 'square', vol = 0.05, slide = 1, delay = 0) {
   if (!ac) return;
   const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+  o.connect(g).connect(sfxBus()); o.start(t); o.stop(t + dur);
 }
 // Sleigh bells, after Perry Cook's PhISEM model (STK's Shakers): a harness strap of little bells,
 // each with a loose pea inside. A shake doesn't ring a chord: it sets off a crowd of tiny random
@@ -6555,7 +6658,7 @@ function bells(key) {
   const buf = bellBufs[key];
   if (!(buf instanceof AudioBuffer)) { readyBells(); return; }   // (not rendered yet: no bells this time)
   const s = ac.createBufferSource(); s.buffer = buf; s.playbackRate.value = rand(0.97, 1.03);
-  s.connect(ac.destination); s.start(ac.currentTime + 0.02);
+  s.connect(sfxBus()); s.start(ac.currentTime + 0.02);
 }
 // "Tee-hee!": a small high voice. A soft tap of a t, a bright "ee" (a buzz shaped by the low hum
 // and the high ring, around 2.8 and 3.4 kHz, that make that vowel), then a breath of h into a
@@ -6571,13 +6674,13 @@ function vowelEe(t, dur, f0, f1, vol) {
   }
   g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.025);
   g.gain.setValueAtTime(vol, t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  mix.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); lfo.start(t); lfo.stop(t + dur);
+  mix.connect(g).connect(sfxBus()); o.start(t); o.stop(t + dur); lfo.start(t); lfo.stop(t + dur);
 }
 function breath(t, dur, type, f, q, vol) {   // a puff of noise: the t (short, sharp) or the h (breathy)
   const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = hiss(); b.type = type; b.frequency.value = f; b.Q.value = q;
   g.gain.value = 0; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(b).connect(g).connect(ac.destination); s.start(t); s.stop(t + dur + 0.01);
+  s.connect(b).connect(g).connect(sfxBus()); s.start(t); s.stop(t + dur + 0.01);
 }
 function teehee(f0, delay) {
   if (!ac) return;
@@ -6596,7 +6699,7 @@ function whistle(f0, f1, dur, delay = 0, vol = 0.07) {
   lfo.frequency.value = 11; lg.gain.value = f1 * 0.012; lfo.connect(lg).connect(o.frequency);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.03);
   g.gain.setValueAtTime(vol, t + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); lfo.start(t); lfo.stop(t + dur);
+  o.connect(g).connect(sfxBus()); o.start(t); o.stop(t + dur); lfo.start(t); lfo.stop(t + dur);
 }
 const sfx = {
   bellsIn: () => bells('in'), bellsOut: () => bells('out'), bellsPast: () => bells('past'),
@@ -6719,7 +6822,7 @@ new MutationObserver(() => {
 function showDefaultHint() { hintEl.textContent = DEFAULT_HINT; hintHoldUntil = performance.now() + HINT_HOLD * 4000; }
 function elfInfo(e) {
   const knows = [...e.knows].map(jobName);
-  const job = e.station === tree ? 'decorating the tree' : e.station === cocoa ? 'serving cocoa to tired elves' : e.station ? (knowsJob(e, e.station.type) ? `working the ${machineName(e.station)}${e.station.halted ? ' (holding back — there’s enough out for today’s Nice List)' : e.jammed ? ' (waiting — the belt is bunched up)' : ''}` : `learning the ${machineName(e.station)} — show them once!`) : 'no job';
+  const job = e.station === tree ? 'decorating the tree' : e.station === cocoa ? 'serving cocoa to tired elves' : e.station ? (knowsJob(e, e.station.type) ? `working the ${machineName(e.station)}${e.station.halted ? ' (holding back — there’s enough out for today’s Nice List)' : e.jammed ? ' (waiting — the way out is backed up)' : ''}` : `learning the ${machineName(e.station)} — show them once!`) : 'no job';
   if (e.naughty) return `${e.name}, the naughty elf: ${job} · knows ${knows.length ? knows.join(', ') : 'nothing yet'} · stamina ${Math.round(e.stamina / NAUGHTY.max * 100)}% · loves dancing (and bumping into things), naps instead of cocoa, and gets bored of any job after ${e.focus[0]}–${e.focus[1]} seconds${isPlaced(stool) ? ' (a timeout on the stool makes it longer)' : ''}`;
   if (e.ginger) return `${e.name}, a gingerbread helper: ${job} · knows every job · ${Math.ceil(Math.max(0, e.shift))}s of his shift left · tap to hurry their work, drag onto a station`;
   return `${e.name}: ${job} · knows ${knows.length ? knows.join(', ') : 'nothing yet'} · stamina ${Math.round(e.stamina * 100)}% · tap to hurry their work, drag onto a station`;
@@ -6800,12 +6903,13 @@ function liftElf(d, p) {
 function elfRush(e) {
   const st = e.station, step = () => { e.tapT = 1; e.stamina = Math.max(0, e.stamina - STAMINA.tap); e.flash = Math.max(e.flash, 0.4); };
   if (e.state === 'w_work' && st && (st.vacuum ? st.fill >= VAC_CAP : isFull(st)) && Math.hypot(e.x - workSpot(st, e).x, e.y - workSpot(st, e).y) < 8) {
+    if (sendBlocked(st)) { sayBlocked(st); return false; }
     step(); e.timer = e.ginger ? 0.45 * GINGER.tap : 0.45;   // (and their own rhythm starts over from here)
     if (st.type === 'paint') paintTap(st, nextPaint(st)); else if (st.vacuum) vacuumTap(st); else workStation(st);
     return true;
   }
   if (e.state === 'w_build' && e.site && e.site.build && !e.moving) { step(); e.timer = 0.5; buildTap(e.site); return true; }
-  if (e.state === 'w_feed' && st && st.kind === 'hopper' && !e.moving && hopperHas(st)) { step(); emitHopper(st, true); return true; }
+  if (e.state === 'w_feed' && st && st.kind === 'hopper' && !e.moving && hopperHas(st)) { if (!emitHopper(st)) return false; step(); return true; }
   return false;
 }
 // The settled wish cloud (one per toy) under the pointer, if any.
@@ -7047,6 +7151,7 @@ function endDrag(e) {
   if (d.machine) {
     const o = d.machine;
     if (d.moved) {
+      if (o === snowman && snowClock && byTheFire()) { hintEl.textContent = '🔥 It’s hot by the fire! The snowman melts ten times as fast here, and when he’s melted the day is over'; hintHoldUntil = performance.now() + HINT_HOLD * 3500; }
       if (d.toMM && e.type !== 'pointercancel') {
         printFrom({ machine: o });
         if (d.from && canPlace(o, d.from.tx, d.from.ty)) moveMachine(o, d.from.tx, d.from.ty);   // (and back it goes, to where it was)
@@ -7133,8 +7238,14 @@ window.addEventListener('contextmenu', e => e.preventDefault());
 // ---------------------------------------------------------------------------
 // HUD + round flow
 // ---------------------------------------------------------------------------
-const gridBtn = document.getElementById('gridBtn');
-gridBtn.onclick = () => { showGrid = !showGrid; gridBtn.classList.toggle('on', showGrid); };
+function toggleGrid() {
+  showGrid = !showGrid;
+  try { localStorage.setItem('elfGrid', showGrid ? 'on' : 'off'); } catch (e) {}
+  if (loopAsleep) draw(performance.now());   // (paused: repaint the picture behind the card)
+  refreshOptions();
+}
+// ⚙️ opens the options over the game, and goes straight back to it.
+document.getElementById('setBtn').onclick = () => { if (!overlayMode && !round.over) showOptions(closeCard); };
 document.getElementById('fitBtn').onclick = () => zoomAt(canvas.clientWidth / 2, (region.top + region.bottom) / 2, fitS);
 document.getElementById('pauseBtn').onclick = () => { if (overlayMode === 'pause') closeCard(); else if (!overlayMode && !round.over) showPause(); };
 // Full screen (where the browser allows it: not iPhone Safari, which instead goes full
@@ -7159,8 +7270,6 @@ const fsChanged = () => { fsBtn.classList.toggle('on', fsOn()); setTimeout(resiz
 document.addEventListener('fullscreenchange', fsChanged);
 document.addEventListener('webkitfullscreenchange', fsChanged);
 const touchFirst = matchMedia('(pointer: coarse)').matches;
-// The top bar can wrap onto two lines on a small screen: keep the room below it.
-if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(document.getElementById('topbar'));
 // Keep the screen on while playing, and pause when the app is put away.
 let wakeLock = null;
 function keepAwake() {
@@ -7168,7 +7277,7 @@ function keepAwake() {
   wakeLock = 'asking';
   navigator.wakeLock.request('screen').then(l => { wakeLock = l; l.addEventListener('release', () => { wakeLock = null; }); }).catch(() => { wakeLock = null; });
 }
-const autoPause = () => { if (!overlayMode && !round.over && !(santa && santa.phase !== 'gone')) showPause(); };
+const autoPause = () => { if ((!overlayMode || (['options', 'confirm', 'levels'].includes(overlayMode) && optionsBack !== showModeCard)) && !round.over && !(santa && santa.phase !== 'gone')) showPause(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); else keepAwake(); });
 // Hooks the Android shell calls: appPause when the app is put away, appBack for the Back
 // button (true = handled here; false = let Android leave the app).
@@ -7177,7 +7286,8 @@ window.appBack = () => {
   if (overlayMode === 'pause') return false;            // Back on the pause card leaves the app
   if (overlayMode === 'levels') { levelMenuBack(); return true; }   // back to the card it came from
   if (overlayMode === 'intro' || overlayMode === 'tip') { closeCard(); return true; }
-  if (overlayMode === 'confirm') { showPause(); return true; }   // Back from "Switch to …?" to the pause card
+  if (overlayMode === 'options') { optionsBack(); return true; }
+  if (overlayMode === 'confirm') { showOptions(); return true; }   // Back from "Switch to …?" to the options
   if (!overlayMode && !round.over) { showPause(); return true; }
   return false;
 };
@@ -7215,7 +7325,7 @@ document.getElementById('offBtn').onclick = () => {
   sfx.place();
 };
 window.addEventListener('keydown', e => {
-  if (e.key === 'g') gridBtn.onclick();
+  if (e.key === 'g') toggleGrid();
 });
 
 const $ = id => document.getElementById(id);
@@ -7235,12 +7345,12 @@ function updateHud() {
   const parts = Object.keys(round.quota).map(k => {
     const c = bag.counts[k], q = round.quota[k], f = round.found[k] || 0;
     have += Math.min(c, f); want += q;
-    return `<span class="${f === q && c >= q ? 'done' : ''}">${TOYS[k]} ${c}/${f}</span>`;
+    return `<span class="toy${f === q && c >= q ? ' done' : ''}" title="${TOYS[k]}"><img data-toy="${k}" alt="${TOYS[k]}">${c}/${f}</span>`;
   });
   $('quotaFill').style.width = (have / want * 100) + '%';
-  const html = (round.letters ? `<span class="${round.filed >= round.letters ? 'done' : ''}">✉ ${round.filed}/${round.letters} read</span> · ` : '') + parts.join(' · ');
+  const html = (round.letters ? `<span class="${round.filed >= round.letters ? 'done' : ''}">✉ ${round.filed}/${round.letters}<span class="wide"> read</span></span> ` : '') + parts.join(' ');
   const sides = `🎀 <span class="sideL">Purple ${sideScore('L')}</span> vs <span class="sideR">Green ${sideScore('R')}</span>`;
-  if (html + sides !== lastQuotaHtml) { $('quotaLabel').innerHTML = html; $('sideChip').innerHTML = sides; lastQuotaHtml = html + sides; }
+  if (html + sides !== lastQuotaHtml) { $('quotaLabel').innerHTML = html; for (const im of $('quotaLabel').querySelectorAll('img')) im.src = chainIcon(TOY_ICON(im.dataset.toy)); $('sideChip').innerHTML = sides; lastQuotaHtml = html + sides; }
   if (round.opening && !round.over && !zoomTween && wishes.filter(w => w.state === 'hover').length >= levelDef(round.n).opening.wishes) endOpening();
   // Nice List full → Santa is on his way; whatever is on the floor when he lands is what he sees.
   if (!round.over && round.santaT === null && dayDone()) {
@@ -7301,7 +7411,7 @@ function noteDecor(n, gifts) {
 // Top the tree up to what days 1..n-1 earned at best (as far as it has room), over whatever it already has.
 function dressTree(n) {
   const b = bestDecor(); let o = 0, l = 0, sn = 0, star = false;
-  for (let k = 1; k < n; k++) if (b[k]) { o += b[k].o; l += b[k].b; sn += b[k].s; star = star || b[k].star; }
+  for (let k = 1; k < n; k++) if (b[k]) { o += b[k].o; l += b[k].b; sn += b[k].s; star = star || (k >= MAX_LEVEL && b[k].star); }   // (the star: Christmas Eve's only)
   while (tree.hung.length < Math.min(o, TREE_HOOKS.length)) tree.hung.push({ slot: freeHooks()[0], mat: ORNAMENTS[tree.hung.length % ORNAMENTS.length], swing: 0 });
   while (tree.lit.length < Math.min(l, LIGHT_SOCKETS.length)) tree.lit.push({ slot: freeSockets()[0], mat: BULBS[tree.lit.length % BULBS.length], swing: 0 });
   tree.snow = Math.max(tree.snow, Math.min(sn, SNOW_MAX));
@@ -7341,7 +7451,7 @@ const smooth = p => p * p * (3 - 2 * p);
 
 function startSanta() {
   const land = { x: LANDING.x + 100, y: LANDING.y + LANDING.h - 8 };   // runners on the runway
-  // Levels 1–4: Santa sends the empty sleigh with one reindeer. Christmas Eve (and
+  // Before Christmas Eve: Santa sends the empty sleigh with one reindeer. Christmas Eve (and
   // encores): the grand finale — Santa himself, the full team, and the whole season's
   // presents already piled on the back.
   santa = { finale: round.n >= MAX_LEVEL, phase: 'arrive', t: 0, land, x: -420, y: land.y, z: 300, loaded: false };
@@ -8004,7 +8114,8 @@ function showSummary() {
     const mats = got ? [...(b.mat ? [b.mat] : []), ...(b.star ? ['treestar'] : [])] : [{ bulb: 'bulb_y', snow: 'snowball' }[b.deco] || 'ornament_r'];
     return `<td class="rw" data-got="${got ? 1 : 0}" data-mats="${mats.join(' ')}" title="${b.name}"></td>`;
   };
-  const row = (label, val, key) => `<tr><td>${label}</td><td>${val}</td>${reward(key)}</tr>`;
+  const num = (val, ok = !val) => `<td${ok ? ' class="good"' : ''}>${val}</td>`;   // (green when it's as good as it needs to be)
+  const row = (label, val, key, ok) => `<tr><td>${label}</td>${num(val, ok)}${reward(key)}</tr>`;
   const unf = round.unfulfilled || 0;
   const coalCell = unf ? '<td class="rw" data-got="1" data-coal="1" data-mats="coal" title="A lump of coal on the workshop’s record"></td>' : reward('granted');   // (all granted: a snowball)
   $('card').innerHTML = `
@@ -8016,8 +8127,8 @@ function showSummary() {
     <table class="tally">
       <tr><td colspan="3" style="text-align:center;padding-bottom:4px">${Object.keys(q).map(k =>   // (the Nice List's always full by now: just what went, pictured)
         `<span style="white-space:nowrap;margin:0 5px"><img src="${chainIcon(WISH_ICON[k])}" alt="${TOYS[k]}" title="${TOYS[k]}" style="height:1.7em;vertical-align:middle"> ×${d[k]}</span>`).join('')}</td></tr>
-      <tr><td>Wishes not granted</td><td>${unf}</td>${coalCell}</tr>
-      ${row(`Left on the floor${isTidy(floor) ? '' : ` (more than ${TIDY_MAX})`}`, floor, 'floor')}
+      <tr><td>Wishes not granted</td>${num(unf)}${coalCell}</tr>
+      ${row(`Left on the floor${isTidy(floor) ? '' : ` (more than ${TIDY_MAX})`}`, floor, 'floor', isTidy(floor))}
       ${row('Pieces recycled', round.recycled, 'recycled')}
       ${row(`Extra gifts (overproduction)${round.kept ? ` · ${round.kept} kept in the Gift hopper` : ''}`, extra, 'extra')}
       ${row(`Parts still in process${extra && !round.out ? ' (extra gifts made)' : ''}`, round.out, 'out')}
@@ -8117,7 +8228,7 @@ function nextRound() {
 // Levels. Each level layers new machines onto the workshop (keeping whatever the
 // players built, moved and taught), adds one elf and asks for a bigger Nice List.
 // Quotas lean towards the short chains: fewer of the toys that take many steps.
-// The number keys secretly jump straight to a level with a fresh workshop (6: an encore).
+// The number keys secretly jump straight to a level with a fresh workshop (7: an encore).
 // ---------------------------------------------------------------------------
 // Day one opens with just the letters (its opening): the view is zoomed in on the letter
 // machines, the sleigh brings the first five letters and the first elf, and nothing can be
@@ -8160,10 +8271,16 @@ const LEVELS = [
               chain('', 'cloth > @cutter:bear + stuffing > @sew > teddy > @boxer > @wrap > @bag'),
               chain('', 'sugar > @candy > candy'),
               chain('', 'cloth > @cutter:stocking + candy > @sew > stocking > @bag')] },
-  { title: 'The Big Night', add: ['mm', 'stool'], need: ['saw'], quota: { ball: 24, bear: 8, set: 10, stocking: 8, car: 6, naughty: 8 },
+  // Toy cars.
+  { title: 'Wheely Busy', add: ['mm', 'stool'], need: ['saw'], quota: { ball: 24, bear: 8, set: 10, stocking: 8, car: 6, naughty: 8 },
     bullets: [chain('tap the wheels on a Rubber Stamp’s menu', '@press > @press:tire'),
               chain('', 'rubber > @press:tire > wheels'),
               chain('', 'wood > @saw:carbody > @paint + wheels > @assembly > car_r')] },
+  // Christmas Eve: a piano, with room for a second of every machine to build it on (see maxOf).
+  { title: 'The Big Night', add: [], quota: { ball: 29, bear: 10, set: 12, stocking: 10, car: 8, piano: 1, naughty: 10 },
+    bullets: [chain('a piano:', 'wood > @saw:pianokeys > @paint > @assembly > piano', 'one key at a time'),
+              'the Machingeneer has a second copy of most machines for you',
+              'a tidy workshop tonight earns the star for the tree'] },
 ];
 const MAX_LEVEL = LEVELS.length;
 const levelDef = n => LEVELS[Math.min(n, MAX_LEVEL) - 1];
@@ -8191,15 +8308,14 @@ function levelQuota(n) {
   if (levelDef(n).opening) return q;   // day one: always five letters (its opening needs three wishes)
   const extra = Math.max(0, n - MAX_LEVEL);   // encore levels after Christmas Eve keep growing
   if (n > MAX_LEVEL) q.gingerbread = 2;   // and wish for gingerbread friends (see GINGER)
-  for (const k in q) q[k] += k === 'ball' ? 5 * extra : 2 * extra;
-  if (extra) q.piano = extra;   // and pianos: one on the first encore, a piano more each day after
+  for (const k in q) q[k] += k === 'ball' ? 5 * extra : k === 'piano' ? extra : 2 * extra;   // (a piano more each day)
   if (players === 1) for (const k in q) q[k] = Math.max(1, Math.ceil(q[k] * 2 / 3));
   else if (levelDef(n).duoLetters && n <= MAX_LEVEL) for (const k in q) q[k] *= levelDef(n).duoLetters;   // (two players, some days: more letters)
   return q;
 }
 // After Christmas Eve, the workshop gets busy on next year's toys: Prep for Next Year, day after day.
 const levelTitle = n => n <= MAX_LEVEL ? levelDef(n).title : n === MAX_LEVEL + 1 ? 'Prep for Next Year' : `Prep for Next Year, day ${n - MAX_LEVEL}`;
-// Each level is one day closer: level 1 is 5 days out, level 5 is Christmas Eve.
+// Each level is one day closer: level 1 is 6 days out, level 6 is Christmas Eve.
 const daysLeft = n => MAX_LEVEL + 1 - n;
 const countdown = n => n > MAX_LEVEL ? `${366 - (n - MAX_LEVEL)} days till next Christmas` : daysLeft(n) === 1 ? 'Christmas Eve' : `${daysLeft(n)} days till Christmas`;
 
@@ -8321,7 +8437,7 @@ function resetWorkshop() {
 // and the elves aren't saved: the elves turn up for work as usual.
 // LAYOUT_V goes up whenever the days' machines change (day one's piles of toys, say): a layout
 // saved before then would bring back machines a day no longer has, so it's ignored.
-const LAYOUT_V = 4;   // (2: day one lost its rubber line; 3: day four's machines come from the Machingeneer; 4: the Saw)
+const LAYOUT_V = 5;   // (2: day one lost its rubber line; 3: day four's machines come from the Machingeneer; 4: the Saw; 5: a day more before Christmas Eve, version 4's are still good)
 const layoutKey = n => `elfLayout${players}_${n}`;
 const spotOf = o => ({ tx: o.tx, ty: o.ty });
 function saveLayout(n) {
@@ -8341,7 +8457,11 @@ function saveLayout(n) {
   try { localStorage.setItem(layoutKey(n), JSON.stringify(L)); } catch (e) {}
 }
 function loadLayout(n) {
-  try { const L = JSON.parse(localStorage.getItem(layoutKey(n))); return L && L.v === LAYOUT_V ? L : null; } catch (e) { return null; }
+  try {
+    const L = JSON.parse(localStorage.getItem(layoutKey(n)));
+    if (L && L.v === 4 && n <= MAX_LEVEL) { L.tree.star = false; return L; }   // (from when Christmas Eve was a day sooner: the star's still to be won)
+    return L && (L.v === LAYOUT_V || L.v === 4) ? L : null;
+  } catch (e) { return null; }
 }
 // Lay out a saved workshop (on an empty floor: see resetWorkshop).
 function applyLayout(L) {
@@ -8375,13 +8495,13 @@ function layLayout(L) {
     if (m.type === 'mm') o.queue = [];
     if (!placeNear(o, m.tx, m.ty)) continue;
     fit(o, m); addMachine(o);
-    if (m.build != null) o.build = { n: m.build };
+    if (m.build != null) o.build = { n: Math.min(m.build, buildTaps(o) - 1) };
   }
   if (L.gift) {
     const g = L.gift;
     if (placeNear(giftHopper, g.tx, g.ty)) {
       addMachine(giftHopper); fit(giftHopper, g);
-      if (g.build != null) giftHopper.build = { n: g.build };
+      if (g.build != null) giftHopper.build = { n: Math.min(g.build, buildTaps(giftHopper) - 1) };
       for (const [mat, side] of g.gifts.filter(([mat]) => MATS[mat])) { const it = spawn(mat, giftHopper.cx, giftHopper.cy, 0, 0, 0, 0); removeItem(it); Object.assign(it, { side, claimed: false }); giftHopper.gifts.push(it); }
     }
   }
@@ -8450,8 +8570,8 @@ function startLevel(n, fresh) {
   Object.assign(round, { n, quota: levelQuota(n), melted: false, drafted: new Set(), unfulfilled: 0, recycled: 0, binnedGifts: {}, startGifts: {}, overdue: 0, out: 0, over: false, santaT: null, mess: 0, messParts: 0, delivered: null, gifts: [], bonuses: null, extra: 0, kept: 0 });
   round.startGifts = looseGifts();
   for (const it of items) { it.floorT = undefined; it.overdue = false; }   // (already there: no clock on it, see floorClock)
-  // a pattern new today (wheels on Christmas Eve, pianos after): an empty machine it's for shows its menu again
-  for (const st of stations) if (hasMenu(st) && st.mode && st.modes.some(k => PATTERNS[k].from === n) && menuModes(st).length > 1
+  // a pattern new today (wheels the day cars come in, piano keys on Christmas Eve): an empty machine it's for shows its menu again
+  for (const st of stations) if (hasMenu(st) && st.mode && st.modes.some(k => (PATTERNS[k].from || PATTERNS[k].news) === n) && menuModes(st).length > 1
     && !Object.values(st.parts).some(Boolean) && !st.keysSent) setMenu(st);
   // The day's letters: already tipped onto the pad by last night's sleigh, or (a fresh start,
   // the encores) waiting on it now — or, on day one, on their way by sleigh (startDelivery).
@@ -8484,53 +8604,87 @@ function startLevel(n, fresh) {
 let paused = false, overlayMode = null;
 // --- Night. Behind the day's card the workshop is dark, the elves not yet in: just the light
 // strand and the tree's lights twinkling, the fire glowing in the grate and the snowy night
-// through the windows. When the card goes the lights come on: a flicker or two, then up full.
+// through the windows. When the card goes the lights come on, one part of the room after another.
+// They only ever get brighter: a flicker here felt like lightning to some players.
 // Not on day one: its card only comes after the opening (the sleigh, the first wishes), in daylight.
 const nightDay = () => round.n !== 1;
 let lightsOnAt = null;   // (performance.now() when the day's card was put away)
-function nightness(now) {
-  if (overlayMode === 'intro') return nightDay() ? 1 : 0;
-  if (lightsOnAt == null) return 0;
-  const t = (now - lightsOnAt) / 1000;
-  if (t > 0.9) { lightsOnAt = null; return 0; }
-  return t < 0.12 ? 1 : t < 0.2 ? 0.35 : t < 0.34 ? 0.9 : t < 0.42 ? 0.2 : t < 0.5 ? 0.6 : 0.6 * (1 - (t - 0.5) / 0.4);
+// The ceiling lights: six of them, 3 across and 2 down. They come on one at a time, LAMP_WAIT ms
+// apart: the bottom row from right to left, then the top row the same way, each snapping straight to full, as factory lights do.
+const LAMP_COLS = 3, LAMP_ROWS = 2, LAMP_WAIT = 400;
+const lightWaits = Array.from({ length: LAMP_COLS * LAMP_ROWS }, (_, i) => (LAMP_COLS * LAMP_ROWS - 1 - i) * LAMP_WAIT);
+const ease01 = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+// How dark it is under each light, 1 (night) to 0 (lit); null once they're all on (or by day).
+function nightLights(now) {
+  if (overlayMode === 'intro') return nightDay() ? Array(LAMP_COLS * LAMP_ROWS).fill(1) : null;
+  if (lightsOnAt == null) return null;
+  const ks = lightWaits.map(w => now - lightsOnAt >= w ? 0 : 1);
+  if (ks.some(k => k > 0)) return ks;
+  lightsOnAt = null; return null;
 }
-function drawNight(now, k) {
+// How dark it is at a point: each light’s patch blends into the next over most of the way between them.
+function darkAt(ks, x, y) {
+  const part = (v, size, n) => {   // which light, and how far on toward the next
+    const p = Math.max(0, Math.min(n - 1, v / size * n - 0.5)), i = Math.min(n - 2, Math.floor(p));
+    return [i, ease01((p - i - 0.5) * 1.25 + 0.5)];
+  };
+  const [c, u] = part(x, W, LAMP_COLS), [r, v] = part(y, H, LAMP_ROWS), at = (i, j) => ks[j * LAMP_COLS + i];
+  return (at(c, r) * (1 - u) + at(c + 1, r) * u) * (1 - v) + (at(c, r + 1) * (1 - u) + at(c + 1, r + 1) * u) * v;
+}
+// The dark itself while the lights are coming on: worked out on a coarse grid (a spare cell all
+// round), then stretched smoothly over the room.
+const DARK_W = 56, DARK_H = 28;
+let darkCv = null;
+function drawDark(ks) {
+  if (!darkCv) { darkCv = document.createElement('canvas'); darkCv.width = DARK_W + 2; darkCv.height = DARK_H + 2; }
+  const g = darkCv.getContext('2d'), im = g.createImageData(DARK_W + 2, DARK_H + 2);
+  for (let j = 0, p = 0; j < DARK_H + 2; j++) for (let i = 0; i < DARK_W + 2; i++, p += 4) {
+    im.data[p] = 6; im.data[p + 1] = 8; im.data[p + 2] = 26;
+    im.data[p + 3] = Math.round(255 * 0.82 * darkAt(ks, (i - 0.5) * W / DARK_W, (j - 0.5) * H / DARK_H));
+  }
+  g.putImageData(im, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(darkCv, 1, 1, DARK_W, DARK_H, 0, 0, W, H);
+}
+function drawNight(now, ks) {
+  const dark = (x, y) => darkAt(ks, x, y);
   ctx.save();
-  ctx.fillStyle = `rgba(6, 8, 26, ${0.82 * k})`; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(6, 8, 26, 0.82)';
+  if (ks.every(k => k === 1)) ctx.fillRect(0, 0, W, H); else drawDark(ks);
+  ctx.fillStyle = `rgba(6, 8, 26, ${0.82 * dark(tree.cx, 0)})`;
   if (isPlaced(tree) && tree.y < 3 * T) ctx.fillRect(tree.cx - 50 * TREE_S, -400, 100 * TREE_S, 400);   // (the tree's top, poking up above the room)
   ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();   // (the glows stay in the room)
   ctx.globalCompositeOperation = 'lighter';
   // moonlight in through the windows, falling across the floor
   for (const w of WINS) {
-    const g = ctx.createLinearGradient(0, w.y, 0, w.y + 260);
+    const k = dark(w.x + w.w / 2, w.y), g = ctx.createLinearGradient(0, w.y, 0, w.y + 260);
     g.addColorStop(0, `rgba(110, 140, 220, ${0.3 * k})`); g.addColorStop(1, 'rgba(110, 140, 220, 0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(w.x, w.y + w.h); ctx.lineTo(w.x + w.w, w.y + w.h); ctx.lineTo(w.x + w.w + 70, w.y + 260); ctx.lineTo(w.x - 70, w.y + 260); ctx.closePath(); ctx.fill();
   }
   // the fire's warm glow, flickering
   if (hoppers.includes(fireplace)) {
-    const fx = fireplace.x + fireplace.w / 2, fy = fireplace.y + fireplace.h - 20, fl = 0.85 + 0.15 * Math.sin(now / 90) * Math.sin(now / 37);
+    const fx = fireplace.x + fireplace.w / 2, fy = fireplace.y + fireplace.h - 20, k = dark(fx, fy), fl = 0.85 + 0.15 * Math.sin(now / 90) * Math.sin(now / 37);
     const g = ctx.createRadialGradient(fx, fy, 4, fx, fy, 190 * fl);
     g.addColorStop(0, `rgba(255, 150, 60, ${0.55 * k})`); g.addColorStop(0.4, `rgba(255, 110, 40, ${0.2 * k})`); g.addColorStop(1, 'rgba(255, 90, 30, 0)');
     ctx.fillStyle = g; ctx.fillRect(fx - 200, fy - 200, 400, 400);
   }
   // a halo round every lit bulb: the strand, and the tree's
   const halo = (x, y, c, r, a) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c + Math.round(a * 255).toString(16).padStart(2, '0')); g.addColorStop(1, c + '00'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); };
-  for (const b of strandBulbs(now)) if (b.on) halo(b.x, b.y, b.c, 18, 0.55 * k);
+  for (const b of strandBulbs(now)) if (b.on) halo(b.x, b.y, b.c, 18, 0.55 * dark(b.x, b.y));
   if (isPlaced(tree)) for (const l of tree.lit) {
     const [sx, sy] = LIGHT_SOCKETS[l.slot];
-    halo(tree.cx + sx * TREE_S, tree.y + tree.h - 8 + sy * TREE_S, MATS[l.mat].bulb, 16, 0.6 * k);
+    halo(tree.cx + sx * TREE_S, tree.y + tree.h - 8 + sy * TREE_S, MATS[l.mat].bulb, 16, 0.6 * dark(tree.cx, tree.cy));
   }
   ctx.globalCompositeOperation = 'source-over';
   // what's lit shows through at full brightness: the windows, the fire, the bulbs
-  ctx.globalAlpha = k;
-  WINS.forEach(drawWindow);
-  for (const b of strandBulbs(now)) if (b.on) { ctx.fillStyle = b.c; ctx.beginPath(); ctx.ellipse(b.x, b.y, 3.5, 5, 0, 0, 7); ctx.fill(); }
+  WINS.forEach((w, i) => { ctx.globalAlpha = dark(w.x + w.w / 2, w.y); drawWindow(w, i); });
+  for (const b of strandBulbs(now)) if (b.on) { ctx.globalAlpha = dark(b.x, b.y); ctx.fillStyle = b.c; ctx.beginPath(); ctx.ellipse(b.x, b.y, 3.5, 5, 0, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = dark(tree.cx, tree.cy);
   if (isPlaced(tree)) for (const l of tree.lit) {
     const [sx, sy] = LIGHT_SOCKETS[l.slot];
     ctx.fillStyle = MATS[l.mat].bulb; ctx.beginPath(); ctx.arc(tree.cx + sx * TREE_S, tree.y + tree.h - 8 + sy * TREE_S, 2.6 * TREE_S, 0, 7); ctx.fill();
   }
-  if (hoppers.includes(fireplace)) { ctx.globalAlpha = 0.75 * k; drawFireplace(fireplace); }
+  if (hoppers.includes(fireplace)) { ctx.globalAlpha = 0.75 * dark(fireplace.x + fireplace.w / 2, fireplace.y + fireplace.h - 20); drawFireplace(fireplace); }
   ctx.restore();
 }
 function showCard(mode, html) {
@@ -8552,8 +8706,7 @@ function closeCard() {
   $('overlay').style.display = 'none';
 }
 // The day's card: a title, a few short bullets, and the countdown pinned up in the corner.
-const levelBullets = n => n > MAX_LEVEL ? ['an even longer Nice List',
-    chain('pianos:', 'wood > @saw:pianokeys > @paint > @assembly > piano', 'one key at a time'),
+const levelBullets = n => n > MAX_LEVEL ? ['an even longer Nice List, and more pianos',
     chain('gingerbread cookies:', 'sugar > @paint > brownsugar > @cutter:gingerbread > gbdough > @oven > cookie')]   // (that they hop out alive and help for a while is left as a surprise)
   : [...levelDef(n).bullets, ...(players === 1 && levelDef(n).solo && levelDef(n).solo.bullets || [])];
 // What today's card says right now: day one's opening has its own title and bullets.
@@ -8568,10 +8721,9 @@ function showLevelIntro(n) {
     <div class="daynote">${note}</div>
     <h2>${todayTitle()}</h2>
     <ul class="todo">${bullets.map(bulletLI).join('')}</ul>
-    <div class="cardBtns"><button id="nextBtn">Start →</button>${bestLevel > n ? '<button id="lvlBtn">📅 Pick a day</button>' : ''}</div>`);
+    <div class="cardBtns"><button id="nextBtn">Start →</button></div>`);
   $('card').classList.add('intro');
   $('nextBtn').onclick = () => { audio(); closeCard(); };
-  if ($('lvlBtn')) $('lvlBtn').onclick = () => showLevelMenu(false, () => showLevelIntro(n));
 }
 // The Machingeneer card (see updateWishes): a wish cloud → the Machingeneer → the plans it prints.
 const mmTipPlans = toy => draftPlans(toy).map(planMat);   // (the sheets it prints)
@@ -8588,23 +8740,48 @@ function showMMTip(toy) {
   $('nextBtn').onclick = () => { audio(); closeCard(); };
 }
 function showPause() {
-  const other = players === 1 ? 2 : 1;
   showCard('pause', `<h2>⏸ Paused</h2><p style="margin:0 0 12px">${inApp ? 'Tap Resume' : 'Press Esc or tap Resume'} to carry on.</p>
     <div class="pauseTodo"><b>Today: ${todayTitle()}</b><ul class="todo">${todayBullets().map(bulletLI).join('')}</ul></div>
-    <button id="nextBtn">Resume</button>
-    <p style="margin:16px 0 0;font-size:14px"><button id="modeBtn">${other === 1 ? '☝️ Switch to 1-finger' : '☝️☝️ Switch to 2-finger'}</button><br><small>restarts this level</small></p>
-    <p style="margin:12px 0 0;font-size:14px"><button id="lvlBtn">📅 Pick a day</button><br><small>go back to a day you've reached</small></p>`);
+    <div class="cardBtns"><button id="nextBtn">Resume</button><button id="optBtn">⚙️ Options</button></div>`);
   $('nextBtn').onclick = closeCard;
-  $('modeBtn').onclick = () => showModeConfirm(other);
-  $('lvlBtn').onclick = () => showLevelMenu(false, showPause);
+  $('optBtn').onclick = () => showOptions(showPause);
 }
+// Options, from the ⚙️ button and the title and pause cards: the sound effects, the music, the snowman's
+// time limit and the floor grid, each remembered from one game to the next. Under them, the switch between
+// 1- and 2-finger (not over the title card, which asks that itself) and the way back to an earlier day.
+let optionsBack = null;
+function showOptions(back) {
+  if (back) optionsBack = back;
+  const opt = (id, on, label, note = '') => `<button id="${id}" class="${on ? 'on' : ''}"><span>${label}${note && `<small>${note}</small>`}</span><b>${on ? 'On' : 'Off'}</b></button>`;
+  const go = (id, label, note) => `<button id="${id}"><span>${label}<small>${note}</small></span><b>→</b></button>`;
+  const title = optionsBack === showModeCard, other = players === 1 ? 2 : 1;
+  showCard('options', `<h2>⚙️ Options</h2>
+    <div class="opts">
+      ${opt('optSound', soundOn, '🔊 Sound effects')}
+      ${opt('optMusic', musicOn, '🎵 Music')}
+      ${opt('optSnow', snowClock, '☃️ Snowman time limit', 'the day ends when the snowman melts')}
+      ${opt('optGrid', showGrid, '#️⃣ Grid lines')}
+      ${title ? '' : go('modeBtn', other === 1 ? '☝️ Switch to 1-finger' : '☝️☝️ Switch to 2-finger', 'restarts this level')}
+      ${title && bestLevel < 2 ? '' : go('lvlBtn', '📅 Pick a day', `go back to a day you’ve reached${title ? ` (${players}-finger)` : ''}`)}
+    </div>
+    <button id="nextBtn">← Back</button>`);
+  if (back) sleepAudio(false);   // (awake while it's open, so a change can be heard; the pause card puts it back to sleep)
+  $('optSound').onclick = toggleSound;
+  $('optMusic').onclick = toggleMusic;
+  $('optGrid').onclick = toggleGrid;
+  if ($('modeBtn')) $('modeBtn').onclick = () => showModeConfirm(other);
+  if ($('lvlBtn')) $('lvlBtn').onclick = () => { if (title && touchFirst) enterFullscreen(); showLevelMenu(false, () => showOptions()); };
+  $('optSnow').onclick = () => { snowClock = !snowClock; try { localStorage.setItem('elfSnowClock', snowClock ? 'on' : 'off'); } catch (e) {} sfx.place(); refreshOptions(); };
+  $('nextBtn').onclick = () => optionsBack();
+}
+function refreshOptions() { if (overlayMode === 'options') showOptions(); }
 // Are you sure? Switching between 1- and 2-finger lays the workshop out afresh, so today's
-// work is lost: easy to hit by mistake on the pause card.
+// work is lost: easy to hit by mistake in the options.
 function showModeConfirm(k) {
   showCard('confirm', `<h2>${k === 1 ? '☝️ Switch to 1-finger?' : '☝️☝️ Switch to 2-finger?'}</h2>
     <p style="margin:0 0 14px">This starts ${levelTitle(round.n)} over: everything made and built today will be gone.</p>
-    <div class="modes"><button id="noBtn">Keep playing</button><button id="yesBtn">Yes, switch</button></div>`);
-  $('noBtn').onclick = showPause;
+    <div class="modes"><button id="noBtn">No, go back</button><button id="yesBtn">Yes, switch</button></div>`);
+  $('noBtn').onclick = () => showOptions();
   $('yesBtn').onclick = () => setPlayers(k, round.n);
 }
 // Title card: how many players? Picking one (re)starts at the given level with that layout.
@@ -8617,13 +8794,12 @@ function showModeCard() {
       <button id="p1Btn" class="${players === 1 ? 'cur' : ''}">☝️ 1-Finger</button>
       <button id="p2Btn" class="${players === 2 ? 'cur' : ''}">☝️☝️ 2-Finger<small>co-op the workshop<br>disables pinch-zoom<br>two wrapping stations</small></button>
     </div>
-    ${bestLevel > 1 ? `<p style="margin:14px 0 0;font-size:14px"><button id="lvlBtn">📅 Pick a day</button><br><small>go back to a day you've reached (${players === 1 ? '1-finger' : '2-finger'})</small></p>` : ''}`);
+    <p style="margin:14px 0 0;font-size:14px"><button id="optBtn">⚙️ Options</button></p>`);
+  $('optBtn').onclick = () => showOptions(showModeCard);
   $('p1Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(1, bestLevel); };   // (back to the furthest day reached)
   $('p2Btn').onclick = () => { if (touchFirst) enterFullscreen(); setPlayers(2, bestLevel); };
-  if ($('lvlBtn')) $('lvlBtn').onclick = () => { if (touchFirst) enterFullscreen(); showLevelMenu(false, showModeCard); };
 }
-// The level menu: from the pause card (and the day's card, once a later day has been reached),
-// go back to any day reached so far. The testers' version (all), from holding a window
+// The level menu: from the options, go back to any day reached so far. The testers' version (all), from holding a window
 // (see winPressStart), opens every day, as the number keys do.
 let levelMenuBack = null;
 function showLevelMenu(all, back) {
@@ -8647,10 +8823,11 @@ window.addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   if (e.key === 'Escape') {
     if (overlayMode === 'levels') levelMenuBack();
+    else if (overlayMode === 'options') optionsBack();
     else if (overlayMode === 'intro' || overlayMode === 'pause' || overlayMode === 'tip') closeCard();
-    else if (overlayMode === 'confirm') showPause();
+    else if (overlayMode === 'confirm') showOptions();
     else if (!overlayMode && !round.over) showPause();
-  } else if (/^[1-6]$/.test(e.key)) {   // secret level select (6: an encore)
+  } else if (/^[1-7]$/.test(e.key)) {   // secret level select (7: an encore)
     closeCard();
     startLevel(+e.key, true);
   }
@@ -8662,7 +8839,7 @@ window.addEventListener('keydown', e => {
 // "Workshop Jig" once a few machines are going, and the jittery "Deadline Dash"
 // when the whole place is humming. Tracks change only on a phrase boundary and
 // each remembers where it left off. Starts with the first tap (browsers need a
-// gesture), 🎵 / M toggles it, and it hushes while paused.
+// gesture), the Options card (or M) toggles it, and it hushes while paused.
 // ---------------------------------------------------------------------------
 const NOTE = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); const i = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); return 440 * 2 ** ((i + (+m[3] + 1) * 12 - 69) / 12); };
 const MUSIC_VOL = 0.3;   // master level, kept low so the sound effects sit on top
@@ -8722,7 +8899,9 @@ const SONGS = [
     bars: [...DASH, ...DASH].map(([bar, root]) => ({ bar, root })) },
 ];
 
-let musicOn = false, musicGain = null, musicTimer = null, musicNext = 0, noiseBuf = null;
+let musicOn = false;
+try { musicOn = localStorage.getItem('elfMusic') === 'on'; } catch (e) {}   // (remembered from last time)
+let musicGain = null, musicTimer = null, musicNext = 0, noiseBuf = null;
 let musicSong = 0, musicWant = 0, busyLevel = 0;
 const musicPos = SONGS.map(() => 0);   // where each tune left off
 function musicVoice(type, freq, t, dur, vol, attack = 0.01) {
@@ -8833,11 +9012,10 @@ let musicWasOn = false;
 function hushMusic(quiet) { if (musicGain) musicGain.gain.setTargetAtTime(quiet ? 0 : MUSIC_VOL, ac.currentTime, 0.15); }
 function toggleMusic() {
   musicOn = !musicOn;
-  musicBtn.classList.toggle('on', musicOn); musicBtn.innerHTML = `${musicOn ? '🎵' : '🔇'}<span class="lbl"> Music</span>`;
+  try { localStorage.setItem('elfMusic', musicOn ? 'on' : 'off'); } catch (e) {}
   if (musicOn) { audio(); startMusic(); } else stopMusic();
+  refreshOptions();
 }
-const musicBtn = document.getElementById('musicBtn');
-musicBtn.onclick = toggleMusic;
 window.addEventListener('keydown', e => { if (e.key === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMusic(); });
 
 // ---------------------------------------------------------------------------
