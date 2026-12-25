@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fold — one medium for people and computers</title>
-<meta name="description" content="Fold is one binary medium for what people read and what computers process, with an editor that makes it as direct to write as a note. One medium for documents, data, spreadsheets, programs and interfaces.">
+<meta name="description" content="Fold is one binary medium for what people read and what computers process, with an editor that makes it as direct to write as a note. Documents, data, spreadsheets, programs, and interfaces, all in one medium.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&amp;family=IBM+Plex+Mono:wght@400;600;700&amp;display=swap">
@@ -24,6 +24,7 @@
     <a href="#unification">What it replaces</a>
     <a href="#try">Try it</a>
     <a href="#divide">Why</a>
+    <a href="#ai">Fold and AI</a>
     <a href="#tour">Guided Tour</a>
   </nav>
 </header>
@@ -33,23 +34,24 @@
     <h1>The missing common denominator between people and computers:</h1>
 	<h2>a binary format you can author directly</h2>
     <p class="lede">
-      What people read is encoded one way, and what computers work on is encoded another, with
-      converters running between them everywhere. <strong>Fold</strong> is one binary medium for both, and an
-      editor that makes it as direct to write as a note. <strong>The same medium is a document, a
-      web page, a spreadsheet, a program, and a file browser</strong>. It doesn't imitate each one.
-      Underneath, they were always the same thing.
+      What people read is encoded one way. What computers work on is encoded another. In between,
+      converters run everywhere, parsing one into the other and rendering it back out.
+      <strong>Fold</strong> is one binary medium for both, plus an editor that makes it as direct to
+      write as a note. <strong>The same medium is a document, a web page, a spreadsheet, a program,
+      and a file browser.</strong> It doesn't imitate any of them. Underneath, they were always the
+      same thing.
     </p>
     <div class="lede features">
-      <p>Major distinguishing features:</p>
+      <p>What sets it apart:</p>
       <ul class="plain">
-        <li>recursive metadata for layering in semantics</li>
-        <li>memory fragmentation for high performance runtime mutation</li>
-        <li>references <em>are</em> programs for integration and edit-oriented-programming</li>
-        <li>side effects are controlled by default</li>
+        <li>recursive metadata, for layering in semantics</li>
+        <li>memory fragmentation, for high-performance mutation at runtime</li>
+        <li>references that <em>are</em> programs, for integration and edit-oriented programming</li>
+        <li>side effects that are controlled by default</li>
       </ul>
     </div>
     <figure class="gem" id="gem">
-      <figcaption class="gem-title">It doesn't take many ingredients in the encoding layer for the full range of use cases to emerge, but it does take the right ones.<br/><br/>When the medium is general,<br/>the tooling is general,<br/>and literacy is amortized.</figcaption>
+      <figcaption class="gem-title">It doesn't take many ingredients at the encoding layer for the full range of uses to emerge. It just takes the right ones.<br/><br/>When the medium is general,<br/>the tooling is general,<br/>and literacy is amortized.</figcaption>
       <button class="gem-stage" type="button" aria-label="Turn the gem to another face">
         <canvas aria-hidden="true"></canvas>
       </button>
@@ -71,12 +73,13 @@
 
     <figure class="shot" id="top-shot">
       <img src="img/native-webpage.png" width="1400" height="860"
-        alt="The Fold editor showing a web page: a heading, coloured navigation links, and paragraphs over a Moholy-Nagy painting, with an absolutely positioned box on top.">
+        alt="The Fold editor showing a web page: a heading, colored navigation links, and paragraphs over a Moholy-Nagy painting, with an absolutely positioned box on top.">
       <figcaption>
         <strong>A web page with no HTML.</strong> Every word on it is a value in a Fold document, and
-        the styling is a <code>CSS</code> metadata channel on those values. The painting is a JPEG
-        stored as bytes inside the page's own metadata. The editor drawing it is the same one you
-        type a sentence into, so view-source and view-page are one view at different depths.
+        its styling lives in a <code>CSS</code> metadata channel on those values. The painting is a
+        JPEG, stored as bytes in the page's own metadata. The editor drawing all of this is the same
+        one you'd type a sentence into, so view-source and view-page stop being two things. They're
+        one view at two depths.
       </figcaption>
     </figure>
   </div>
@@ -92,30 +95,31 @@
           <figcaption>
             <h3>Qualitative syntax</h3>
             <p>
-              Reserved symbols mark the structure. A sentence runs to a period, a string to a
-              quote, a block to its closing brace. To find where anything ends, every character
-              before it has to be read, and every reserved symbol needs an escape when it means
-              itself.
+              Reserved symbols mark the structure. A sentence runs until a period, a string until
+              a quote, a block until its closing brace. So to find where anything ends, you have to
+              read every character before it, and every reserved symbol needs an escape whenever
+              it means itself.
             </p>
             <p>
-              It's what a teletype could print, so it's still what every format meant for people
-              is made of: source code, HTML, JSON, the command line.
+              This is what a teletype could print, and it's still what every format meant for
+              people is made of: source code, HTML, JSON, and the command line.
             </p>
           </figcaption>
         </figure>
         <figure class="syntax">
           <div class="syntax-art"><img src="img/memory-map.webp" width="2000" height="1041" loading="lazy"
-            alt="A memory profiler's map of a process's address space: rows of coloured blocks of every size, packed side by side, with free gaps between them."></div>
+            alt="A memory profiler's map of a process's address space: rows of colored blocks of every size, packed side by side, with free gaps between them."></div>
           <figcaption>
             <h3>Quantitative syntax</h3>
             <p>
               Lengths and offsets come first. A reader can jump straight past anything without
-              reading it, and nothing ever needs escaping. Every CPU, file system and heap
-              organises data this way.
+              reading it, and nothing ever needs escaping. Every CPU, file system, and heap
+              organizes data this way.
             </p>
             <p>
-              But every edit has to update the lengths around it, and no typewriter could do that,
-              so people were never given it to write with.
+              The catch is that every edit has to update the lengths around it. No typewriter could
+              do that, any more than a sheet of paper can go back and fix earlier ink strokes in
+              lockstep with new ones. So people were never given this syntax to write with.
             </p>
           </figcaption>
         </figure>
@@ -165,10 +169,10 @@
           </svg>
         </div>
         <figcaption>
-          <strong>The same sentence, the same size. Worlds apart.</strong> A separator after each
-          word costs one byte, and so does a length before it. But only with lengths can a reader
-          skip past anything, a word or a whole subtree, without reading it, and only with lengths
-          can arbitrary data be nested inside without being altered by escape sequences.
+          <strong>The same sentence, the same size, worlds apart.</strong> A separator after each
+          word costs one byte, and so does a length before it. But only lengths let a reader skip
+          past anything, a word or a whole subtree, without reading it. And only lengths let
+          arbitrary data nest inside without being altered by escape sequences.
         </figcaption>
       </figure>
 
@@ -227,22 +231,22 @@
         </div>
         <figcaption>
           <strong>Two worlds, converting constantly.</strong> Programs work in quantities and people
-          work in tokens, so data is parsed on the way in and rendered on the way out, and every
-          format picks a side. Even a binary format keeps text on the side for the people who
-          have to read it.
+          work in tokens, so data gets parsed on the way in and rendered on the way out, and every
+          format has to pick a side. Even a binary format keeps some text on the side for the
+          people who have to read it.
         </figcaption>
       </figure>
 
       <div class="one-world">
         <div class="narrow bridge">
           <p>
-            <strong>An editor that keeps the lengths right on every keystroke is the machinery
-            quantitative syntax was missing.</strong> With it, one encoding can be random-access for
-            the machine and directly writable by a person.
+            <strong>The machinery quantitative syntax was missing is an editor that keeps the
+            lengths right on every keystroke.</strong> With one, a single encoding can be
+            random-access for the machine and directly writable by a person.
           </p>
           <p>
-            Then there's only one world. Parsing, rendering and optimizing stop being conversions
-            between formats. Each is just another edit, from Fold to Fold.
+            Then there's only one world. Parsing, rendering, and optimizing stop being conversions
+            between formats. Each one is just another edit, from Fold to Fold.
           </p>
         </div>
         <figure class="diagram">
@@ -272,7 +276,8 @@
       <h2>Every medium has some of what's needed. None has all of it.</h2>
       <p class="narrow">
         Each format below was made for one job, and each picked up a few of these properties to do
-        it. Moving information between them means losing whatever the destination lacks.
+        it. None of them is complete on its own. Each counts on being propped up by another, and
+        moving information between them means losing whatever the destination lacks.
       </p>
       <div class="matrix-scroll" tabindex="0" role="region" aria-label="Properties of media, compared">
         <table class="matrix">
@@ -308,6 +313,7 @@
             <tr><th scope="row">Notebook</th><td>✓</td><td></td><td>✓</td><td>✓</td><td></td><td>~</td><td>~</td><td></td><td>~</td><td></td><td></td><td>~</td></tr>
             <tr><th scope="row">Database</th><td>~</td><td>✓</td><td>✓</td><td>~</td><td></td><td></td><td>~</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td></tr>
             <tr><th scope="row">JSON</th><td>✓</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>✓</td></tr>
+            <tr><th scope="row">CSV</th><td>~</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>✓</td></tr>
             <tr><th scope="row">Source code</th><td>✓</td><td>~</td><td>✓</td><td>~</td><td></td><td></td><td>✓</td><td></td><td>~</td><td></td><td></td><td>✓</td></tr>
             <tr><th scope="row">Protocol Buffers</th><td>✓</td><td></td><td></td><td>~</td><td></td><td></td><td></td><td>✓</td><td>✓</td><td>~</td><td></td><td></td></tr>
             <tr><th scope="row">Zip</th><td>✓</td><td></td><td></td><td>~</td><td></td><td></td><td>~</td><td>✓</td><td>✓</td><td>✓</td><td>~</td><td></td></tr>
@@ -318,14 +324,16 @@
         </table>
       </div>
       <p class="caption narrow">
-        Each medium is judged in the form it's authored in, not the form it renders to: HTML is one text file, while a webpage is
-        that file plus the stylesheets, scripts and images served beside it.
-        ✓ built in. ~ by convention, partly, or only in a companion format: a reference by
-        footnote, Markdown's front matter, XML's IDs and entities, HTML's scripts and stylesheets,
-        an image spelled out as base64 text, a Word file that is zipped XML. A blank means it isn't there.
-        Random access is reaching any part without reading everything before it. Fragmentation is a
-        document's freedom to leave gaps inside itself that later edits grow into, so a change rewrites a few bytes rather than the whole file.
-        Direct authoring is a person editing the stored form itself, not a rendering of it that's converted back on save.
+        Each medium is judged in the form it's authored in, not the form it renders to. HTML is one
+        text file, while a webpage is that file plus the stylesheets, scripts, and images served
+        beside it. ✓ means built in. ~ means by convention, partly, or only in a companion format:
+        a reference by footnote, Markdown's front matter, XML's IDs and entities, HTML's scripts and
+        stylesheets, an image spelled out as base64 text, or a Word file that's really zipped XML.
+        A blank means it isn't there. <em>Random access</em> is reaching any part without reading
+        everything before it. <em>Fragmentation</em> is a document's freedom to leave gaps inside
+        itself for later edits to grow into, so a change rewrites a few bytes instead of the whole
+        file. <em>Direct authoring</em> is a person editing the stored form itself, not a rendering
+        of it that gets converted back on save.
       </p>
     </div>
   </section>
@@ -336,22 +344,22 @@
       <h2>One editor, every depth.</h2>
       <div class="narrow">
         <p>
-          Fold's main editor is a native Windows application written in C++. The document
-          <em>is</em> its byte buffer: there's no separate tree to keep in sync, edits happen in place,
-          and saving writes the bytes as they stand. It's also where the format reaches outside itself,
-          into the filesystem and the network.
+          Fold's main editor is a native Windows application, written in C++. The document
+          <em>is</em> its byte buffer. There's no separate tree to keep in sync: edits happen in
+          place, and saving just writes the bytes as they stand. It's also where the format reaches
+          outside itself, into the filesystem and the network.
         </p>
       </div>
 
       <figure class="shot">
         <img src="img/native-encoding.png" width="1485" height="912" loading="lazy"
-          alt="The encoding window: a structure outline of every segment with its type and length, a heap map of coloured cells, raw bytes in hex, and an inspector describing free space and growth policy.">
+          alt="The encoding window: a structure outline of every segment with its type and length, a heap map of colored cells, raw bytes in hex, and an inspector describing free space and growth policy.">
         <figcaption>
           <strong>The bytes, live.</strong> The encoding window shows every segment with its type and
-          length, a map of the heap, and the raw bytes. The hatched runs are <em>Free</em>: gaps inside the
-          document that edits grow into, so typing a letter rewrites a few bytes instead of the whole file.
-          Each edit reports what it wrote, moved, freed and re-headered, and the map colours them as they
-          happen.
+          length, a map of the heap, and the raw bytes. The hatched runs are <em>Free</em>: gaps inside
+          the document for edits to grow into, so typing a letter rewrites a few bytes, not the whole
+          file. Each edit reports what it wrote, moved, freed, and re-headered, and the map colors them
+          as they happen.
         </figcaption>
       </figure>
 
@@ -359,28 +367,31 @@
         <img src="img/native-types.png" width="1400" height="860" loading="lazy"
           alt="A document about types: values with a Fold-Type annotation, where values that don't conform are highlighted in light red.">
         <figcaption>
-          <strong>A type is an example.</strong> There's no schema language. A type is a Fold value
-          attached as metadata, and a value conforms if it has the same shape. <code>[0 0]</code> means
-          "a list of two integers." Values that don't fit are tinted, not refused. Structured editors have
-          failed for fifty years by forbidding invalid states, and Fold lets them exist and says so.
+          <strong>A type is an example.</strong> There's no schema language. A type is just a Fold
+          value attached as metadata, and a value conforms if it has the same shape, so
+          <code>[0 0]</code> means "a list of two integers." Values that don't fit get tinted, not
+          refused. Structured editors have failed for fifty years by forbidding invalid states. Fold
+          lets them exist, and says so.
         </figcaption>
       </figure>
 
       <div class="grid3">
         <div class="card">
           <h3>Edits in place</h3>
-          <p>Open a file memory-mapped and every keystroke lands in the file as it's typed. If the process
-            is killed mid-edit, what's left on disk still parses.</p>
+          <p>Open a file memory-mapped, and every keystroke lands in the file as you type it. Kill the
+            process mid-edit, and what's left on disk still parses.</p>
         </div>
         <div class="card">
           <h3>The filesystem is a tree</h3>
-          <p><code>OS()</code> is the machine as a document: input, output, files and sockets. A file's
-            contents are edited where it's listed, and changes are written when you accept them.</p>
+          <p><code>OS()</code> is the machine as a document: input, output, files, and sockets. You
+            edit a file's contents right where it's listed, and the changes are written when you
+            accept them.</p>
         </div>
         <div class="card">
           <h3>A port is a value</h3>
-          <p>Write a value into <code>OS() sockets 7451</code> and accept, and it's served. Clients send
-            Patches and get back what they evaluate to. Later changes are pushed to them as Patches too.</p>
+          <p>Write a value into <code>OS() sockets 7451</code> and accept, and it's being served.
+            Clients send Patches and get back what they evaluate to. Later changes get pushed to them
+            as Patches too.</p>
         </div>
       </div>
     </div>
@@ -392,29 +403,29 @@
       <h2>Most of the software stack is an artifact of text.</h2>
       <div class="narrow">
         <p>
-          Plain text has no structure, no references and nowhere to put context, so every
-          application rebuilds those for itself, and its data can't leave without losing them.
-          Give the baseline medium those three things and a long list of separate tools turns
-          out to be one tool, looked at from different depths.
+          Plain text has no structure, no references, and nowhere to put context. So every
+          application rebuilds those three for itself, and its data can't leave without losing
+          them. Give the baseline medium those three things, and a long list of separate tools
+          turns out to be one tool, seen from different depths.
         </p>
       </div>
       <table class="collapse">
         <thead><tr><th>Today</th><th>In Fold</th><th></th></tr></thead>
         <tbody>
-          <tr><td>Text editor</td><td>The same editor, with its cursor at the character level. Typing a sentence looks and feels exactly like typing a sentence.</td><td><a class="tag live" href="tour.html#1">Try it →</a></td></tr>
-          <tr><td>Text files vs. binary formats</td><td>One encoding. Binary, length-prefixed and random-access, and you read and edit it directly.</td><td><a class="tag live" href="tour.html#2">Try it →</a></td></tr>
-          <tr><td>Web browser vs. view-source</td><td>CSS is a metadata channel, so the page and its source are the same document at different depths.</td><td><a class="tag live" href="#top-shot">Shown above</a></td></tr>
-          <tr><td>Comments, units, provenance, file attributes</td><td>Metadata on any value, including on metadata. Hidden until the cursor gets near it.</td><td><a class="tag live" href="tour.html#3">Try it →</a></td></tr>
+          <tr><td>Text editor</td><td>The same editor, with its cursor down at the character level. Typing a sentence looks and feels exactly like typing a sentence.</td><td><a class="tag live" href="tour.html#1">Try it →</a></td></tr>
+          <tr><td>Text files vs. binary formats</td><td>One encoding. It's binary, length-prefixed, and random-access, and you read and edit it directly.</td><td><a class="tag live" href="tour.html#2">Try it →</a></td></tr>
+          <tr><td>Web browser vs. view-source</td><td>CSS is a metadata channel, so the page and its source are one document at different depths.</td><td><a class="tag live" href="#top-shot">Shown above</a></td></tr>
+          <tr><td>Comments, units, provenance, file attributes</td><td>Metadata on any value, including on metadata itself. It stays hidden until the cursor gets near it.</td><td><a class="tag live" href="tour.html#3">Try it →</a></td></tr>
           <tr><td>Schema languages</td><td>A type is an example value, checked advisorily. Nothing is ever refused.</td><td><a class="tag live" href="#editor">Shown above</a></td></tr>
-          <tr><td>Copy and paste</td><td>Paste makes a live reference, not a duplicate. Edit either and both change.</td><td><a class="tag live" href="tour.html#4">Try it →</a></td></tr>
-          <tr><td>Spreadsheet</td><td>Formulas are references with arithmetic. Any list can be drawn as a table.</td><td><a class="tag live" href="tour.html#5">Try it →</a></td></tr>
-          <tr><td>GUI buttons</td><td>A button is a pending edit to the document, and nothing changes until a person accepts it.</td><td><a class="tag live" href="tour.html#6">Try it →</a></td></tr>
-          <tr><td>Undo stack, macros, scripting</td><td>Your editing session is a program, and editing a computed value records a program.</td><td><a class="tag live" href="tour.html#7">Try it →</a></td></tr>
+          <tr><td>Copy and paste</td><td>Paste makes a live reference, not a duplicate. Edit either one, and both change.</td><td><a class="tag live" href="tour.html#4">Try it →</a></td></tr>
+          <tr><td>Spreadsheet</td><td>Formulas are references with arithmetic, and any list can be drawn as a table.</td><td><a class="tag live" href="tour.html#5">Try it →</a></td></tr>
+          <tr><td>GUI buttons</td><td>A button is a pending edit to the document. Nothing changes until a person accepts it.</td><td><a class="tag live" href="tour.html#6">Try it →</a></td></tr>
+          <tr><td>Undo stack, macros, scripting</td><td>Your editing session is a program, and editing a computed value records one.</td><td><a class="tag live" href="tour.html#7">Try it →</a></td></tr>
           <tr><td>Logs and trace viewers</td><td>A trace is a document. Walk it with the arrow keys, and provenance opens as you arrive.</td><td><a class="tag live" href="tour.html#8">Try it →</a></td></tr>
-          <tr><td>JSON, CSV, URLs, Base64</td><td>Converters that fold text formats into structure, and unfold them back out.</td><td><span class="tag">Built</span></td></tr>
-          <tr><td>File format, wire format, heap</td><td>One encoding, edited in place. Free space inside the document makes the file a heap.</td><td><a class="tag live" href="#editor">Shown above</a></td></tr>
-          <tr><td>File manager, shell, network</td><td>The filesystem and sockets are trees in the same editor. Serving a value on a port is an edit you accept.</td><td><span class="tag">Built</span></td></tr>
-          <tr><td>Source code</td><td>A language whose grammar is Fold is already an AST: no parser, no escaping, renaming as one edit.</td><td><span class="tag">Roadmap</span></td></tr>
+          <tr><td>JSON, CSV, URLs, Base64</td><td>Converters that fold text formats into structure and unfold them back out.</td><td><span class="tag">Built</span></td></tr>
+          <tr><td>File format, wire format, heap</td><td>One encoding, edited in place. Free space inside the document turns the file into a heap.</td><td><a class="tag live" href="#editor">Shown above</a></td></tr>
+          <tr><td>File manager, shell, network</td><td>The filesystem and sockets are trees in the same editor, and serving a value on a port is an edit you accept.</td><td><span class="tag">Built</span></td></tr>
+          <tr><td>Source code</td><td>A language whose grammar is Fold is already an AST. There's no parser and no escaping, and renaming is one edit.</td><td><span class="tag">Roadmap</span></td></tr>
         </tbody>
       </table>
     </div>
@@ -425,9 +436,9 @@
       <div class="kicker">Try it</div>
       <h2>A browser build, live on this page.</h2>
       <div class="narrow">
-        <p>The native editor is Windows-only, so Fold also has a lighter editor in TypeScript that runs
-          in any desktop browser. It came first, and it's where the interaction design was worked
-          out. This is it, running:</p>
+        <p>The native editor only runs on Windows, so Fold also has a lighter editor, written in
+          TypeScript, that runs in any desktop browser. It actually came first, and it's where the
+          interaction design got worked out. Here it is, running:</p>
       </div>
       <p class="touch-note">The editor is keyboard-driven, so it's best on a computer. On a phone, the
         <a href="#video">video</a> shows it in use.</p>
@@ -446,9 +457,9 @@
       <p class="caption">
         It reads like a line of text, and it behaves like a spreadsheet. Click the <strong>3</strong>
         after <em>quantity</em>. That selects the whole <em>quantity: 3</em> pair, so press <kbd>PgDn</kbd>
-        to step inside it and <kbd>→</kbd> to land on the number. Then press <kbd>Backspace</kbd> and type
+        to step inside it, and <kbd>→</kbd> to land on the number. Then press <kbd>Backspace</kbd> and type
         <kbd>2</kbd>. The subtotal drops below 30, free delivery turns False, a delivery charge appears, and
-        the total follows. Nothing on the line is a formula you can see.
+        the total follows along. Nothing on the line is a formula you can see.
       </p>
       <p><a class="button" href="tour.html">Take the eight-step tour <span aria-hidden="true">→</span></a></p>
     </div>
@@ -470,9 +481,10 @@
       <h2>Readable because the editor is everywhere, not because of the bits.</h2>
       <p class="narrow">
         Nothing about UTF-8 is readable as bits either. It's readable because a text editor is
-        installed everywhere. The bar for a successor isn't legibility. It's being worth installing
-        everywhere, which means first being exactly as good as text at being text, and then adding
-        what text never had. Three base types do that, and no other format has them.
+        installed everywhere. In other words, human readability is really about ubiquity. So the
+        bar for a successor isn't legibility. It's being worth installing everywhere, which means
+        first being exactly as good as text at being text, and then adding what text never had.
+        Three base types do that, and no other format has them.
       </p>
 
       <div class="grid3">
@@ -485,11 +497,11 @@
         <div class="card">
           <h3>Patch</h3>
           <p>A program that evaluates to data, written as editor operations. References, formulas,
-            undo history and macros are all Patches. Editing is programming.</p>
+            undo history, and macros are all Patches. In other words, editing is programming.</p>
         </div>
         <div class="card">
           <h3>Free</h3>
-          <p>Unallocated gaps at byte granularity. Edits happen in place, and a document can serve
+          <p>Unallocated gaps, at byte granularity. Edits happen in place, and a document can double
             as a program's runtime heap.</p>
         </div>
       </div>
@@ -508,23 +520,48 @@
       <div class="two-col">
         <div>
           <h3>C++, native</h3>
-          <p>The main editor. Win32 and Direct2D, with no other dependencies. An allocator whose free
-            list is the document's own Free space, undo as a journal of overwritten bytes, a guard that
-            keeps an interrupted edit parseable, lazy indexing of large files, Patch evaluation, the
-            filesystem and sockets.</p>
+          <p>The main editor. It's Win32 and Direct2D, with no other dependencies. Inside, there's an
+            allocator whose free list is the document's own Free space, undo as a journal of
+            overwritten bytes, a guard that keeps an interrupted edit parseable, lazy indexing of large
+            files, Patch evaluation, and the filesystem and sockets.</p>
         </div>
         <div>
           <h3>TypeScript, in the browser</h3>
-          <p>The interaction probe. It settled how typing should feel, how the hierarchical cursor moves,
-            and how copy-and-paste-as-reference and recording by demonstration behave, before the native
-            editor built on them.</p>
+          <p>The interaction probe. It's where I settled how typing should feel, how the hierarchical
+            cursor moves, and how copy-and-paste-as-reference and recording by demonstration behave,
+            before the native editor was built on top of them.</p>
         </div>
       </div>
       <p class="narrow">
-        Every design decision is written down with the argument behind it. The manifesto says
-        which decisions are settled, which are open, and what would prove the project wrong.
+        I wrote down every design decision, along with the argument behind it. The manifesto says
+        which decisions are settled, which are still open, and what would prove the project wrong.
         <a href="manifesto.html">Read the manifesto</a>.
       </p>
+    </div>
+  </section>
+
+  <section id="ai">
+    <div class="wrap narrow">
+      <h2>Fold and AI</h2>
+      <p>
+        Most interfaces work by hiding their structure. A desktop, a window, a tab, an app's own
+        panels: each layer has its own visual language, and your eye learns to skip the layers it
+        doesn't need. For people, that works well.
+      </p>
+      <p>
+        AI agents don't have that learned literacy, so the hidden layers only get in their way.
+        Fold goes the other direction. Everything is one uniform structure, out in the open and
+        inspectable. That makes it more work to polish for people, but it may make Fold a natural
+        place for agents to work, and a place where a person and an agent can read and edit the
+        very same thing.
+      </p>
+      <p>
+        To be clear, none of this depends on models learning to read anything but text. They read
+        text today, and nothing here needs that to change. The bet is narrower: one uniform
+        structure, known ahead of time, beats structure spelled out inline on every turn. It's
+        also why agent traces are the first niche Fold is aiming for (more on that just below).
+      </p>
+      <p>(More on this soon.)</p>
     </div>
   </section>
 
@@ -533,18 +570,20 @@
       <div class="kicker">Honestly</div>
       <h2>What would sink it.</h2>
       <ul class="plain">
-        <li><strong>A medium is a network effect.</strong> Fold is worth having once there's data in it.
-          The bet is to win one niche outright first, and agent traces are the candidate: deeply
-          nested, full of provenance, and currently viewed as scrolling text.</li>
-        <li><strong>Language models read text.</strong> Their tokenizers are fitted to text, and nothing
-          here depends on that changing. The claim that survives is narrower: structure known
-          out of band beats structure spelled out inline on every turn.</li>
-        <li><strong>Parsing is cheap now.</strong> "Parsing is hard" is the weakest argument, so it's
-          dropped. What remains is random access, in-place edits, metadata channels,
-          references and determinism.</li>
-        <li><strong>Structured editors have failed for fifty years</strong>, because they forbid invalid
-          states. Fold has no grammar to violate. Validity is advisory, and a half-finished
-          document is always representable.</li>
+        <li><strong>A medium is a network effect.</strong> Fold is only worth having once there's
+          data in it. So the bet is to win one niche outright first, and agent traces are the
+          candidate: they're deeply nested, full of provenance, and currently viewed as scrolling
+          text.</li>
+        <li><strong>Language models read text.</strong> Their tokenizers are fitted to text, and
+          nothing here depends on that changing. That's why the claim in the AI section above is the
+          narrow one: structure known out of band beats structure spelled out inline on every
+          turn.</li>
+        <li><strong>Parsing is cheap now.</strong> "Parsing is hard" is the weakest argument for
+          Fold, so I've dropped it. What's left is random access, in-place edits, metadata
+          channels, references, and determinism.</li>
+        <li><strong>Structured editors have failed for fifty years</strong>, because they forbid
+          invalid states. Fold has no grammar to violate. Validity is advisory, and a
+          half-finished document can always be represented.</li>
       </ul>
     </div>
   </section>

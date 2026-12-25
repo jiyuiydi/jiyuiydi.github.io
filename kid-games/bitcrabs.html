@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BitCrabs</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #c9a56c; overflow: hidden; }
+  canvas { display: block; cursor: crosshair; touch-action: none; image-rendering: pixelated; }
+  #tools { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: flex; gap: 4px; padding: 4px; background: #16305ccc; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #tools button { width: 48px; height: 48px; padding: 6px; border: 0; border-radius: 0; background: none; color: #a9cbff; cursor: pointer; }
+  #tools button[aria-pressed=true] { background: #a9cbff; color: #16305c; }
+  #tools svg { display: block; width: 36px; height: 36px; fill: currentColor; shape-rendering: crispEdges; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<div id="tools" role="toolbar" aria-label="Sand tools"></div>
+<script>
+'use strict';
+// Keys for the red crab: arrows / WASD turn to face that way, then walk; with Shift, go sideways instead, which is much quicker,
+// Home / End turn left / right on the spot, Q / E or Page Up / Page Down close and open the left / right claw
+// (closing scoops sand or grabs a shell, opening drops it; big shells take both claws, so hold one key and press the other),
+// Insert / Delete or Z / C swing the left / right arm out to the next cell and back (16-bit form only),
+// Space jabs forward with an empty claw; a blue crab that gets poked runs away, unless the shell it carries is in the way,
+// X passes sand or a small shell from one claw to the other, if that one is empty,
+// 1-3 change its form (4-bit, 8-bit, 16-bit).
+// Keys for the pink crab: I J K L walk, with Shift as above, and U / O work its claws. The view stays with the red one.
+// Escape pauses, G toggles the grid.
+// Mouse or touch: drag to use the tool picked in the toolbar. With a mouse, right-drag always moves
+// the view and Shift+drag always rubs plans out.
+// The BitCrabs carry out the plans, and stab at blue crabs that walk onto them. The red and pink ones join in when their keys have been left alone.
+//
+// A BitCrab emulates a crab. It has three forms: 4-bit (two squares, for hiding), 8-bit (the usual one),
+// and 16-bit. Getting wet turns it 16-bit, and it goes back to 8-bit as it dries.
+// While the shadow of a gull goes over, it hides in its 4-bit form.
+// The blue crabs are real crabs: part of the beach, and always 16-bit.
+//
+// Shiny pull tabs are buried two scoops down. Dig out all four cells and one can be lifted, with both claws. Any crab
+// that can see one wants it: blue crabs carry it about, and BitCrabs take it to the middle of the plans,
+// after poking any blue crab they see with one, which makes it drop it.
+
+// ---------------------------------------------------------------- constants
+// The beach is drawn at 1 art pixel per pixel (16-bit). The crab is drawn with
+// fatter pixels (8-bit). A crab covers 2x2 cells: claws in front, body behind.
+const T = 32, COLS = 48, ROWS = 27;
+const WW = COLS * T, WH = ROWS * T;
+const VIEW_AREA = 64 * 64 / 0.02;     // puts the 64x64 crab at about 2% of the view, before zooming out
+const ZOOM_OUT = 1.2;
+const SHORE = 10 * T;                 // resting waterline; the sea is at the top
+const WAVE = 8;                       // seconds per wave
+const DRY_TIME = 40;                  // seconds for soaked sand to dry out
+const STEP = 0.3, SIDESTEP = STEP / 3;   // seconds to cross one cell: forward and back, sideways
+const SIDE_START = 0.17;              // the first sideways cell is slower, so a tap moves just one
+const TURN = 0.2;                     // seconds for a quarter turn
+const TEAM = ['red', 'pink', 'orange', 'yellow'];   // the BitCrabs, by SKINS colour; the keys drive the first two
+const SOAKED = 20;                    // seconds for a wet BitCrab to dry out
+const HANDS_OFF = 3;                  // seconds without a key before one of those starts working by itself
+
+const canvas = document.getElementById('screen');
+const ctx = canvas.getContext('2d');
+let VW, VH, img, buf;
+
+function fit() {
+  const dpr = devicePixelRatio || 1, w = innerWidth * dpr, h = innerHeight * dpr;
+  const s = Math.max(1, Math.round(Math.sqrt(w * h / VIEW_AREA))) / ZOOM_OUT;
+  VW = Math.min(WW, Math.ceil(w / s) || 1); VH = Math.min(WH, Math.ceil(h / s) || 1);   // never 0, even in a hidden window
+  canvas.width = VW; canvas.height = VH;
+  canvas.style.width = VW * s / dpr + 'px';
+  canvas.style.height = VH * s / dpr + 'px';
+  ctx.imageSmoothingEnabled = false;
+  img = ctx.createImageData(VW, VH);
+  buf = new Uint32Array(img.data.buffer);
+}
+addEventListener('resize', () => { fit(); if (paused) draw(); });
+fit();
+
+// -------------------------------------------------------------------- noise
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const smooth = t => t * t * (3 - 2 * t);
+function hash(x, y) {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function noise(x, y) {
+  const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j);
+  const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+
+// --------------------------------------------------------------------- sand
+// tex: shade 0-4 of every world pixel. rough: slow noise that frays the wet edges.
+const tex = new Uint8Array(WW * WH), rough = new Float32Array(WW * WH);
+for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
+  const i = y * WW + x;
+  const bend = 26 * noise(x / 70, y / 70) + 5 * noise(x / 19, y / 19);
+  const r = Math.sin((y + bend) * 0.62), patch = noise(x / 90 + 50, y / 55);
+  let v = 2;
+  const fade = clamp((0.62 - patch) * 1.6, 0, 1) + (hash(x >> 1, y + 5000) - 0.5) * 0.25;   // ripples thin out in calm patches
+  if (r > 0.72 + fade) v = 3; else if (r < -0.8 - fade) v = 1;
+  const g = hash(x, y + 9000);
+  if (g < 0.035) v--; else if (g > 0.968) v++;
+  if (g > 0.9993) v = 4; else if (g < 0.0006) v = 0;
+  tex[i] = v;
+  rough[i] = (noise(x / 7, y / 7) - 0.5) * 0.16;
+}
+
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const LEVELS = 6;                     // bone dry ... soaked
+const SAND = [];                      // SAND[wetness][shade + 1], shade -1 (deep shadow) to 5
+for (let l = 0; l < LEVELS; l++) {
+  const k = l / (LEVELS - 1), base = mix([233, 203, 146], [139, 105, 78], k), c = 1 - 0.45 * k;
+  SAND.push([
+    mix(base, [70, 40, 40], 0.58 * c),
+    mix(base, [92, 58, 44], 0.42 * c), mix(base, [140, 92, 56], 0.3 * c), base,
+    mix(base, [255, 238, 192], 0.42 * c), mix(base, [255, 250, 226], 0.85 * c), mix(base, [255, 252, 236], 0.95 * c)
+  ]);
+}
+// wetness of each cell, 0-1. Everything about wet sand reads from this grid.
+const wet = new Float32Array(COLS * ROWS);
+const damp = r => clamp(1.15 - (r * T + T / 2 - SHORE) / (5.5 * T), 0, 0.75);   // seep near the sea
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) wet[r * COLS + c] = damp(r);
+
+// -------------------------------------------------------------------- waves
+const front = new Float32Array(WW);   // water covers y < front
+const film = new Float32Array(WW);    // glossy sheet left as the water drains away
+const crestA = new Float32Array(WW), crestB = new Float32Array(WW);
+let crestAPos = 0;
+
+const LN = 128, lace = new Float32Array(LN * LN);   // tileable foam web
+{
+  const pts = [], G = 9, S = LN / G;
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++)
+    pts.push([(i + hash(i, j + 77)) * S, (j + hash(i + 40, j + 77)) * S]);
+  for (let y = 0; y < LN; y++) for (let x = 0; x < LN; x++) {
+    let a = 1e9, b = 1e9;
+    for (const [px, py] of pts) {
+      let dx = Math.abs(x - px), dy = Math.abs(y - py);
+      dx = Math.min(dx, LN - dx); dy = Math.min(dy, LN - dy);
+      const d = Math.hypot(dx, dy);
+      if (d < a) { b = a; a = d; } else if (d < b) b = d;
+    }
+    lace[y * LN + x] = b - a;
+  }
+}
+
+function updateWaves(t, dt) {
+  for (let x = 0; x < WW; x++) {
+    const ph = t / WAVE + 0.12 * noise(x / 150, 3), n = Math.floor(ph), p = ph - n;
+    const base = SHORE + 26 * (noise(x / 120, 11) - 0.5);
+    const amp = (58 + 62 * hash(n, 5)) * (0.7 + 0.55 * noise(x / 75, n * 7 + 0.5));
+    const rise = p < 0.32 ? 1 - (1 - p / 0.32) ** 2 : 1 - smooth((p - 0.32) / 0.68);
+    front[x] = base + amp * rise;
+    film[x] = Math.max(front[x], film[x] - 9 * dt);
+    // two swells on their way in; the nearer one lands just as the next surge starts
+    const swell = (pos, id) => -30 + (base + 30) * pos + 24 * (noise(x / 60, id * 5 + 0.5) - 0.5) * (1 - pos ** 4);
+    crestA[x] = swell((p + 1) / 2, n + 1);
+    crestB[x] = swell(p / 2, n + 2);
+    if (x === 0) crestAPos = p;
+  }
+  for (let c = 0; c < COLS; c++) {
+    let f = 0;
+    for (let k = 4; k < T; k += 8) f += front[c * T + k];
+    f /= 4;
+    for (let r = 0; r < ROWS; r++) {
+      const i = r * COLS + c, cover = clamp((f - r * T) / T, 0, 1);
+      wet[i] = Math.max(cover, damp(r), wet[i] - dt / DRY_TIME);
+    }
+  }
+}
+
+// --------------------------------------------------------------- draw beach
+const SEA = [[156, 222, 210], [104, 204, 204], [62, 170, 194], [40, 134, 180], [30, 102, 156], [24, 80, 134]];
+const FOAM = [250, 253, 246], FOAM2 = [206, 236, 230], SKY = [186, 206, 214];
+
+// every sand colour ready to draw: 15-bit colour, like the consoles of the day
+const pack = (r, g, b) => (0xff000000 | (b & 0xf8) << 16 | (g & 0xf8) << 8 | (r & 0xf8)) >>> 0;
+const PACKED = Uint32Array.from(SAND.flat(), c => pack(...c)), SHADES = SAND[0].length;
+const DEEP = Uint32Array.from(SEA, c => pack(...c));
+
+// Sand away from the water hardly changes, so a drawing of all of it is kept in dry, as places in PACKED. A strip is brought
+// up to date each frame, going round the whole beach in STRIPS frames, and so are cells that were just dug or filled.
+const dry = new Uint8Array(WW * WH), wetRow = new Float64Array(COLS), dug = [], STRIPS = 16;
+let strip = 0;
+function drawSand(x0, y0, x1, y1) {
+  for (let y = y0; y < y1; y++) {
+    const gy = y / T - 0.5, r0 = Math.floor(gy), v = gy - r0;
+    const ra = clamp(r0, 0, ROWS - 1) * COLS, rb = clamp(r0 + 1, 0, ROWS - 1) * COLS;
+    for (let c = 0; c < COLS; c++) wetRow[c] = wet[ra + c] + (wet[rb + c] - wet[ra + c]) * v;
+    for (let x = x0; x < x1; x++) {
+      // blend cell wetness, then snap to a palette level with a thin dithered seam
+      const i = y * WW + x, gx = x / T - 0.5, c0 = Math.floor(gx), a = wetRow[c0 < 0 ? 0 : c0], b = wetRow[c0 + 1 >= COLS ? COLS - 1 : c0 + 1];
+      const lv = clamp(a + (b - a) * (gx - c0) + rough[i], 0, 1) * (LEVELS - 1), li = Math.floor(lv);
+      const lvl = Math.min(LEVELS - 1, li + ((lv - li - 0.5) * 3 + 0.5 > BAYER[(y & 3) * 4 + (x & 3)] ? 1 : 0));
+      dry[i] = lvl * SHADES + clamp(tex[i] + relief[i], -1, 5) + 1;
+    }
+  }
+}
+function refreshSand() {
+  const h = WH / STRIPS;
+  drawSand(0, strip * h, WW, (strip + 1) * h);
+  strip = (strip + 1) % STRIPS;
+  for (const [c, r] of dug) drawSand(Math.max(0, c - 1) * T, Math.max(0, r - 1) * T, Math.min(COLS, c + 2) * T, Math.min(ROWS, r + 2) * T);
+  dug.length = 0;
+}
+function drawBeach(cx, cy, t) {
+  refreshSand();
+  const drift = Math.floor(t * 5), sway = Math.floor(Math.sin(t * 0.7) * 5), soaked = SAND[LEVELS - 1];
+  let o = 0;
+  for (let sy = 0; sy < VH; sy++) {
+    const y = cy + sy;
+    for (let sx = 0; sx < VW; sx++) {
+      const x = cx + sx, i = y * WW + x, up = raise[i] * 20, d = front[x] - y - up;   // piles stand clear of shallow water
+      if (d <= -3 && y + up >= film[x]) { buf[o++] = PACKED[dry[i]]; continue; }
+      const shiny = y + up < film[x];
+      if (!shiny) {                   // the shaded edge of the water, on sand that is not wet through
+        buf[o++] = PACKED[dry[i] % SHADES ? dry[i] - 1 : dry[i]];
+        continue;
+      }
+      const dith = BAYER[(y & 3) * 4 + (x & 3)];
+      let shade = clamp(tex[i] + relief[i], -1, 5);
+      if (d > -3 && d <= 0) shade = Math.max(-1, shade - 1);
+      let c = soaked[shade + 1], R = c[0], G = c[1], B = c[2];
+
+      if (d <= 0) {
+        // sky glinting off the draining sheet
+        const s = lace[((y * 3 + sway) & 127) * LN + ((x >> 1) & 127)], k = s < 2.2 ? 0.42 : 0.16;
+        R += (SKY[0] - R) * k; G += (SKY[1] - G) * k; B += (SKY[2] - B) * k;
+      } else {
+        let depth = Math.max(0, SHORE - y) / 58 + d / 75;
+        const web = lace[((y * 2 + drift) & 127) * LN + ((x + sway + (drift >> 1)) & 127)];
+        if (web < 1.2) depth -= 0.5;
+        let foam = 0;
+        const eA = crestA[x] - y, eB = crestB[x] - y;
+        const gap = eA >= 0 && eA < 30 || d < 44 ? 0.25 + 1.1 * rough[(((d | 0) + 200) % WH) * WW + x] / 0.08 : 0;   // tears holes in the lace
+        if (eA > -7 && eA < 30) {
+          if (eA < 0) depth += 0.7;
+          else {
+            depth -= 1.3 * (1 - eA / 30);
+            const l = lace[((eA | 0) & 127) * LN + (x & 127)];
+            if (eA < 1 + 4 * crestAPos || l < (1 + 2.2 * crestAPos) * (1 - eA / 22) * (gap + 0.6)) foam = eA < 6 ? 2 : 1;
+          }
+        }
+        if (eB > -5 && eB < 22) {
+          if (eB < 0) depth += 0.5;
+          else {
+            depth -= 1.1 * (1 - eB / 22);
+            if (eB < 2 && lace[(40 * LN) + (x & 127)] < 5) foam = 1;
+          }
+        }
+        const l = lace[((d | 0) & 127) * LN + ((x + 31) & 127)];
+        if (d < 3 + 14 * Math.max(0, rough[(y >> 1) * WW + (x >> 1)] + 0.01)) foam = 2;
+        else if (d < 44 && l < 2.4 * (1 - d / 44) * (gap + 0.25)) foam = Math.max(foam, d < 12 ? 2 : 1);
+
+        if (foam) { c = foam === 2 ? FOAM : FOAM2; R = c[0]; G = c[1]; B = c[2]; }
+        else {
+          const q = clamp(depth, 0, 4.99), qi = Math.floor(q), n = qi + (q - qi > dith ? 1 : 0);
+          if (depth >= 1.9) { buf[o++] = DEEP[n]; continue; }
+          const s = SEA[n];
+          const k = Math.min(1, 0.62 + depth * 0.2);   // shallow water shows the sand
+          R += (s[0] - R) * k; G += (s[1] - G) * k; B += (s[2] - B) * k;
+        }
+      }
+      buf[o++] = 0xff000000 | (B & 0xf8) << 16 | (G & 0xf8) << 8 | (R & 0xf8);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ------------------------------------------------------------- digging sand
+// level: how many claw-loads of sand each cell is above (or below) the flat beach.
+// raise and relief are worked out from it: the height and the light at every pixel.
+const DEEPEST = -2, TALLEST = 3, EDGE = 9;
+const WASH_TIME = 5;                  // seconds under water to lose one load of sand
+const level = new Int8Array(COLS * ROWS), wear = new Float32Array(COLS * ROWS);
+const raise = new Float32Array(WW * WH), relief = new Int8Array(WW * WH);
+const levelAt = (c, r) => level[clamp(r, 0, ROWS - 1) * COLS + clamp(c, 0, COLS - 1)];
+
+function setLevel(c, r, to) {
+  level[r * COLS + c] = to; wear[r * COLS + c] = 0;
+  dug.push([c, r]);
+  // disturbed sand loses its wind ripples
+  for (let y = r * T; y < (r + 1) * T; y++) for (let x = c * T; x < (c + 1) * T; x++) {
+    const g = hash((x >> 1) + to * 31, (y >> 1) + 700);
+    tex[y * WW + x] = g < 0.1 ? 1 : g > 0.9 ? 3 : 2;
+  }
+  const x0 = Math.max(0, c - 1) * T, x1 = Math.min(COLS, c + 2) * T, y0 = Math.max(0, r - 1) * T, y1 = Math.min(ROWS, r + 2) * T;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const cc = x / T | 0, rr = y / T | 0, L = levelAt(cc, rr);
+    let h = L;
+    if (L) {                          // slope off towards any side that is nearer to flat
+      const px = x % T, py = y % T, sx = px < T / 2 ? -1 : 1, sy = py < T / 2 ? -1 : 1;
+      const ex = Math.max(0, EDGE - Math.min(px, T - 1 - px)) / EDGE, ey = Math.max(0, EDGE - Math.min(py, T - 1 - py)) / EDGE;
+      const nx = levelAt(cc + sx, rr), ny = levelAt(cc, rr + sy), nd = levelAt(cc + sx, rr + sy);
+      const off = n => L > 0 ? n < L : n > L;
+      let q = 0, to2 = L;
+      if (off(nx) && off(ny)) { q = Math.hypot(ex, ey); to2 = (nx * ex + ny * ey) / (ex + ey || 1); }
+      else if (off(nx)) { q = ex; to2 = nx; }
+      else if (off(ny)) { q = ey; to2 = ny; }
+      else if (off(nd)) { q = ex + ey - 1; to2 = nd; }
+      h = L + (to2 - L) * smooth(clamp(q + rough[y * WW + x], 0, 1));
+    }
+    raise[y * WW + x] = h;
+  }
+  const at = (x, y) => raise[clamp(y, 0, WH - 1) * WW + clamp(x, 0, WW - 1)];
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const h = at(x, y);
+    let s = Math.round(clamp((at(x + 1, y + 2) - at(x - 1, y - 2)) * 3.4, -3, 2));   // lit from the upper left
+    if (h < -0.6) s--;
+    for (let k = 2; k < 12; k += 2) if (at(x - (k >> 1), y - k) > h + 0.15 + k / 7) { s = Math.min(s, -1) - (h < 0 ? 0 : 1); break; }
+    relief[y * WW + x] = clamp(s, -3, 3);
+  }
+}
+
+// standing water slowly levels holes and piles
+function washSand(dt) {
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const i = r * COLS + c;
+    if (!level[i] || front[c * T + T / 2] < r * T + T * 0.7) continue;
+    if ((wear[i] += dt) > WASH_TIME) setLevel(c, r, level[i] - Math.sign(level[i]));
+  }
+}
+
+// --------------------------------------------------------------- blueprints
+// plan: the height wanted for each cell, or NONE. A cell is a job to do while its sand is
+// higher or lower than that, or while a shell lies on it. Plans stay after they are met, so sand the sea moves becomes a job again.
+const NONE = -128;
+const plan = new Int8Array(COLS * ROWS).fill(NONE);
+const soak = new Uint8Array(COLS * ROWS);   // 1 where the sand brought in should be wet
+const WET = 0.5;                      // how wet a load has to be to count
+const view = { x: 0, y: 0 };          // the camera's corner when last drawn
+let edition = 0;                      // goes up whenever a plan changes
+let pan = null;                       // while moving the view: { x, y: the pointer, camX, camY: where the camera was }
+let brush = null;                     // while dragging: { to: height or NONE, or soak: 1 or 0, c, r: the last cell }
+
+// what a drag paints, from the cell it starts on
+const TOOLS = {
+  raise: { label: 'Raise sand', icon: ['.....##.....', '....####....', '...######...', '..########..', '....####....', '....####....', '....####....', '............', '............', '############', '############', '............'],
+    // one above the higher of planned and real
+    brush: i => ({ to: Math.min(TALLEST, Math.max(goalAt(i), level[i]) + 1) }) },
+  keep: { label: 'Keep the same height', icon: ['............', '............', '..#......#..', '.##......##.', '############', '############', '.##......##.', '..#......#..', '............', '############', '############', '............'],
+    brush: i => ({ to: goalAt(i) }) },
+  lower: { label: 'Lower sand', icon: ['....####....', '....####....', '....####....', '..########..', '...######...', '....####....', '.....##.....', '............', '####....####', '####....####', '...######...', '...######...'],
+    // one below the lower of planned and real
+    brush: i => ({ to: Math.max(DEEPEST, Math.min(goalAt(i), level[i]) - 1) }) },
+  wet: { label: 'Wet sand on or off', icon: ['.....##.....', '.....##.....', '....####....', '....####....', '...######...', '..########..', '..########..', '.##.#######.', '.##.#######.', '.###..#####.', '..########..', '....####....'],
+    brush: i => ({ soak: 1 - soak[i] }) },
+  erase: { label: 'Erase plans', icon: ['............', '.##......##.', '.###....###.', '..###..###..', '...######...', '....####....', '....####....', '...######...', '..###..###..', '.###....###.', '.##......##.', '............'],
+    brush: () => ({ to: NONE }) },
+  pan: { label: 'Move the view', icon: ['.....##.....', '....####....', '.....##.....', '.....##.....', '.#...##...#.', '############', '############', '.#...##...#.', '.....##.....', '.....##.....', '....####....', '.....##.....'] }
+};
+const goalAt = i => plan[i] === NONE ? level[i] : plan[i];
+let tool = 'raise';
+const toolbar = document.getElementById('tools');
+for (const [name, { label, icon }] of Object.entries(TOOLS)) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.title = label; b.dataset.tool = name;
+  b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', name === tool);
+  b.innerHTML = '<svg viewBox="0 0 12 12">' + icon.map((row, y) => row.replace(/#+/g, (run, x) => `<rect x="${x}" y="${y}" width="${run.length}" height="1"/>`).replace(/\./g, '')).join('') + '</svg>';
+  b.addEventListener('pointerdown', e => e.preventDefault());   // leave the keyboard with the game
+  b.addEventListener('click', () => {
+    tool = name;
+    canvas.style.cursor = name === 'pan' ? 'grab' : '';
+    for (const other of toolbar.children) other.setAttribute('aria-pressed', other === b);
+  });
+  toolbar.append(b);
+}
+toolbar.addEventListener('contextmenu', e => e.preventDefault());
+
+function mouseCell(e) {
+  const box = canvas.getBoundingClientRect();
+  return [(e.clientX - box.left) * VW / box.width + view.x, (e.clientY - box.top) * VH / box.height + view.y].map(v => Math.floor(v / T));
+}
+function paint(c, r) {
+  const i = r * COLS + c;
+  if (c < 0 || c >= COLS || r < SHORE / T || r >= ROWS) return;
+  const to = brush.to === undefined ? plan[i] : brush.to, wetter = brush.to === NONE ? 0 : brush.soak === undefined ? soak[i] : brush.soak;
+  if (plan[i] === to && soak[i] === wetter) return;
+  plan[i] = to; soak[i] = wetter; edition++;
+}
+canvas.addEventListener('pointerdown', e => {
+  follow = false;
+  if (brush || pan || e.button !== 0 && e.button !== 2) return;
+  if (e.button === 2 || tool === 'pan' && !e.shiftKey) {
+    keepCamera();
+    pan = { x: e.clientX, y: e.clientY, camX: cam.x, camY: cam.y };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.style.cursor = 'grabbing';
+    return;
+  }
+  const [c, r] = mouseCell(e), i = r * COLS + c;
+  if (c < 0 || c >= COLS || r < SHORE / T || r >= ROWS) return;
+  brush = { ...TOOLS[e.shiftKey ? 'erase' : tool].brush(i), c, r };
+  canvas.setPointerCapture(e.pointerId);
+  paint(c, r);
+  if (paused) draw();
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.movementX || e.movementY) follow = false;
+  if (pan) {
+    const size = VW / canvas.getBoundingClientRect().width;
+    follow = false;
+    cam.x = pan.camX - (e.clientX - pan.x) * size; cam.y = pan.camY - (e.clientY - pan.y) * size;
+    keepCamera();
+    if (paused) draw();
+    return;
+  }
+  if (!brush) return;
+  const [c, r] = mouseCell(e), n = Math.max(Math.abs(c - brush.c), Math.abs(r - brush.r));
+  if (!n) return;
+  for (let k = 1; k <= n; k++) paint(Math.round(brush.c + (c - brush.c) * k / n), Math.round(brush.r + (r - brush.r) * k / n));
+  brush.c = c; brush.r = r;
+  if (paused) draw();
+});
+for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(end, () => {
+  brush = null;
+  if (pan) { pan = null; canvas.style.cursor = tool === 'pan' ? 'grab' : ''; }
+});
+// no scrolling off the edge of the beach
+function keepCamera() {
+  cam.x = clamp(cam.x, VW / 2, WW - VW / 2); cam.y = clamp(cam.y, VH / 2, WH - VH / 2);
+}
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+// Contour lines, like a map: one outline round everything still to be raised to each height,
+// each one a step further in the further it is from flat. Sand to dig away has dashed lines.
+// A cross marks a shell to clear away. Cells that are clear and at the height wanted get a dot.
+function drawPlans(cx, cy) {
+  let dig = false;
+  const line = (x0, y0, x1, y1) => {
+    const x = Math.min(x0, x1), y = Math.min(y0, y1), w = Math.abs(x1 - x0) + 1, h = Math.abs(y1 - y0) + 1;
+    if (!dig) ctx.fillRect(x, y, w, h);
+    else for (let k = 0; k < Math.max(w, h); k++) {
+      const px = x + (w > 1 ? k : 0), py = y + (h > 1 ? k : 0);
+      if ((px + cx + py + cy) % 8 < 4) ctx.fillRect(px, py, 1, 1);
+    }
+  };
+  for (let r = Math.max(0, cy / T | 0); r < ROWS && r * T < cy + VH; r++)
+    for (let c = Math.max(0, cx / T | 0); c < COLS && c * T < cx + VW; c++) {
+      const i = r * COLS + c, x = c * T - cx, y = r * T - cy, E = T - 1;
+      if (soak[i]) {                  // a drop in the corner: wet sand wanted here
+        ctx.fillStyle = 'rgba(40,105,235,.8)';
+        ctx.fillRect(x + 26, y + 23, 1, 2); ctx.fillRect(x + 25, y + 25, 3, 1); ctx.fillRect(x + 24, y + 26, 5, 2); ctx.fillRect(x + 25, y + 28, 3, 1);
+      }
+      if (plan[i] === NONE) continue;
+      const lying = shellAt(c, r);
+      if (lying && !(lying.tab && plan[i] === level[i])) {
+        ctx.fillStyle = 'rgba(40,105,235,.9)';
+        for (let k = -4; k < 4; k++) { ctx.fillRect(x + T / 2 + k, y + T / 2 + k, 2, 1); ctx.fillRect(x + T / 2 + k, y + T / 2 - 1 - k, 2, 1); }
+        if (plan[i] === level[i]) { ctx.fillStyle = 'rgba(50,120,235,.16)'; ctx.fillRect(x, y, T, T); continue; }
+      } else if (plan[i] === level[i]) {   // done: a dot in the middle
+        ctx.fillStyle = 'rgba(40,105,235,.8)';
+        ctx.fillRect(x + T / 2 - 1, y + T / 2 - 1, 2, 2);
+        continue;
+      }
+      dig = plan[i] < level[i];
+      const low = Math.min(plan[i], level[i]) + 1, high = Math.max(plan[i], level[i]);
+      ctx.fillStyle = 'rgba(50,120,235,.16)'; ctx.fillRect(x, y, T, T);
+      for (let h = low; h <= high; h++) {
+        const todo = (dc, dr) => {
+          const j = (r + dr) * COLS + c + dc;
+          return c + dc >= 0 && c + dc < COLS && r + dr >= 0 && r + dr < ROWS && plan[j] !== NONE &&
+            (dig ? plan[j] < h && level[j] >= h : plan[j] >= h && level[j] < h);
+        };
+        const d = (h > 0 ? h - 1 : -h) * 5, W = todo(-1, 0), R = todo(1, 0), N = todo(0, -1), S = todo(0, 1);
+        const x0 = x + (W ? 0 : d), x1 = x + (R ? E : E - d), y0 = y + (N ? 0 : d), y1 = y + (S ? E : E - d);
+        ctx.fillStyle = 'rgba(40,105,235,.7)';
+        if (!N) line(x0, y + d, x1, y + d);
+        if (!S) line(x0, y + E - d, x1, y + E - d);
+        if (!W) line(x + d, y0, x + d, y1);
+        if (!R) line(x + E - d, y0, x + E - d, y1);
+        // inside corners, where only the diagonal neighbour is missing
+        for (const [dc, side] of [[-1, W], [1, R]]) for (const [dr, end] of [[-1, N], [1, S]]) {
+          if (!d || !side || !end || todo(dc, dr)) continue;
+          const ex = dc < 0 ? x : x + E, ey = dr < 0 ? y : y + E;
+          line(ex, ey - dr * d, ex - dc * d, ey - dr * d);
+          line(ex - dc * d, ey, ex - dc * d, ey - dr * d);
+        }
+        if (h === (dig ? low : high)) {          // faint cell divisions
+          ctx.fillStyle = 'rgba(40,105,235,.22)';
+          if (R) ctx.fillRect(x + E, y, 1, T);
+          if (S) ctx.fillRect(x, y + E, T, 1);
+        }
+      }
+    }
+}
+
+// ------------------------------------------------------------------- shells
+// c,r is the top left cell; size is 1 (one claw lifts it) or 2 (needs both claws).
+function art16(n, pixel) {            // paints n x n and adds a dark rim
+  const c = document.createElement('canvas'), g = c.getContext('2d'), got = [];
+  c.width = c.height = n;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) got.push(pixel(x + 0.5, y + 0.5));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const col = got[y * n + x];
+    if (!col) continue;
+    const edge = !x || !y || x === n - 1 || y === n - 1 || !got[y * n + x - 1] || !got[y * n + x + 1] || !got[(y - 1) * n + x] || !got[(y + 1) * n + x];
+    g.fillStyle = `rgb(${(edge ? mix(col, [70, 30, 50], 0.62) : col).map(v => v & 0xf8)})`;
+    g.fillRect(x, y, 1, 1);
+  }
+  return c;
+}
+const tone = (ramp, v) => ramp[clamp(Math.floor(v * ramp.length), 0, ramp.length - 1)];
+const RAMPS = [
+  [[150, 70, 90], [206, 112, 124], [240, 160, 156], [252, 204, 190], [255, 240, 226]],
+  [[158, 104, 60], [208, 156, 96], [238, 200, 142], [250, 230, 186], [255, 250, 230]],
+  [[104, 84, 140], [150, 130, 184], [194, 176, 216], [226, 214, 238], [250, 246, 255]],
+  [[168, 76, 40], [220, 116, 56], [246, 164, 92], [254, 208, 146], [255, 240, 208]]];
+function scallop(n, ramp) {
+  const cx = n / 2, hinge = n * 0.86, ribs = n > 30 ? 11 : 7;
+  return art16(n, (x, y) => {
+    const dx = x - cx, dy = hinge - y, a = Math.atan2(dx, dy), r = Math.hypot(dx, dy) / n;
+    if (dy < n * 0.1 && dy > -n * 0.09 && Math.abs(dx) < n * 0.17) return tone(ramp, 0.42 - dx / n);
+    if (Math.abs(a) > 1.22) return null;
+    const rib = Math.cos(a / 1.22 * ribs * Math.PI / 1), rim = (0.8 - 0.2 * Math.abs(a / 1.22) ** 2) * (1 + 0.03 * rib);
+    if (r > rim) return null;
+    const band = Math.sin(r / rim * (n > 30 ? 26 : 13)) * 0.09;
+    return tone(ramp, 0.52 + rib * 0.2 + band - a * 0.16 + (r / rim - 0.6) * 0.25);
+  });
+}
+function spiral(n, ramp) {
+  const cx = n * 0.53, cy = n * 0.52, R = n * 0.5, K = 0.62;
+  return art16(n, (x, y) => {
+    const dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy) / R, turn = (Math.atan2(dy, dx) / Math.PI / 2 + 1.25) % 1;
+    const w = -Math.log(r + 0.001) / K - (1 - turn);
+    if (w < 0) return null;
+    const across = w % 1, light = -(dx * 0.5 + dy) / R / (r + 0.35) * 0.22;
+    if (across < 0.13 && w > 1) return ramp[0];
+    return tone(ramp, 0.3 + Math.sin(across * Math.PI) * 0.42 + light + (Math.sin(turn * Math.PI * 2 * 9) > 0.75 ? -0.14 : 0));
+  });
+}
+function silhouette(art) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = art.width; c.height = art.height;
+  g.drawImage(art, 0, 0); g.globalCompositeOperation = 'source-in';
+  g.fillStyle = 'rgb(60,32,32)'; g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+const looks = n => [scallop, spiral].flatMap(f => RAMPS.map(r => { const art = f(n, r); return { art, shadow: silhouette(art) }; }));
+const LOOKS = { 1: looks(24), 2: looks(58) };
+
+// The pull tab of a drink can, lying at an angle: a finger hole at one end, a rivet at the other.
+const STEEL = [[84, 92, 112], [136, 146, 164], [184, 194, 208], [220, 228, 238], [250, 252, 255]];
+function pullTab(n, tilt) {
+  const co = Math.cos(tilt), si = Math.sin(tilt), at = (u, v) => [n / 2 + u * co - v * si, n / 2 + u * si + v * co];
+  const oval = (u, v, a, b) => (Math.abs(u) / a) ** 2.6 + (Math.abs(v) / b) ** 2.6;
+  const lit = (u, v) => { const [x, y] = [u * co - v * si, u * si + v * co]; return -(x + y * 1.4) / (Math.hypot(x, y) || 1) / 1.7; };   // from the upper left
+  const art = art16(n, (x, y) => {
+    const dx = x - n / 2, dy = y - n / 2, u = dx * co + dy * si, v = dy * co - dx * si;
+    const wide = 17.5 + u * 0.1, rim = oval(u, v, 28, wide), hole = oval(u - 10, v, 12, 10.5), rivet = Math.hypot(u + 13, v);
+    if (rim > 1 || hole < 1) return null;
+    if (rivet > 7 && rivet < 9.2 && u < -10) return STEEL[0];   // the cut round the rivet
+    if (rivet < 5) return tone(STEEL, 0.6 + 0.35 * lit(u + 13, v) * (rivet / 5));
+    if (rim > 0.6) return tone(STEEL, 0.62 + 0.42 * lit(u / 2, v));   // rolled edges, outside and in
+    if (hole < 1.7) return tone(STEEL, 0.58 - 0.4 * lit(u - 10, v));
+    return tone(STEEL, 0.62 + 0.12 * Math.sin((dx - dy) * 0.3));
+  });
+  return { art, shadow: silhouette(art), glints: [at(25, 0), at(8, -13), at(-14, -13), at(-24, 4), at(12, 13)] };
+}
+const TABS = [-0.35, 0.4, 2.75, -2.7].map(tilt => pullTab(62, tilt));
+// a star that comes and goes, here and there on the metal
+function twinkle(look, x, y, seed) {
+  const t = clock * 0.8 + seed, n = Math.floor(t), size = Math.round(Math.sin(Math.min(1, (t - n) * 2.5) * Math.PI) * 6);
+  if (size < 1 || !look.glints.length) return;
+  const [gx, gy] = look.glints[Math.floor(hash(n, seed * 100 | 0) * look.glints.length)].map(Math.floor);
+  const px = Math.round(x) + gx, py = Math.round(y) + gy, core = size >> 1;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(px - size, py, size * 2 + 1, 1); ctx.fillRect(px, py - size, 1, size * 2 + 1);
+  ctx.fillRect(px - (core >> 1), py - (core >> 1), core + 1 | 1, core + 1 | 1);
+}
+
+const shells = [];                    // pull tabs too, once they are out of the sand: size 2, with tab set
+const covers = (s, c, r) => c >= s.c && c < s.c + s.size && r >= s.r && r < s.r + s.size;
+const shellAt = (c, r) => shells.find(s => covers(s, c, r));
+const roomFor = (c, r, size) => {
+  if (c < 0 || r < 0 || c + size > COLS || r + size > ROWS) return false;
+  for (let y = r; y < r + size; y++) for (let x = c; x < c + size; x++) if (shellAt(x, y)) return false;
+  return true;
+};
+function scatter(size, count, c0, c1, r0, r1) {
+  for (let tries = 0; count && tries < 500; tries++) {
+    const c = c0 + Math.floor(Math.random() * (c1 - c0)), r = r0 + Math.floor(Math.random() * (r1 - r0));
+    if (!roomFor(c, r, size) || c + size > 22 && c < 22 + 4 * TEAM.length && r + size > 13 && r < 17) continue;   // not on the team
+    shells.push({ c, r, size, look: LOOKS[size][Math.floor(Math.random() * LOOKS[size].length)], drop: 0, shake: 0 });
+    count--;
+  }
+}
+scatter(2, 1, 17, 30, 12, 17);        // a few near the start, the rest anywhere on the sand
+scatter(1, 4, 16, 32, 11, 19);
+scatter(2, 6, 0, COLS, 11, ROWS);
+scatter(1, 34, 0, COLS, 11, ROWS);
+
+// Tabs still in the sand, in its deepest layer. A cell of one shows when it has been dug right down.
+const BURIED = 9, buried = [];
+const quad = ({ c, r }) => [[c, r], [c + 1, r], [c, r + 1], [c + 1, r + 1]];
+const deepAt = ([c, r]) => level[r * COLS + c] === DEEPEST;
+const showing = b => quad(b).some(deepAt);
+const tabUnder = (c, r) => buried.find(b => c >= b.c && c < b.c + 2 && r >= b.r && r < b.r + 2);
+for (let tries = 0; buried.length < BURIED && tries < 900; tries++) {
+  const first = !buried.length;       // one near the start
+  const c = first ? 19 + Math.floor(Math.random() * 20) : Math.floor(Math.random() * (COLS - 1)), r = first ? 17 + Math.floor(Math.random() * 4) : 12 + Math.floor(Math.random() * (ROWS - 13));
+  if (!roomFor(c, r, 2) || buried.some(b => Math.abs(b.c - c) + Math.abs(b.r - r) < 7)) continue;
+  buried.push({ c, r, size: 2, tab: TABS[Math.floor(Math.random() * TABS.length)], look: null, seen: '', drop: 0, shake: 0, seed: Math.random() * 9, later: 0, knownTo: new Set() });
+}
+// one that is clear of sand, shells, and crabs can be picked up
+function unearth() {
+  for (let i = buried.length - 1; i >= 0; i--) {
+    const b = buried[i];
+    if (!quad(b).every(deepAt) || !roomFor(b.c, b.r, 2) || quad(b).some(([c, r]) => crabAt(c, r))) continue;
+    buried.splice(i, 1);
+    b.look = b.tab;
+    shells.push(b);
+  }
+}
+// the part of a buried tab that sticks out of the sand
+function exposed(b) {
+  let key = '';
+  for (let r = b.r - 1; r < b.r + 3; r++) for (let c = b.c - 1; c < b.c + 3; c++) key += levelAt(c, r) + ',';
+  if (b.look && b.seen === key) return;
+  const { width } = b.tab.art, art = document.createElement('canvas'), shadow = document.createElement('canvas'), g = art.getContext('2d');
+  art.width = art.height = width; shadow.width = shadow.height = 1;   // it lies flush, so no shadow
+  g.drawImage(b.tab.art, 0, 0);
+  const pad = (2 * T - width) / 2, { data } = g.getImageData(0, 0, width, width), metal = [];
+  for (let y = 0; y < width; y++) for (let x = 0; x < width; x++) {
+    if (raise[(b.r * T + pad + y) * WW + b.c * T + pad + x] > -1.3) g.clearRect(x, y, 1, 1);
+    else if (data[(y * width + x) * 4 + 3]) metal.push([x, y]);
+  }
+  b.seen = key; b.look = { art, shadow, glints: metal };
+}
+
+// high: art pixels above the sand; the shadow falls away by the same amount
+function drawItem(look, x, y, high) {
+  ctx.globalAlpha = 0.34; ctx.drawImage(look.shadow, Math.round(x + high / 2 + 1), Math.round(y + 2));
+  ctx.globalAlpha = 1; ctx.drawImage(look.art, Math.round(x), Math.round(y - high));
+}
+function drawShells(cx, cy, dt) {
+  for (const b of buried) if (showing(b)) exposed(b);
+  for (const s of [...buried.filter(showing), ...shells]) {
+    s.drop = Math.max(0, s.drop - 60 * dt); s.shake = Math.max(0, s.shake - dt);
+    const pad = (s.size * T - s.look.art.width) / 2, wx = s.c * T + pad, wy = s.r * T + pad;
+    const x = wx - cx + Math.round(Math.sin(s.shake * 60) * 1.6), y = wy - cy - Math.max(0, levelAt(s.c, s.r)) * 3;
+    if (x > VW || y > VH || x < -64 || y < -64) continue;
+    drawItem(s.look, x, y, s.drop);
+    if (s.tab) twinkle(s.look, x, y - s.drop, s.seed);
+    // under water: a wash of sea over the part the wave has reached
+    const deep = clamp(front[Math.round(wx + 12)] - wy, 0, s.look.art.height);
+    if (deep > 0) {
+      ctx.globalAlpha = 0.45; ctx.fillStyle = '#7cccc4';
+      ctx.drawImage(tinted(s.look), 0, 0, s.look.art.width, deep, Math.round(x), Math.round(y - s.drop), s.look.art.width, deep);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+function tinted(look) {
+  if (!look.sea) {
+    look.sea = silhouette(look.art);
+    const g = look.sea.getContext('2d');
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = '#74c4c0'; g.fillRect(0, 0, 99, 99);
+  }
+  return look.sea;
+}
+
+// a claw-load of sand, as dry or wet as where it came from
+const CLUMPS = SAND.map(ramp => {
+  const art = art16(18, (x, y) => {
+    const dx = (x - 9) / 8.5, dy = (y - 9.5) / 7.5, d = Math.hypot(dx, dy) + (hash(x | 0, y | 0) - 0.5) * 0.12;
+    return d > 1 ? null : ramp[clamp(Math.round(3.4 - dx - dy * 1.7 + (hash(x | 0, (y | 0) + 50) - 0.5)), 1, 5)];
+  });
+  return { art, shadow: silhouette(art) };
+});
+const clump = w => CLUMPS[Math.round(w * (LEVELS - 1))];
+
+// -------------------------------------------------------------- crab designs
+// Left halves only; the right half is mirrored. px = art pixels per crab pixel.
+// down moves the whole drawing down by that many art pixels.
+// A crab is claws (the first clawRows rows), body, and legs. Legs are lines from hip
+// to foot, so walking only has to move the feet. Every part has a height above the
+// sand, and the shadow slides out by that height: feet touch theirs, claws float.
+// rows shows the claws open. half and shut are rows that replace the ones from shutAt
+// down, for either side on its own, so a claw can move at any point in the walk.
+const MINI = { r: '#d82800', d: '#881400', o: '#ff7a38', e: '#f05a30', m: '#ffa890', w: '#ffffff', k: '#180810' };
+// Any colour of BitCrab comes from one base colour, mixed into the letters the drawings use.
+// Letters a skin leaves out (eyes, orange claws) keep the drawing's own colour.
+const skin = base => {
+  const to = (other, k) => `rgb(${mix(base, other, k).map(Math.round)})`;
+  const flat = to(base, 0), dark = to([30, 0, 30], 0.42), light = to([255, 255, 255], 0.55);
+  return { r: flat, d: dark, o: to([255, 220, 150], 0.5), e: to([255, 255, 255], 0.22), m: light, t: flat, n: dark, c: light };
+};
+const SKINS = { red: {}, pink: skin([255, 98, 172]), orange: skin([248, 128, 16]), yellow: skin([240, 200, 24]),
+  green: skin([56, 176, 72]), teal: skin([24, 176, 176]), purple: skin([152, 80, 216]) };
+const FOUR_BIT = { px: 8, down: 8, pal: MINI, clawRows: 0, high: 0, frames: 4, legs: [], halves: 4, rows: [
+  '....', '....', '....',
+  'rrer',
+  'rrrr',
+  'rrrr',
+  'rrrr'] };
+const EIGHT_BIT = { px: 8, pal: MINI, clawRows: 4, high: 4, bob: 2, frames: 4, stride: 1, sidesInStep: true,
+  legColor: 'd', legs: [[[0, 5]], [[0, 7]]], rows: [
+  '.rr.',
+  'rr..',
+  'r.r.',
+  'r...',
+  '.rwr',
+  '.rrr',
+  '.rrr',
+  '..dd'],
+  shut: ['.rr.', 'rrr.', 'r...'] };
+// limb: the 16-bit forms' arms are worked out by limbDots instead of drawn in rows. shoulder is in art
+// pixels, the rest are the letters for the arm, the claw, their undersides, and the claw's tips.
+const SIXTEEN_BIT = { px: 4, pal: MINI, clawRows: 0, high: 4, bob: 2, frames: 4, stride: 1,
+  limb: { shoulder: [15, 35], thick: 2.4, arm: 'r', armDark: 'd', claw: 'r', dark: 'd', tip: 'o' },
+  legColor: 'd', legs: [[[2, 10], [0, 8]], [[2, 11], [0, 11]], [[3, 13], [0, 13]], [[3, 13], [1, 15]]], rows: [
+  ...Array(7).fill('........'),
+  '...rrww.',
+  '...rrwkr',
+  '...rrrrr',
+  '..rorrrr',
+  '..rrrrrr',
+  '..rrrrrr',
+  '...rrddd',
+  '....dddd'] };
+// The real crabs that live on the beach.
+const BLUE_CRAB = { px: 2, pal: { t: '#2878b8', n: '#183868', c: '#b8f0f0', O: '#f88838', R: '#b83820' },
+  limb: { shoulder: [15, 37], thick: 2.6, arm: 't', armDark: 'n', claw: 'O', dark: 'R', tip: 'R' },
+  clawRows: 0, high: 4, bob: 1, frames: 8, stride: 2, stairs: true,
+  legColor: 'O', legs: [[[4, 20], [3, 19], [2, 18], [0, 20]], [[4, 25], [3, 24], [2, 23], [0, 25]],
+    [[4, 24], [3, 25], [0, 28]], [[5, 26], [4, 26], [1, 30]]], rows: [
+  ...Array(14).fill('................'),
+  '............cc..',
+  '............nc..',
+  '............tt..',
+  '........tttttttt',
+  '......tttttttttt',
+  '....ttttcctttttt',
+  '..tttttctttttttt',
+  'cctttttttttttttt',
+  '..nttttttttttntt',
+  '...ntttttttttntt',
+  '....nttttcttnttt',
+  '.....ntttttttttt',
+  '......nttttttctt',
+  '.......nnttttttt',
+  '.........nnnnnnn'] };
+
+// In-between frames for changing resolution. No legs of their own: they flash by.
+const between = (px, pal, high, rows, shut, shutAt = 0) =>
+  ({ px, pal, high, rows, shut, shutAt, clawRows: 0, legs: [], frames: 1 });
+// 8-bit -> 4-bit: claws sink into the shell, legs fold in, eyes dim
+const TUCK = [
+  between(8, MINI, 3, ['.rr.', 'rr..', 'r.r.', '.rwr', 'drrr', 'drrr', '..dd'], ['.rr.', 'rrr.', 'r...']),
+  between(8, MINI, 2, ['....', '.rr.', 'rr..', 'rrmr', 'rrrr', 'drrr', '.ddd'], ['.rr.', 'rrr.'], 1),
+  between(8, MINI, 1, ['....', '....', '....', 'rrer', 'rrrr', 'rrrr', 'dddd'])];
+// 16-bit -> 8-bit: curves square off, pupils go, legs clump into blocks
+const SQUARE = [
+  between(4, MINI, 4, [
+    '........', '..rrrr..', '.rrrrro.', 'rrrr....', 'rrrrrro.', 'rr.rrr..', 'rrr.....', '..rrwwr.',
+    'd.rrwkrr', 'ddrrrrrr', '..rrrrrr', 'ddrrrrrr', '..rrrrrr', 'dd.rdddd', '.d..dddd'],
+    ['........', '........', '.rrrrr..', 'rrrrrro.', '.rrrrr..', 'rr......']),
+  between(4, MINI, 4, [
+    '..rrrr..', '..rrrr..', 'rrrr....', 'rrrr....', 'rr..rr..', 'rr..rr..', '..rrwwr.', '..rrwwrr',
+    'd.rrrrrr', 'ddrrrrrr', '..rrrrrr', '..rrrrrr', 'dd.rdddd', 'dd..dddd'],
+    ['..rrrr..', '..rrrr..', 'rrrrrr..', 'rrrrrr..', 'rr......', 'rr......'])];
+
+// cells a leg covers, hip to foot, with 1 at the hip and 0 at the foot
+function legCells(form, leg, dx, dy) {
+  const n = leg.length - 1, pts = leg.map(([x, y], i) => {
+    const k = n ? i / n : 1;
+    return [x + Math.round(dx * k), y + Math.round(dy * k)];
+  });
+  const out = [];
+  if (!n) {                           // a block foot: stretch rather than come loose
+    const [x, y] = pts[0];
+    return x < leg[0][0] ? [[leg[0][0], y, 0.5], [x, y, 0]] : [[x, y, 0]];
+  }
+  for (let i = 0; i < n; i++) {
+    let [x, y] = pts[i];
+    const [ex, ey] = pts[i + 1], len = Math.max(Math.abs(ex - x), Math.abs(ey - y)) || 1, sx = x, sy = y;
+    for (let k = 0; k <= len; k++) {
+      const nx = Math.round(sx + (ex - sx) * k / len), ny = Math.round(sy + (ey - sy) * k / len);
+      const up = 1 - (i + k / len) / n;
+      if (form.stairs && nx !== x && ny !== y) out.push([x, ny, up]);
+      out.push([nx, ny, up]);
+      x = nx; y = ny;
+    }
+  }
+  return out;
+}
+
+// A BitCrab's forms from hidden to most detailed, in order, then the blue crab. STOPS are the ones to rest on.
+const STRIP = [FOUR_BIT, TUCK[2], TUCK[1], TUCK[0], EIGHT_BIT, SQUARE[1], SQUARE[0], SIXTEEN_BIT, BLUE_CRAB];
+const STOPS = [0, 4, 7, 8];
+for (const f of [...TUCK, SQUARE[1]]) f.down = 8;   // ease between the resting forms' positions
+SQUARE[0].down = 4;
+[TUCK[0], TUCK[1], SQUARE[1], SQUARE[0]].forEach((f, i) => { f.clawRows = [3, 3, 6, 7][i]; });   // the rows that can slip under
+const RES_FRAME = 0.065;              // seconds per in-between frame
+const CLAW_TIME = 0.14;               // seconds for a claw to open or close
+const ARM_TIME = 0.2, SWINGS = 4;     // seconds for an arm to swing across to the next cell, and the steps it is drawn in
+const TUCK_TIME = 0.1, TUCKS = 3;     // seconds for an empty claw to slip under the body, and the steps it is drawn in
+const JAB = [0.07, 0.12, 0.24], JABS = 4;   // seconds into a jab when it is right out, starts back, and is over; and the steps it is drawn in
+const JAB_WRIST = [44, 14, -2];       // how far forward the wrist gets: something right in front, something a cell further, or nothing
+const FLEE_TIME = 4;                  // seconds a poked blue crab runs for
+const PASS_TIME = 0.2;                // seconds to pass something from claw to claw
+const EMPTY_TIME = 0.2;               // seconds a claw stays shut on nothing before it reopens
+
+// --------------------------------------------------------------- crab arms
+// The left arm of a 16-bit form, in art pixels from the top left of the crab's 2x2 cells.
+// At rest (swing 0) it bows out to the edge of the cell and round to the front, with the claw lying
+// across its own cell, pointing in. Swung out (1) it unfolds, and the claw lands in the next cell along.
+const PINCH = 12;                     // from the wrist to where the pincers meet
+// tuck: 0 to 1, how far it has drawn back under the body.
+// jab: 0 to 1, how far it is through a thrust straight ahead that takes the wrist to jabTo.
+function limbShape(form, swing, tuck = 0, jab = 0, jabTo = 0) {
+  const to = (a, b) => a + (b - a) * swing, under = (v, home, front) => { const back = v + (home - v) * tuck; return back + (front - back) * jab; }, a = under(to(0, Math.PI * 0.75), 0, Math.PI / 2), [sx, sy] = form.limb.shoulder;
+  const wx = under(to(7, -16 + PINCH * Math.SQRT1_2), 12, 16), wy = under(to(15, 16 + PINCH * Math.SQRT1_2) - 5 * Math.sin(swing * Math.PI), 47, jabTo);
+  return { ux: Math.cos(a), uy: -Math.sin(a), wx, wy,
+    curve: [[sx, sy], [under(to(0, 6), 12, 13), under(to(sy, 38), 40, sy + (jabTo - sy) * 0.3)], [under(to(-2, -5), 10, 15), under(to(wy, 35), 44, sy + (jabTo - sy) * 0.7)], [wx, wy]] };
+}
+// where a held thing goes, for either form of arm
+function pinchAt(form, swing) {
+  if (!form.limb) return [20, 12 + (form.down || 0)];
+  const { ux, uy, wx, wy } = limbShape(form, swing);
+  return [wx + ux * PINCH, wy + uy * PINCH];
+}
+// closed: 0 open, 1 half, 2 shut. Returns [x, y, letter, lift] in crab pixels
+function limbDots(form, swing, closed, tuck, jab, jabTo) {
+  const { px, limb } = form, { ux, uy, wx, wy, curve } = limbShape(form, swing, tuck, jab, jabTo), arm = [], out = [], got = new Map();
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24, u = 1 - t, k = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+    arm.push([0, 1].map(n => k.reduce((sum, w, j) => sum + w * curve[j][n], 0)));
+  }
+  const gap = [6.5, 4, 1.6][closed], fingers = [];
+  for (const s of [-1, 1]) for (let i = 0; i <= 10; i++) {   // each pincer curves out, then in to its tip
+    const t = i / 10, u = 1 - t;
+    fingers.push([u * u * 6 + 2 * u * t * 13 + t * t * 20, s * (u * u * 3 + 2 * u * t * (gap + 5) + t * t * gap * 0.75), 3 - 1.5 * t, t]);
+  }
+  for (let y = -40 / px; y < 48 / px; y++) for (let x = -40 / px; x < 32 / px; x++) {
+    const ax = (x + 0.5) * px, ay = (y + 0.5) * px, dx = ax - wx, dy = ay - wy, u = dx * ux + dy * uy, v = dy * ux - dx * uy;
+    let part = null;
+    for (const [bx, by] of arm) if (Math.hypot(ax - bx, ay - by) <= limb.thick) { part = 'arm'; break; }
+    if (((u - 6) / 6.5) ** 2 + (v / 6) ** 2 <= 1) part = 'claw';
+    for (const [fu, fv, r, t] of fingers) if (Math.hypot(u - fu, v - fv) <= Math.max(r, px * 0.55)) { part = t > 0.8 ? 'tip' : part === 'tip' ? part : 'claw'; }
+    if (closed === 2 && part && u > 9 && Math.abs(v) < px / 2) part = 'seam';
+    if (part) got.set(x + y * 99, [x, y, part]);
+  }
+  for (const [x, y, part] of got.values()) {
+    const under = !got.has(x + (y + 1) * 99);
+    out.push([x, y, part === 'arm' ? (under ? limb.armDark : limb.arm) : part === 'seam' ? limb.dark : part === 'tip' ? limb.tip : under ? limb.dark : limb.claw, part === 'arm' ? 1 : 3]);
+  }
+  return out;
+}
+
+// -------------------------------------------------------------- crab frames
+const TILTS = 4;                      // drawn angles per quarter turn
+const cache = new Map();
+// turn x,y clockwise by a tilts
+const spin = (a, x, y) => {
+  const c = Math.cos(a * Math.PI / 2 / TILTS), s = Math.sin(a * Math.PI / 2 / TILTS);
+  return [x * c - y * s, x * s + y * c];
+};
+
+// One frame. look: a name from SKINS, angle: tilts clockwise from facing the sea. dx,dy: walking direction as the crab
+// sees it (0,-1 is forward), turn: 1 clockwise, -1 the other way, f: the frame in the cycle,
+// left and right: how far each claw has closed (0 open, 1 half, 2 shut), outL and outR: how far each arm
+// has swung out (0 to SWINGS), tuckL and tuckR: how far each claw has slipped under the body (0 to TUCKS).
+// jab: 0, or { side, reach: an index into JAB_WRIST, step: 1 to JABS }.
+// Parts are laid out facing up, then turned. Heights and shadows are added after that,
+// so the light comes from the same side whichever way the crab faces.
+function crabFrame(form, look, angle, dx, dy, turn, f, left, right, outL = 0, outR = 0, tuckL = 0, tuckR = 0, jab = 0) {
+  const key = [STRIP.indexOf(form), look, angle, dx, dy, turn, f, left, right, outL, outR, tuckL, tuckR, jab && [jab.side, jab.reach, jab.step]].join();
+  let c = cache.get(key);
+  if (c) return c;
+  const ink = letter => SKINS[look][letter] || form.pal[letter];
+  const px = form.px, walking = dx || dy || turn, dots = [];
+  // x,y in crab pixels of the left half; h = height of the shadow, z = how far it is drawn
+  // lifted, ox,oy = nudge, all in art pixels. Dots are stored relative to the crab's middle.
+  const dot = (side, x, y, color, h, z = 0, ox = 0, oy = 0) =>
+    dots.push([(side ? 64 - (x + 1) * px : x * px) + ox - 32, y * px + oy + (form.down || 0) - 32, color, h, z]);
+  const t = f / form.frames;
+  const bob = walking ? Math.round((form.bob || 0) * (0.5 - 0.5 * Math.cos(t * Math.PI * 4))) : 0;
+
+  for (let side = 0; side < 2; side++) {
+    const out = side ? -dx : dx;      // the right half is mirrored, so its x runs backwards
+    const along = turn ? (side ? turn : -turn) : dy;   // turning: one side walks forward, the other back
+    form.legs.forEach((leg, i) => {
+      let fx = 0, fy = 0, lift = 0;
+      if (walking) {
+        // first half of the cycle: foot planted, sliding back under the crab. Second half: lifted, reaching.
+        // sideways, one side pulls while the other pushes; forward and back, the sides alternate
+        const group = !along ? i % 2 : form.sidesInStep ? side : (i + side) % 2;
+        const p = (t + group / 2) % 1, reach = p < 0.5 ? 1 - p * 4 : p * 4 - 3;
+        fx = form.stride * reach * out; fy = form.stride * reach * along;
+        if (p > 0.5) lift = 4 * Math.sin((p - 0.5) * 2 * Math.PI);
+      }
+      const block = turn && leg.length === 1;   // block feet tuck in and patter, or they come loose on a slant
+      if (block) fy = 0;
+      for (const [x, y, up] of legCells(form, leg, fx, fy))
+        dot(side, x, y, ink(form.legColor), Math.round(form.high * up + lift * (1 - up)), 0, block ? (side ? -px / 2 : px / 2) : 0);
+    });
+    // two pixels: no legs, so the halves take turns shuffling along
+    let hx = 0, hy = 0, hop = 0;
+    if (form.halves && walking) {
+      const p = (t + side / 2) % 1;
+      if (!turn) hop = [0, 2, 0, 0][Math.floor(p * 4)];
+      if (dy) hy = dy * form.halves * [-1, 0, 1, 0][Math.floor(p * 4)];
+      else if (dx) hx = (side ? -1 : 1) * form.halves * (t * 4 % 2 ? 1 : 0);   // squeeze and stretch
+    }
+    const tuck = side ? tuckR : tuckL, thrust = jab && jab.side === side ? jab.step / JABS : 0;
+    const closed = tuck || thrust ? 2 : side ? right : left;   // right under, it is out of sight
+    if (form === EIGHT_BIT && thrust) {   // the claw upright, on an arm that stretches
+      const top = Math.round(2 + ([3, -1, -3][jab.reach] - 2) * thrust);
+      for (let y = top; y < 4; y++) for (const x of y < top + 2 ? [1, 2] : [1]) dot(side, x, y, ink('r'), form.high + bob + 3, bob);
+    }
+    if (form.limb && (thrust || tuck < TUCKS)) for (const [x, y, letter, up] of limbDots(form, (side ? outR : outL) / SWINGS, closed, tuck / TUCKS, thrust, thrust && JAB_WRIST[jab.reach]))
+      dot(side, x, y, ink(letter), form.high + bob + up, bob, 0, along && Math.floor(t * 2) === side ? 2 : 0);
+    const grip = [null, form.half, form.shut][closed], back = tuck * 8 / px;
+    form.rows.forEach((openRow, y) => {
+      const row = grip && grip[y - (form.shutAt || 0)] || openRow;
+      const claw = y < form.clawRows;
+      if (claw && (tuck === TUCKS || form === EIGHT_BIT && thrust)) return;
+      const z = bob + hop;
+      // walking forward and back, the claws pump in turn
+      const pump = claw && along && Math.floor(t * 2) === side ? 2 : 0;
+      for (let x = 0; x < row.length; x++) if (row[x] !== '.')
+        dot(side, claw && tuck > 1 ? x + 8 / px : x, claw ? y + back : y, ink(row[x]), form.high + z + (claw ? 3 : 0), z, hx, hy + pump);
+    });
+  }
+
+  const M = outL || outR || jab ? 48 : 24;     // room around the 64x64 crab for reaching feet and arms, shadows, and turning
+  const S = 64 + M * 2, H = S / 2, blocks = [];
+  let size = px;
+  if (angle % TILTS === 0) for (const [x, y, color, h, z] of dots) {
+    const [mx, my] = spin(angle, x + px / 2, y + px / 2);
+    blocks.push([Math.round(mx - px / 2) + H, Math.round(my - px / 2) + H - z, color, h]);
+  } else {                            // on a slant: look up what lies under each half-size pixel
+    const under = new Int16Array(S * S).fill(-1);
+    dots.forEach(([x, y], n) => {
+      for (let j = 0; j < px; j++) for (let i = 0; i < px; i++) under[(y + H + j) * S + x + H + i] = n;
+    });
+    size = px / 2;
+    for (let y = -H; y < H; y += size) for (let x = -H; x < H; x += size) {
+      const [ux, uy] = spin(-angle, x + size / 2, y + size / 2).map(v => Math.floor(v) + H);
+      const d = ux >= 0 && uy >= 0 && ux < S && uy < S && dots[under[uy * S + ux]];
+      if (d) blocks.push([x + H, y + H - d[4], d[2], d[3]]);
+    }
+  }
+  const shade = new Uint8Array(S * S);
+  for (const [x, y, , h] of blocks) for (let k = 1; k <= h; k++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const sx = x + i + (k >> 1), sy = y + j + k;
+    if (sx >= 0 && sy >= 0 && sx < S && sy < S) shade[sy * S + sx] = 1;
+  }
+  c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(60,32,32,.34)';
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (shade[y * S + x]) g.fillRect(x, y, 1, 1);
+  for (const [x, y, color] of blocks) { g.fillStyle = color; g.fillRect(x, y, size, size); }
+  if (cache.size > 900) cache.delete(cache.keys().next().value);   // the oldest: there are too many poses to keep all of them
+  cache.set(key, c);
+  return c;
+}
+
+// --------------------------------------------------------------------- crab
+// face: 0 up (the sea), 1 right, 2 down, 3 left. col,row is the cell of the crab's own left half;
+// the right half is one cell along RIGHT[face], and each claw reaches one cell ahead of its half.
+const RIGHT = [[1, 0], [0, 1], [-1, 0], [0, -1]], AHEAD = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const newCrab = (col, row, face, res, look = 'red') => ({ col, row, face, look, fromC: col, fromR: row, fromFace: face, k: 1, pace: STEP, dx: 0, dy: 0, walk: 0,
+  // turn: 1 clockwise, -1 the other way, 0 not turning. pivot: the half that stays put.
+  // went: the last way it walked, left/right and up/down. spun: it has not walked since it last turned.
+  // flow: this turn is part of a walk.
+  turn: 0, pivot: 0, went: [1, -1], spun: false, flow: false, wantTurn: 0, balk: 0,
+  res: STOPS[res], goal: res, resT: 0,
+  // left, right: what each claw is told, how closed it is (0-1), the cell it is closing on, what it has
+  shut: [false, false], grip: [0, 0], grab: [null, null], hold: [null, null], empty: [0, 0],
+  // squeeze: that claw's key is still down, which keeps a lone grip on a big shell
+  squeeze: [false, false],
+  // out: which arms are told to swing out to the next cell. swing: how far each has got (0-1)
+  out: [false, false], swing: [0, 0],
+  // hid: that claw is empty and something is in its cell, so it is under the body. tuck: how far under it has got (0-1)
+  hid: [false, false], tuck: [0, 0],
+  // jab: { side, reach, t: seconds so far, hit } during a thrust. lastJab: the claw used last
+  jab: null, lastJab: 1,
+  // passing: the claw that is about to hand what it has to the other one, or null
+  passing: null,
+  // soaked: 1 when wet through, down to 0 when dry. inWater: it is touching water now
+  soaked: 0, inWater: false,
+  // for the wild crabs: slow stretches every step, dir and steps are the walk under way, rest is the pause after it,
+  // reach is { side, snapped } while it stretches an arm out,
+  // sated is how long until it wants another shell, lastShell the one it last put down.
+  // flee is how much longer it will run from scare, the crab that poked it
+  slow: 1, wild: false, dir: null, steps: 0, rest: 0, reach: null, sated: 0, lastShell: null, flee: 0, scare: null,
+  // glance: how long until it next looks about for something shiny. bored: how long until it wants a tab again
+  glance: 0, bored: 0,
+  // for the BitCrabs: auto means it is working by itself, act is the job in hand, path the moves to get there
+  // held: the walking keys that are down for it, newest first. handsOn: when its keys were last used
+  // aim: the way a tapped walking key told it to face, or null
+  held: [], handsOn: 0, aim: null,
+  auto: false, act: null, path: null, wait: 0, seen: 0,
+  // chase: seconds spent after a blue crab without a hit. truce: how long until it tries again
+  chase: 0, truce: 0,
+  // duck: more than 0 while it hides from a gull's shadow, and it counts down once that has gone. dodged: the gull it last hid from
+  // back: the form chosen by hand to go back to
+  duck: 0, dodged: null, back: 1 });
+const team = TEAM.map((look, i) => newCrab(23 + 4 * i, 15, 0, 1, look));
+const crab = team[0];                 // the player
+const mate = team[1];                 // the second player's, or the same player's other hand
+mate.handsOn = -HANDS_OFF;            // starts out working
+const crabs = [...team];
+
+const half = (c, r, face, side) => [c + RIGHT[face][0] * side, r + RIGHT[face][1] * side];
+const ahead = ([c, r], face) => [c + AHEAD[face][0], r + AHEAD[face][1]];
+// the cell a claw is over: the one ahead of its half, or with the arm swung out, the one beside that
+const clawSpot = (c, r, face, side, out) => {
+  const [x, y] = ahead(half(c, r, face, side), face), k = !out ? 0 : side ? 1 : -1;
+  return [x + RIGHT[face][0] * k, y + RIGHT[face][1] * k];
+};
+const isOut = (me, side) => me.swing[side] >= 0.5;
+const limber = me => !!STRIP[me.res].limb && me.res === STOPS[me.goal];   // only the 16-bit forms can swing their arms
+const onBeach = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS;
+// cells a crab's body is in, or is just leaving; with claws, the cells they reach over too
+function spots(o, claws) {
+  const out = [];
+  for (const [c, r, face] of o.k < 1 ? [[o.col, o.row, o.face], [o.fromC, o.fromR, o.fromFace]] : [[o.col, o.row, o.face]])
+    for (let side = 0; side < 2; side++) {
+      const body = half(c, r, face, side);
+      out.push(body);
+      if (claws) out.push(clawSpot(c, r, face, side, o.out[side] || isOut(o, side)));
+    }
+  return out;
+}
+// A loaded claw takes up its cell as much as the body does; a big shell takes up the two cells beyond as well.
+// An arm part of the way across is in both its cells.
+const loaded = (o, side) => o.goal > 0 && o.hold[side] && (o.hold[side].kind !== 'big' || o.hold[side].lifted);
+const outs = (o, side) => o.swing[side] === +o.out[side] ? [o.out[side]] : [false, true];
+const places = o => o.k < 1 ? [[o.col, o.row, o.face], [o.fromC, o.fromR, o.fromFace]] : [[o.col, o.row, o.face]];
+const clawCells = (o, side) => places(o).flatMap(([c, r, face]) => outs(o, side).map(out => clawSpot(c, r, face, side, out)));
+function loadCells(o, c, r, face, shellsOnly) {
+  const cells = [];
+  for (let side = 0; side < 2; side++) if (loaded(o, side) && !(shellsOnly && o.hold[side].kind === 'sand')) for (const out of outs(o, side)) {
+    const cell = clawSpot(c, r, face, side, out);
+    cells.push(cell);
+    if (o.hold[side].lifted) cells.push(ahead(cell, face));
+  }
+  return cells;
+}
+const solid = o => spots(o).concat(...places(o).map(p => loadCells(o, ...p)));
+const has = (cells, c, r) => cells.some(([x, y]) => x === c && y === r);
+const crabAt = (c, r, but) => crabs.some(o => o !== but && Math.abs(o.col - c) < 6 && Math.abs(o.row - r) < 6 && has(solid(o), c, r));
+const clearOf = (me, c, r) => {       // room for something it carries: no big shell or other crab
+  const s = shellAt(c, r);
+  return !(s && s.size === 2) && !crabAt(c, r, me);
+};
+const open = (me, c, r) => onBeach(c, r) && r >= SHORE / T && clearOf(me, c, r);
+const free = (me, c, r, face) => open(me, c, r) && open(me, ...half(c, r, face, 1)) && loadCells(me, c, r, face).every(cell => clearOf(me, ...cell));
+
+// An empty claw gives way to whatever is in its cell and slips under the body. Where two empty
+// claws meet, the one with a job to do stays, or else the one whose crab comes first in the list.
+const busy = (o, side) => !!o.grab[side] || !!o.act && (o.act.side === side || o.act.kind === 'lift');
+function tuckClaws(me, dt) {
+  const mine = crabs.indexOf(me);
+  for (let side = 0; side < 2; side++) {
+    const near = o => o !== me && Math.abs(o.col - me.col) < 7 && Math.abs(o.row - me.row) < 7;
+    me.hid[side] = !me.hold[side] && clawCells(me, side).some(([c, r]) => crabAt(c, r, me) || crabs.some((o, n) => near(o) && [0, 1].some(i =>
+      !o.hold[i] && !o.hid[i] && o.goal > 0 && (busy(o, i) === busy(me, side) ? n < mine : busy(o, i)) && has(clawCells(o, i), c, r))));
+    me.tuck[side] = clamp(me.tuck[side] + (me.hid[side] ? dt : -dt) / TUCK_TIME, 0, 1);
+  }
+}
+
+// A quarter turn on one half of the body (pivot) while the other swings round it.
+// way: the direction the swinging half ends up from the pivot. fits: there is room to end up
+// there. clear: nothing is in the corner it sweeps through either.
+// from: where it turns from, if not where it is now.
+function planTurn(me, turn, pivot, from = me) {
+  const face = (from.face + turn + 4) % 4, at = half(from.col, from.row, from.face, pivot), s = pivot ? -1 : 1;
+  const a = RIGHT[from.face].map(v => v * s), way = RIGHT[face].map(v => v * s);
+  const c = at[0] - RIGHT[face][0] * pivot, r = at[1] - RIGHT[face][1] * pivot, fits = free(me, c, r, face);
+  return { turn, pivot, face, at, way, c, r, fits, clear: fits && open(me, at[0] + a[0] + way[0], at[1] + a[1] + way[1]) };
+}
+function doTurn(me, { turn, pivot, face, c, r }) {
+  slip(me);
+  me.fromC = me.col; me.fromR = me.row; me.fromFace = me.face;
+  me.col = c; me.row = r; me.face = face; me.turn = turn; me.pivot = pivot; me.spun = true;
+  me.k = 0; me.pace = TURN * haste(me); me.walk = 0;
+}
+
+// Turning on the spot. The body swings the way the crab was last going, forward or back, or
+// the other way if something is there. With no walking in between, it stays on the same half,
+// so turning back undoes a turn and turning on spins in place.
+function startTurn(me, turn) {
+  const axis = me.face % 2 ? 0 : 1, plans = [0, 1].map(pivot => planTurn(me, turn, pivot));
+  const first = me.spun ? me.pivot : plans[0].way[axis] === me.went[axis] ? 0 : 1;
+  const plan = [plans[first], plans[1 - first]].find(p => p.clear);
+  if (plan) doTurn(me, plan); else if (!me.wild && !me.auto) me.balk = 0.25;
+  return !!plan;
+}
+
+// Turning side-on so as to walk towards dx,dy, which is ahead of or behind the crab. The claws
+// should end up pointing the last way it went across dx,dy, and the body should swing towards
+// dx,dy: together those settle which half to pivot on. If that is blocked, keep the claws right
+// and swing the body away from dx,dy, then squeeze past something in the corner. Pointing the
+// claws the other way is the last resort.
+function turnTowards(me, dx, dy) {
+  const want = dx ? [0, me.went[1]] : [me.went[0], 0];
+  let best = null, least = 99;
+  for (const turn of [1, -1]) for (const pivot of [0, 1]) {
+    const p = planTurn(me, turn, pivot), onward = p.way[0] === dx && p.way[1] === dy;
+    if (!p.fits || !onward && !open(me, p.at[0] + dx, p.at[1] + dy)) continue;   // no use if it cannot walk on
+    const aimed = AHEAD[p.face][0] === want[0] && AHEAD[p.face][1] === want[1];
+    const cost = (aimed ? 0 : 4) + (p.clear ? 0 : 2) + (onward ? 0 : 1);
+    if (cost < least) { least = cost; best = p; }
+  }
+  if (!best) return false;
+  doTurn(me, best);
+  me.went[dx ? 0 : 1] = dx || dy; me.spun = false; me.flow = true;
+  return true;
+}
+
+// Turning to face dx,dy so as to walk there, by a quarter or a half turn. onward: only if it can then take a step.
+// Which half it turns on is chosen as in startTurn, if there is room. Does the first quarter; false if there is none to do.
+function faceTowards(me, dx, dy, onward) {
+  const want = AHEAD.findIndex(([x, y]) => x === dx && y === dy), gap = (want - me.face + 4) % 4, axis = me.face % 2 ? 0 : 1;
+  let best = null, least = 99;
+  for (const turn of gap === 2 ? [1, -1] : gap ? [gap === 1 ? 1 : -1] : []) for (const pivot of [0, 1]) {
+    const p = planTurn(me, turn, pivot);
+    if (!p.fits) continue;
+    const q = gap === 2 ? planTurn(me, turn, pivot, { col: p.c, row: p.r, face: p.face }) : p;
+    if (onward && !(q.fits && free(me, q.c + dx, q.r + dy, q.face))) continue;
+    const cost = (q.fits ? 0 : 8) + (p.clear ? 0 : 2) + (q.clear ? 0 : 2) + ((me.spun ? pivot === me.pivot : p.way[axis] === me.went[axis]) ? 0 : 1);
+    if (cost < least) { least = cost; best = p; }
+  }
+  if (best) doTurn(me, best);
+  return !!best;
+}
+
+// -------------------------------------------------------------------- claws
+// hold[side] is null or { kind: 'sand' | 'shell' | 'big', ... }. A big shell sits in both
+// hands once lifted; until then a lone claw only has a grip on it.
+const clawCell = (me, side) => me.k < 0.5 ? clawSpot(me.fromC, me.fromR, me.fromFace, side, isOut(me, side))
+  : clawSpot(me.col, me.row, me.face, side, isOut(me, side));
+// a lone grip on a big shell slips off when the crab moves
+const haste = me => me.flee > 0 ? 0.8 : me.held.length ? 1 : me.slow;
+const slip = me => { me.hold = me.hold.map(h => h && h.kind === 'big' && !h.lifted ? null : h); };
+
+function pressClaw(me, side) {
+  if (me.goal === 0) return;        // tucked away while hiding
+  if (!me.shut[side] && (me.hid[side] || me.jab && me.jab.side === side)) me.balk = 0.25;   // no room to reach out
+  else if (!me.shut[side]) { me.shut[side] = true; me.grab[side] = clawCell(me, side); }
+  else if (letGo(me, side)) { me.shut[side] = false; me.grab[side] = null; }
+}
+
+// swing an arm out to the next cell, or back. Big shells need both arms in front.
+function swingArm(me, side) {
+  if (!limber(me) || me.hold[side] && me.hold[side].lifted) { me.balk = 0.25; return; }
+  slip(me);
+  me.out[side] = !me.out[side];
+}
+
+// Pass what one claw holds to the other. giver: the claw that can do that now, or -1. Only things
+// that one claw can hold, and only to an empty claw. The arms come in front first, so the claws meet.
+const giver = me => [0, 1].findIndex(i => me.hold[i] && me.hold[i].kind !== 'big' && !me.hold[1 - i] && !me.grab[1 - i]);
+function passClaw(me) {
+  const from = giver(me);
+  if (from < 0 || me.goal === 0) { me.balk = 0.25; return; }
+  me.passing = from;
+}
+function updatePass(me) {
+  const from = me.passing;
+  if (from === null) return;
+  if (giver(me) !== from || me.goal === 0) { me.passing = null; return; }
+  if (me.hid[1 - from]) { me.passing = null; return; }   // no room for it on that side
+  me.out = [false, false];
+  if (me.swing[0] || me.swing[1] || me.hold[from].t < 1) return;
+  const h = me.hold[from];
+  h.t = 0.01; h.passed = true;
+  me.hold[1 - from] = h; me.hold[from] = null;
+  me.shut[1 - from] = true; me.shut[from] = false;
+  me.passing = null;
+}
+
+// Jab an empty claw straight ahead. It reaches into the cell past its own, or stops at whatever is nearer.
+// A carried shell is a shield: a jab that lands on one does nothing. hit is the crab it gets, blocked is whether a shell took it.
+function jabAt(me, side) {
+  const [c, r, face] = places(me)[me.k < 0.5 ? 1 : 0], near = clawSpot(c, r, face, side, false), far = ahead(near, face);
+  const others = crabs.filter(o => o !== me), inNear = others.find(o => has(solid(o), ...near));
+  const inFar = others.find(o => has(solid(o), ...far)) || others.find(o => has(spots(o, true), ...far));
+  const got = inNear || inFar, blocked = !!got && has(places(got).flatMap(p => loadCells(got, ...p, true)), ...(inNear ? near : far));
+  return { reach: inNear ? 0 : inFar ? 1 : 2, hit: blocked ? null : got, blocked };
+}
+function thrust(me) {
+  if (me.jab) return;
+  const sides = me.goal > 0 ? [1 - me.lastJab, me.lastJab].filter(i => !me.hold[i] && !me.grab[i]) : [];
+  if (!sides.length) { me.balk = 0.25; return; }
+  startJab(me, sides.find(i => { const { hit } = jabAt(me, i); return hit && hit.wild; }) ?? sides[0]);   // the one that will hit, or take turns
+}
+function startJab(me, side) {
+  me.out[side] = false; me.lastJab = side;
+  me.jab = { side, reach: jabAt(me, side).reach, t: 0, hit: false };
+}
+function updateJab(me, dt) {
+  const jab = me.jab;
+  if (!jab) return;
+  jab.t += dt;
+  if (jab.t >= JAB[2] || me.hold[jab.side]) { me.jab = null; return; }
+  if (jab.hit || jab.t < JAB[0] || jab.t > JAB[1]) return;
+  const { hit, blocked } = jabAt(me, jab.side);
+  if (blocked) jab.hit = true;        // spent on the shell
+  else if (hit && hit.wild) { jab.hit = true; startle(hit, me); }
+}
+function startle(me, by) {
+  me.flee = FLEE_TIME; me.scare = by; me.balk = 0.15;
+  me.path = me.act = me.reach = null; me.steps = me.wantTurn = 0; me.out = [false, false];
+  dropTab(me, true);
+  me.bored = FLEE_TIME + 6;
+}
+// must: if there is no room right there, such as on top of a small shell, it falls in the nearest place that has some
+function dropTab(me, must) {
+  const h = me.hold[0];
+  if (!h || !h.lifted) return false;
+  if (!letGo(me, 0)) {
+    if (!must) return false;
+    const [x, y] = ahead([me.col, me.row], me.face), s = h.shell;
+    let best = null, least = 1e9;
+    for (let r = SHORE / T; r < ROWS - 1; r++) for (let c = 0; c < COLS - 1; c++) {
+      const far = Math.hypot(c - x, r - y);
+      if (far < least && roomFor(c, r, 2) && !quad({ c, r }).some(([a, b]) => crabAt(a, b, me) || has(spots(me), a, b))) { least = far; best = [c, r]; }
+    }
+    if (!best) return false;
+    [s.c, s.r] = best; s.drop = 8;
+    shells.push(s);
+    me.hold = [null, null];
+  }
+  me.shut = [false, false]; me.bored = randomIn(12, 25);
+  return true;
+}
+// Can it see a tab? Sand piled higher than the line between them is in the way. Holes hide nothing.
+function sees(me, tab) {
+  const [hc, hr] = half(me.col, me.row, me.face, 1), x0 = (me.col + hc + 1) / 2, y0 = (me.row + hr + 1) / 2, dx = tab.c + 1 - x0, dy = tab.r + 1 - y0;
+  const from = Math.max(0, levelAt(me.col, me.row), levelAt(hc, hr)) + 0.5, to = Math.max(0, ...quad(tab).map(([c, r]) => levelAt(c, r))) + 0.5;
+  const n = Math.ceil(Math.hypot(dx, dy) * 4);
+  for (let k = 1; k < n; k++) {
+    const c = Math.floor(x0 + dx * k / n), r = Math.floor(y0 + dy * k / n);
+    if (c === me.col && r === me.row || c === hc && r === hr) continue;
+    if (covers(tab, c, r)) break;
+    if (levelAt(c, r) > from + (to - from) * k / n) return false;
+  }
+  return true;
+}
+// the nearest of these places where both claws are over it, or -1
+function besideTab({ dist, places }, tab) {
+  let best = -1;
+  for (const at of places) {
+    const c = (at >> 2) % COLS, r = (at >> 2) / COLS | 0;
+    if ((best < 0 || dist[at] < dist[best]) && [0, 1].every(i => covers(tab, ...clawSpot(c, r, at & 3, i, false)))) best = at;
+  }
+  return best;
+}
+// a blue crab that sees a tab drops what it has and goes for it, unless a couple of others are nearly there
+function fetchTab(me) {
+  const wanted = shells.filter(s => s.tab && sees(me, s) && crabs.filter(o => o !== me && o.wild && o.act && o.act.shell === s).length < 2);
+  if (!wanted.length) return false;
+  const map = explore(me);
+  let best = -1, tab = null;
+  for (const s of wanted) { const at = besideTab(map, s); if (at >= 0 && (best < 0 || map.dist[at] < map.dist[best])) { best = at; tab = s; } }
+  if (best < 0) { me.bored = 2; return false; }
+  for (const side of [0, 1]) if (me.hold[side] && !putDown(me, side)) { if (me.hold[side].kind !== 'sand') return false; spill(me, side); }
+  me.steps = me.wantTurn = 0; me.reach = null; me.out = [false, false];
+  me.act = { kind: 'lift', shell: tab, t: 0 };
+  me.path = map.pathTo(best);
+  return true;
+}
+// how far out a jab is, 0-1
+const jabbed = ({ t }) => t < JAB[0] ? t / JAB[0] : t < JAB[1] ? 1 : 1 - (t - JAB[1]) / (JAB[2] - JAB[1]);
+
+// the claw has just closed on a cell
+function grab(me, side, [c, r]) {
+  if (!onBeach(c, r) || crabAt(c, r, me) || clawCells(me, side).some(([x, y]) => crabAt(x, y, me))) return;   // someone got there first
+  const s = shellAt(c, r), i = r * COLS + c, from = { x: c * T + T / 2, y: r * T + T / 2, t: 0 };
+  if (me.wild && s && !s.tab && (s.size === 2 || carries(me, 'shell') >= 0)) return;   // blue crabs only ever have one small shell
+  if (s && s.size === 1) {
+    shells.splice(shells.indexOf(s), 1);
+    me.hold[side] = { kind: 'shell', shell: s, look: s.look, ...from };
+  } else if (s) {
+    if (!covers(s, ...clawCell(me, side))) return;   // walked off before the claw had closed
+    const other = me.hold[1 - side];
+    me.hold[side] = { kind: 'big', shell: s, lifted: false };
+    const beyond = [0, 1].flatMap(i => { const cell = clawSpot(me.col, me.row, me.face, i, false); return [cell, ahead(cell, me.face)]; });
+    if (other && other.shell === s && beyond.every(([x, y]) => covers(s, x, y) || clearOf(me, x, y))) {
+      shells.splice(shells.indexOf(s), 1);
+      if (s.tab) s.knownTo.clear();
+      me.hold = [0, 1].map(() => ({ kind: 'big', shell: s, look: s.look, lifted: true, t: 0 }));
+    } else s.shake = 0.3;             // one claw is not enough
+  } else if (level[i] > DEEPEST) {
+    me.hold[side] = { kind: 'sand', wet: wet[i], look: clump(wet[i]), ...from };
+    setLevel(c, r, level[i] - 1);
+    wet[i] = Math.min(1, wet[i] + 0.2);   // it is damper further down
+  } else if (tabUnder(c, r)) tabUnder(c, r).shake = 0.3;   // stuck in the sand beside it
+}
+
+// put down whatever the claw has; false if there is no room for it
+function letGo(me, side) {
+  const h = me.hold[side], cell = clawSpot(me.col, me.row, me.face, side, isOut(me, side)), [c, r] = cell, i = r * COLS + c;
+  if (!h) return true;
+  if (!onBeach(c, r)) return false;
+  if (h.kind === 'sand') {
+    if (shellAt(c, r) || level[i] >= TALLEST) return false;
+    setLevel(c, r, level[i] + 1);
+    wet[i] = h.wet;                   // the new sand is on top
+  } else if (h.kind === 'shell' || h.lifted) {
+    const s = h.shell;
+    let sc = c, sr = r;
+    if (h.lifted) {                   // it takes up both claw cells and the two beyond
+      const other = ahead(half(me.col, me.row, me.face, 1 - side), me.face), far = ahead(cell, me.face);
+      sc = Math.min(c, other[0], far[0]); sr = Math.min(r, other[1], far[1]);
+    }
+    if (!roomFor(sc, sr, s.size)) return false;
+    if (h.lifted && [0, 1, 2, 3].some(n => crabAt(sc + n % 2, sr + (n >> 1), me))) return false;   // not on top of anyone
+    s.c = sc; s.r = sr; s.drop = 8;
+    shells.push(s);
+    if (h.lifted) me.hold[1 - side] = null;
+  }
+  me.hold[side] = null;
+  return true;
+}
+
+function updateClaws(me, dt) {
+  updatePass(me);
+  for (let i = 0; i < 2; i++) {
+    if (!limber(me)) me.out[i] = false;
+    // no swinging a load into someone: stay on the side it is on
+    if (loaded(me, i) && me.swing[i] === +!me.out[i] && !places(me).every(([c, r, face]) => clearOf(me, ...clawSpot(c, r, face, i, me.out[i])))) me.out[i] = !me.out[i];
+    me.swing[i] = clamp(me.swing[i] + (me.out[i] ? dt : -dt) / ARM_TIME, 0, 1);
+    me.grip[i] = clamp(me.grip[i] + (me.shut[i] ? dt : -dt) / CLAW_TIME, 0, 1);
+    if (me.grab[i] && me.grip[i] === 1) {
+      grab(me, i, me.grab[i]); me.grab[i] = null;
+      if (me.act) for (const h of me.hold) if (h && !h.t) h.auto = true;   // its own to put down again
+    }
+    const h = me.hold[i], lone = h && h.kind === 'big' && !h.lifted;
+    if (me.shut[i] && me.grip[i] === 1 && (!h || lone && !me.squeeze[i])) {
+      if ((me.empty[i] += dt) >= EMPTY_TIME) { me.shut[i] = false; me.hold[i] = null; }
+    } else me.empty[i] = 0;
+    if (me.hold[i] && me.hold[i].t < 1) me.hold[i].t = Math.min(1, me.hold[i].t + dt / (me.hold[i].passed ? PASS_TIME : 0.12));
+  }
+}
+
+// Water on a cell the crab is standing in or reaching over soaks it. A soaked BitCrab goes 16-bit,
+// and back to 8-bit once it is dry. Choosing another form by hand lasts until it next gets wet.
+const waterAt = (c, r) => {
+  const x = c * T + T / 2, y = r * T + T / 4;
+  return onBeach(c, r) && front[x] - y - raise[y * WW + x] * 20 > 0;
+};
+// coming out of hiding: is there room for what it was holding?
+const canShow = me => me.goal > 0 || places(me).every(p => loadCells({ ...me, goal: 1 }, ...p).every(cell => clearOf(me, ...cell)));
+function soakCrab(me, dt) {
+  const was = me.inWater;
+  me.inWater = spots(me, true).some(([c, r]) => waterAt(c, r));
+  if (me.inWater) {
+    me.soaked = 1;
+    if (!was && !me.duck) { if (canShow(me)) me.goal = 2; else me.inWater = false; }   // try again when there is room
+  }
+  else if (me.soaked && !(me.soaked = Math.max(0, me.soaked - dt / SOAKED)) && me.goal === 2) me.goal = 1;
+}
+
+function setRes(goal) {
+  // no way to hide behind a shell that size
+  if (goal === 0 && crab.hold[0] && crab.hold[0].lifted) {
+    if (!letGo(crab, 0)) return;
+    crab.shut[0] = false;
+  }
+  if (goal > 0 && !canShow(crab)) { crab.balk = 0.25; return; }
+  crab.goal = goal;
+  crab.duck = 0; crab.dodged = gull;  // chosen by hand, so it stays that way under this gull
+}
+
+// Hide from the shadow of a gull: go 4-bit and keep still until it has gone, then take the highest form there is, which is
+// 16-bit if still wet. Sand and small shells stay hidden with the crab, but it has to drop a big shell or a tab.
+function duck(me, dt) {
+  if (!me.duck) {
+    if (!gull || me.dodged === gull || me.goal === 0 || gull.t < 0.12 * team.indexOf(me)) return;   // they notice one after another
+    if (me.hold[0] && me.hold[0].lifted && !dropTab(me, true)) return;
+    slip(me);
+    me.back = me.goal === 2 && !me.soaked ? 2 : 1;
+    me.goal = 0; me.dodged = gull; me.wait = 0;
+    me.act = me.path = me.jab = me.passing = null;
+    me.grab = [null, null]; me.shut = me.hold.map(h => !!h); me.out = [false, false];
+  }
+  if (gull) { me.duck = randomIn(0.2, 0.7); return; }
+  if ((me.duck -= dt) > 0) return;
+  if (canShow(me)) { me.duck = 0; me.goal = me.soaked ? 2 : me.back; return; }
+  me.duck = 0.001;                    // something is where its load would go: shuffle about until there is room
+  if ((me.wait -= dt) > 0 || me.k < 1 || me.path && me.path.length || team.indexOf(me) < 2 && clock - me.handsOn <= HANDS_OFF) return;
+  const ways = DIRS.filter(([x, y]) => free(me, me.col + x, me.row + y, me.face));
+  if (ways.length) me.path = [{ dir: ways[Math.random() * ways.length | 0] }];
+  me.wait = 0.4;
+}
+
+const KEYS = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
+  ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1],
+  KeyJ: [-1, 0], KeyL: [1, 0], KeyI: [0, -1], KeyK: [0, 1] };
+const CLAWS = { KeyQ: 0, PageUp: 0, KeyE: 1, PageDown: 1, KeyU: 0, KeyO: 1 };
+const ARMS = { Insert: 0, KeyZ: 0, Delete: 1, KeyC: 1 };
+const TURNS = { Home: -1, End: 1 };
+const driven = code => /^Key[IJKLUO]$/.test(code) ? mate : crab;   // whose key it is
+let follow = true;                    // the camera stays put from using the mouse until the red crab's next walk or turn key
+let clock = 0;                        // seconds played
+let shift = false, grid = false;
+addEventListener('keydown', e => {
+  shift = e.shiftKey;
+  const { code } = e, me = driven(code), moves = KEYS[code] || TURNS[code], claw = CLAWS[code], arm = ARMS[code];
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (code === 'Escape') { if (!e.repeat) pause(!paused); return; }
+  if (paused) return;
+  if (moves || claw !== undefined || arm !== undefined || code === 'Space' || code === 'KeyX') me.handsOn = clock;
+  if (moves && me === crab) follow = true;
+  if (KEYS[code]) { e.preventDefault(); if (!me.held.includes(code)) me.held.unshift(code); }
+  else if (claw !== undefined) { e.preventDefault(); if (!e.repeat) { me.squeeze[claw] = true; pressClaw(me, claw); } }
+  else if (TURNS[code]) { e.preventDefault(); if (!e.repeat) me.wantTurn = TURNS[code]; }
+  else if (arm !== undefined) { e.preventDefault(); if (!e.repeat) swingArm(me, arm); }
+  else if (code === 'Space') { if (!(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); if (!e.repeat) thrust(me); } }
+  else if (code === 'KeyX') { if (!e.repeat) passClaw(me); }
+  else if (/^Digit[1-3]$/.test(code)) setRes(code[5] - 1);
+  else if (code === 'KeyG' && !e.repeat) grid = !grid;
+});
+const letUp = () => { shift = false; for (const me of [crab, mate]) { me.held = []; me.squeeze = [false, false]; } };
+addEventListener('keyup', e => {
+  shift = e.shiftKey;
+  const me = driven(e.code);
+  me.held = me.held.filter(k => k !== e.code);
+  if (CLAWS[e.code] !== undefined) me.squeeze[CLAWS[e.code]] = false;
+});
+addEventListener('blur', letUp);
+
+function walk(me, dx, dy, going) {
+  const sideways = dx ? me.face % 2 === 0 : me.face % 2 === 1;
+  slip(me);
+  me.pace = (!sideways || me.goal === 0 ? STEP : going ? SIDESTEP : SIDE_START) * haste(me);
+  me.fromC = me.col; me.fromR = me.row;
+  me.col += dx; me.row += dy; me.dx = dx; me.dy = dy; me.k = 0;
+  if (dx) me.went[0] = dx; else me.went[1] = dy;
+  me.spun = false;
+}
+
+function updateCrab(me, dt) {
+  if (!me.wild) soakCrab(me, dt);
+  updateJab(me, dt);
+  tuckClaws(me, dt);
+  updateClaws(me, dt);
+  const goal = STOPS[me.goal];
+  if (me.res === goal || me.swing[0] || me.swing[1]) me.resT = 0;   // arms come in first
+  else if ((me.resT += dt) >= RES_FRAME) { me.resT -= RES_FRAME; me.res += Math.sign(goal - me.res); }
+
+  me.balk = Math.max(0, me.balk - dt);
+  const wasMoving = me.k < 1 && !me.turn, flowing = me.k < 1 && me.flow;
+  if (me.k < 1) {
+    me.k = Math.min(1, me.k + dt / me.pace);
+    if (!me.turn) me.walk = (me.walk + dt / (me.pace * 2)) % 1;
+  }
+  if (me.k < 1) return;
+  me.turn = 0; me.fromFace = me.face; me.flow = false;
+  if (me.wantTurn) {
+    const turn = me.wantTurn;
+    me.wantTurn = 0;
+    if (startTurn(me, turn)) return;
+  }
+  if (me.path && me.path.length) {
+    const { dir, turn, pivot } = me.path[0];
+    if (dir && free(me, me.col + dir[0], me.row + dir[1], me.face)) {
+      walk(me, dir[0], dir[1], flowing || wasMoving);
+      me.path.shift();
+      return;
+    }
+    const plan = !dir && planTurn(me, turn, pivot);
+    if (plan && plan.clear) { doTurn(me, plan); me.flow = true; me.path.shift(); return; }
+    me.path = me.act = null;          // someone is in the way: stop, then think again
+    me.wait = 0.1 + Math.random() * 0.3;
+  }
+  // newest key first, so blocked moves slide
+  const ways = me.wild ? me.steps ? [me.dir] : [] : me.held.map(k => KEYS[k]);
+  if (ways.length) me.aim = me.wild || shift ? null : ways[0];
+  for (const [dx, dy] of ways) {
+    const sideways = dx ? me.face % 2 === 0 : me.face % 2 === 1;
+    if (!me.wild && shift && !sideways) {
+      if (turnTowards(me, dx, dy)) return;
+      continue;
+    }
+    if (me.aim && (AHEAD[me.face][0] !== dx || AHEAD[me.face][1] !== dy)) {
+      if (faceTowards(me, dx, dy, true)) return;
+      if ([1, -1].some(turn => [0, 1].some(pivot => planTurn(me, turn, pivot).fits))) continue;   // with no room to turn at all, it goes as it is
+    }
+    if (!free(me, me.col + dx, me.row + dy, me.face)) continue;
+    walk(me, dx, dy, flowing || wasMoving && me.dx === dx && me.dy === dy);
+    if (me.steps) me.steps--;
+    return;
+  }
+  // nowhere to go, or the key was only tapped: face that way all the same
+  if (me.aim && faceTowards(me, ...me.aim, false)) return;
+  if (!ways.length) me.aim = null;
+  me.walk = 0; me.steps = 0;          // standing still
+}
+
+// -------------------------------------------------------------- wild crabs
+const WILD = 8;
+for (let tries = 0; crabs.length < TEAM.length + WILD && tries < 500; tries++) {
+  const c = 1 + Math.floor(Math.random() * (COLS - 3)), r = 11 + Math.floor(Math.random() * (ROWS - 12));
+  const o = newCrab(c, r, Math.floor(Math.random() * 4), 3);
+  if (Math.abs(c - crab.col) < 5 && Math.abs(r - crab.row) < 4) continue;   // give the player some room
+  if (!open(o, c, r) || !open(o, ...half(c, r, o.face, 1))) continue;
+  if (spots(o, true).some(([x, y]) => crabs.some(p => spots(p, true).some(([a, b]) => a === x && b === y)))) continue;
+  o.wild = true; o.slow = 1.5 + Math.random() * 0.7; o.rest = Math.random() * 2;
+  crabs.push(o);
+}
+
+// Blue crabs like to carry one small shell about, and now and then they scoop up some sand and soon
+// put it down again. Plans and sandcastles are fair game, which gives the BitCrabs something to look after.
+const SAND_LIMIT = 8.5;               // seconds they hold sand before they stop and get rid of it: always done within 10
+const carries = (me, kind) => me.hold.findIndex(h => h && h.kind === kind);
+const randomIn = (a, b) => a + Math.random() * (b - a);
+const plain = (c, r) => onBeach(c, r) && r >= SHORE / T && !shellAt(c, r);
+function takeSand(me, side) {
+  const [c, r] = clawCell(me, side);
+  if (me.hold[side] || me.shut[side] || me.hid[side] || me.tuck[side] || carries(me, 'sand') >= 0) return false;
+  if (!plain(c, r) || level[r * COLS + c] < 0) return false;
+  pressClaw(me, side);
+  return true;
+}
+const strewn = new Set();             // cells where they have left a bump, which they are keen to pick up again
+const litter = i => { if (level[i] > 0 && plan[i] === NONE) strewn.add(i); else strewn.delete(i); };
+function putDown(me, side) {
+  const [c, r] = clawCell(me, side), i = r * COLS + c, h = me.hold[side];
+  if (!plain(c, r) || h.kind === 'sand' && (level[i] > 0 && plan[i] === NONE || level[i] >= 0 && h.age < h.keep + 2)) return false;   // holes first
+  pressClaw(me, side);
+  if (me.hold[side]) return false;
+  if (h.kind === 'sand') litter(i);
+  else { me.sated = randomIn(4, 12); me.lastShell = h.shell; }
+  return true;
+}
+// out of time: the sand falls on the nearest cell that can take it
+function spill(me, side) {
+  const [c, r] = clawCell(me, side), h = me.hold[side];
+  let best = null, least = 1e9;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const L = level[y * COLS + x], far = Math.hypot(x - c, y - r) + (L > 0 ? 2 * L : 0) + (plain(x, y) ? 0 : 6);
+    if (L < TALLEST && !shellAt(x, y) && far < least) { least = far; best = [x, y]; }
+  }
+  const [x, y] = best, i = y * COLS + x;
+  setLevel(x, y, level[i] + 1);
+  wet[i] = h.wet;
+  litter(i);
+  me.hold[side] = null; me.shut[side] = false;
+}
+// set off for the nearest small shell, if there is one not too far away
+function fetchShell(me) {
+  const wanted = shells.filter(s => s.size === 1 && s !== me.lastShell && !crabs.some(o => o.act && o.act.shell === s) && Math.abs(s.c - me.col) + Math.abs(s.r - me.row) < 20);
+  if (!wanted.length) return false;
+  return headFor(me, [0, 1].filter(side => !me.hold[side]), 45, (c, r) => {
+    const shell = wanted.find(s => s.c === c && s.r === r);
+    return shell && { kind: 'grab', shell };
+  });
+}
+// or, with sand, for the nearest hole to put it in, so the beach does not end up all bumps and hollows
+const fetchHole = (me, side) => headFor(me, [side], 16, (c, r) => plain(c, r) && level[r * COLS + c] < 0 && !tabUnder(c, r) && { kind: 'drop', cell: r * COLS + c });
+// walk to where one of these claws is over the nearest cell that job(c, r) gives a job for
+function headFor(me, sides, most, job) {
+  const { dist, places, pathTo } = explore(me);
+  let best = null, least = most, from = 0;
+  for (const at of places) for (const side of sides) {
+    if (dist[at] >= least) break;
+    const [c, r] = clawSpot((at >> 2) % COLS, (at >> 2) / COLS | 0, at & 3, side, false), found = job(c, r);
+    if (found && !crabAt(c, r, me)) { least = dist[at]; best = { ...found, side }; from = at; }
+  }
+  if (!best) return false;
+  me.act = best;
+  me.path = pathTo(from);
+  return true;
+}
+
+// make for whichever place it can soon get to that is furthest from the crab that poked it, and off the plans
+function runAway(me) {
+  const { dist, places, pathTo } = explore(me), { col, row } = me.scare;
+  let best = -1, most = -1;
+  for (const at of places) {
+    if (dist[at] > 30) continue;
+    const far = Math.hypot((at >> 2) % COLS - col, ((at >> 2) / COLS | 0) - row) - dist[at] * 0.1 - (onPlan((at >> 2) % COLS, (at >> 2) / COLS | 0, at & 3) ? 8 : 0);
+    if (far > most) { most = far; best = at; }
+  }
+  if (best >= 0) me.path = pathTo(best);
+}
+
+// stand about, then scuttle sideways, shuffle forward or back, turn, reach out, or pick something up or put it down
+function wander(me, dt) {
+  me.sated = Math.max(0, me.sated - dt);
+  for (const h of me.hold) if (h) {
+    if (!h.keep) { h.age = 0; h.keep = h.kind === 'sand' ? randomIn(1, 5) : randomIn(20, 60); }
+    h.age += dt;
+  }
+  const sand = carries(me, 'sand'), shell = carries(me, 'shell');
+  if (sand >= 0 && me.hold[sand].age > SAND_LIMIT) {
+    me.steps = 0; me.wantTurn = 0; me.path = me.act = null;
+    if (me.k < 1) return;
+    if (!putDown(me, sand)) spill(me, sand);
+    me.rest = 0.5;
+    return;
+  }
+  if (me.flee > 0) {
+    me.flee -= dt;
+    if (me.flee <= 0) { me.path = null; me.rest = randomIn(0.5, 1.5); }
+    else if (me.k === 1 && !(me.path && me.path.length)) runAway(me);
+    return;
+  }
+  if (me.k < 1) return;
+  const tab = me.hold[0] && me.hold[0].lifted;
+  me.bored = Math.max(0, me.bored - dt);
+  if (me.act && me.act.kind === 'lift') {
+    const { act } = me, over = !shells.includes(act.shell);
+    if (over && !act.begun) { me.act = me.path = null; me.rest = 0.4; return; }   // someone else has it
+    if (me.path && me.path.length) return;
+    act.t += dt;
+    if (act.begun ? me.grip[0] === 1 && me.grip[1] === 1 && !me.grab[0] && !me.grab[1] : act.t > 2) { me.act = null; me.rest = randomIn(0.2, 0.6); if (!tab) me.bored = 1; }
+    else if (!act.begun && [0, 1].every(i => !me.tuck[i] && !me.swing[i] && !me.shut[i] && !me.grip[i])) {
+      if (![0, 1].every(i => covers(act.shell, ...clawCell(me, i)))) { me.act = null; return; }
+      act.begun = true;
+      for (const i of [0, 1]) pressClaw(me, i);
+    }
+    return;
+  }
+  if (!tab && !me.bored && (me.glance -= dt) <= 0) {
+    me.glance = randomIn(0.3, 0.9);
+    if (Math.random() < 0.7 && !me.grab[0] && !me.grab[1] && fetchTab(me)) return;
+  }
+  if (me.steps || me.wantTurn || me.path && me.path.length) return;
+  if (me.act && me.act.kind === 'drop') {   // got to the hole
+    const { side } = me.act;
+    if (me.swing[side]) return;
+    if (me.hold[side]) putDown(me, side);
+    me.act = null; me.rest = randomIn(0.3, 1);
+    return;
+  }
+  if (me.act) {                       // got to the shell
+    const { side, shell } = me.act, [c, r] = clawCell(me, side);
+    if (!shells.includes(shell) || !covers(shell, c, r) || me.hold[side]) me.act = null;
+    else if (me.hid[side] && crabAt(c, r, me)) me.act = null;
+    else if (!me.tuck[side] && !me.swing[side] && !me.shut[side]) { pressClaw(me, side); me.act = null; me.rest = randomIn(0.4, 1.2); }
+    return;
+  }
+  if ((me.rest -= dt) > 0) return;
+  if (me.reach !== null) {            // arm out: use the claw or just snap it, then bring it back
+    const { side, snapped } = me.reach;
+    if (snapped) { me.out[side] = false; me.reach = null; }
+    else {
+      me.reach.snapped = true;
+      if (me.hold[side]) { if (me.hold[side].age > me.hold[side].keep) putDown(me, side); }
+      else if (!takeSand(me, side)) me.shut[side] = true;
+    }
+    me.rest = 0.5;
+    return;
+  }
+  me.out = [false, false];
+  const pick = Math.random(), way = Math.random() < 0.5 ? 1 : -1;
+  me.rest = 0.3 + 3 * Math.random() ** 2;
+  if (sand >= 0 && me.hold[sand].age > me.hold[sand].keep && fetchHole(me, sand)) return;
+  for (const side of [sand, shell]) if (side >= 0 && me.hold[side].age > me.hold[side].keep && putDown(me, side)) return;
+  if (tab && me.hold[0].age > me.hold[0].keep && dropTab(me)) return;
+  if (!tab && shell < 0 && !me.sated) {
+    if (Math.random() < 0.85 && fetchShell(me)) return;
+    me.sated = 2;                     // none about: look again later
+  }
+  for (const side of way > 0 ? [1, 0] : [0, 1]) {   // keener on a bump than on flat sand
+    const [c, r] = clawCell(me, side);
+    if (Math.random() < (strewn.has(r * COLS + c) && plan[r * COLS + c] === NONE ? 0.8 : 0.12) && takeSand(me, side)) return;
+  }
+  if (pick < 0.3) me.wantTurn = way;
+  else if (pick < 0.4) me.shut[way > 0 ? 1 : 0] = true;   // snap at nothing
+  else if (pick < 0.52) {
+    const side = way > 0 ? 1 : 0, [c, r] = clawSpot(me.col, me.row, me.face, side, true);
+    if (tab || crabAt(c, r, me)) return;   // not into anyone, or with both claws full
+    me.out[side] = true; me.reach = { side, snapped: false }; me.rest = 0.3 + Math.random() * 0.6;
+  } else {
+    const side = pick < 0.9;
+    me.dir = (side ? RIGHT : AHEAD)[me.face].map(v => v * way);
+    me.steps = side ? 2 + Math.floor(Math.random() * 7) : 1 + Math.floor(Math.random() * 2);
+  }
+}
+
+// ------------------------------------------------------------ working by itself
+// Every place the crab can get to: dist is how long it takes (a sideways step is 1), by
+// place = cell * 4 + face, and from/how lead back to where it is. Big shells and other crabs
+// are walls, to what it carries as well as to its body. Piled sand and other crabs' empty claws are only slow, so it goes
+// round if it can.
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]], FAR = 30000;
+function explore(me) {
+  const wall = new Uint8Array(COLS * ROWS), bar = new Uint8Array(COLS * ROWS), slow = new Uint8Array(COLS * ROWS), N = COLS * ROWS * 4;
+  for (let i = 0; i < wall.length; i++) { if (i < SHORE / T * COLS) wall[i] = 1; if (level[i] > 0) slow[i] = 2 * level[i]; }
+  for (const s of shells) if (s.size === 2) for (let k = 0; k < 4; k++) { const i = (s.r + (k >> 1)) * COLS + s.c + k % 2; wall[i] = bar[i] = 1; }
+  for (const o of crabs) if (o !== me) {
+    for (const [c, r] of spots(o, true)) if (onBeach(c, r)) slow[r * COLS + c] = 2;
+    for (const [c, r] of solid(o)) if (onBeach(c, r)) wall[r * COLS + c] = bar[r * COLS + c] = 1;
+  }
+  const shut = (c, r) => c < 0 || c >= COLS || r < 0 || r >= ROWS || wall[r * COLS + c];
+  const loads = [0, 1, 2, 3].map(face => loadCells(me, 0, 0, face));   // where its loads are, from its own cell
+  const dist = new Int16Array(N).fill(FAR), from = new Int32Array(N).fill(-1), how = new Int8Array(N), queue = [];
+  const reach = (c, r, face, d, was, code) => {
+    const [rx, ry] = RIGHT[face], at = (r * COLS + c) * 4 + face;
+    if (shut(c, r) || shut(c + rx, r + ry)) return;
+    if (loads[face].some(([x, y]) => onBeach(c + x, r + y) && bar[(r + y) * COLS + c + x])) return;
+    d += slow[r * COLS + c] + slow[(r + ry) * COLS + c + rx];
+    if (d >= dist[at]) return;
+    dist[at] = d; from[at] = was; how[at] = code;
+    (queue[d] = queue[d] || []).push(at);
+  };
+  const start = (me.row * COLS + me.col) * 4 + me.face;
+  dist[start] = 0; queue[0] = [start];
+  for (let d = 0; d < queue.length; d++) for (const at of queue[d] || []) {
+    if (dist[at] !== d) continue;
+    const face = at & 3, cell = at >> 2, c = cell % COLS, r = cell / COLS | 0;
+    for (let k = 0; k < 4; k++) reach(c + DIRS[k][0], r + DIRS[k][1], face, d + (k % 2 === face % 2 ? 3 : 1), at, k);
+    for (let k = 0; k < 4; k++) {     // the same quarter turns as planTurn
+      const turn = k & 1 ? -1 : 1, pivot = k >> 1, next = (face + turn + 4) % 4, s = pivot ? -1 : 1;
+      const [ax, ay] = RIGHT[face], [bx, by] = RIGHT[next], pc = c + ax * pivot, pr = r + ay * pivot;
+      if (!shut(pc + (ax + bx) * s, pr + (ay + by) * s)) reach(pc - bx * pivot, pr - by * pivot, next, d + 2, at, 4 + k);
+    }
+  }
+  const places = [];
+  for (let at = 0; at < N; at++) if (dist[at] < FAR) places.push(at);
+  const pathTo = at => {
+    const path = [];
+    for (; from[at] >= 0; at = from[at]) {
+      const k = how[at];
+      path.unshift(k < 4 ? { dir: DIRS[k] } : { turn: (k - 4) & 1 ? -1 : 1, pivot: (k - 4) >> 1 });
+    }
+    return path;
+  };
+  return { dist, places, pathTo };
+}
+
+// Is any of a crab's body on a plan, if it stands here?
+const onPlan = (c, r, face) => [0, 1].some(side => { const [x, y] = half(c, r, face, side); return onBeach(x, y) && plan[y * COLS + x] !== NONE; });
+const intruding = o => o.wild && o.flee <= 0 && onPlan(o.col, o.row, o.face);
+// a blue crab making off with a tab, in plain view
+const thief = (me, o) => {
+  if (!o.wild || o.flee > 0 || !o.hold[0] || !o.hold[0].lifted) return false;
+  const cells = [0, 1].flatMap(i => { const cell = half(o.col, o.row, o.face, i); return [cell, ahead(cell, o.face)]; });
+  return sees(me, { c: Math.min(...cells.map(p => p[0])), r: Math.min(...cells.map(p => p[1])), size: 2 });
+};
+const CHASE = 4, TRUCE = 3;           // seconds it will go after one without a hit, and then leave them alone for
+
+// Guard the plans and the tabs: go to the nearest place where a jab will get a blue crab that is on a plan
+// or has a tab, past whatever it carries. One BitCrab goes after each. Returns the job, or null.
+function guard(me) {
+  if (me.goal === 0 || me.truce > 0) return null;
+  const sides = [0, 1].filter(i => !me.hold[i]);
+  const targets = sides.length ? crabs.filter(o => (intruding(o) || thief(me, o)) && !team.some(m => m !== me && m.act && m.act.target === o)) : [];
+  if (!targets.length) return null;
+  const now = new Map(), later = new Map(), key = ([c, r]) => r * COLS + c;   // who a jab gets in its first cell, and in the next one
+  for (const o of targets) for (const i of [0, 1]) if (!o.hold[i]) later.set(key(clawSpot(o.col, o.row, o.face, i, o.out[i])), o);
+  for (const o of crabs) if (o !== me) {   // null: something else is in the way
+    const good = targets.includes(o) ? o : null;
+    for (const cell of solid(o)) for (const m of [now, later]) m.set(key(cell), good);
+    for (const p of places(o)) for (const cell of loadCells(o, ...p, true)) for (const m of [now, later]) m.set(key(cell), null);
+  }
+  const { dist, places: spotsToGo, pathTo } = explore(me);
+  let best = null, least = FAR, from = 0;
+  for (const at of spotsToGo) for (const side of sides) {
+    if (dist[at] >= least) break;
+    const near = clawSpot((at >> 2) % COLS, (at >> 2) / COLS | 0, at & 3, side, false), far = ahead(near, at & 3);
+    const target = !onBeach(...near) ? null : now.has(key(near)) ? now.get(key(near)) : onBeach(...far) && later.get(key(far));
+    if (target) { least = dist[at]; best = { kind: 'stab', side, target }; from = at; }
+  }
+  if (!best) return null;
+  const { col, row, face } = best.target;
+  return { ...best, path: pathTo(from), ok: () => intruding(best.target) || thief(me, best.target), still: () => best.target.col === col && best.target.row === row && best.target.face === face };
+}
+function stab(me, act, dt) {
+  const done = wait => { me.act = me.path = null; me.wait = wait; };
+  me.chase += dt;
+  if (act.begun) { if (!me.jab) done(0.1); return; }
+  if (me.chase > CHASE) { me.chase = 0; me.truce = TRUCE; return done(0); }
+  if (!act.ok() || !act.still()) return done(0);   // it has gone, or moved: think again
+  if (me.path && me.path.length || me.swing[act.side] || me.jab) return;
+  const { hit } = jabAt(me, act.side);
+  if (!hit || !hit.wild) return done(0.15);
+  startJab(me, act.side);
+  act.begun = true; me.chase = 0;
+}
+
+// Where a tab could go in the plans: a map from cell to how good a 2x2 with its top left corner there is. All of it has to be
+// planned, finished, and empty. Best is furthest in from the edge of the plans, then nearest to their centre of gravity.
+function niches(me) {
+  const planned = (c, r) => onBeach(c, r) && plan[r * COLS + c] !== NONE, inward = new Int16Array(plan.length), middle = [], good = new Map();
+  let rim = [];
+  for (let i = 0; i < plan.length; i++) {
+    if (plan[i] === NONE) continue;
+    const c = i % COLS, r = i / COLS | 0;
+    if (DIRS.some(([x, y]) => !planned(c + x, r + y))) { inward[i] = 1; rim.push(i); }
+    if (middle[i]) continue;
+    const m = { c: 0, r: 0 }, patch = [i];   // each patch of plans has its own centre
+    middle[i] = m;
+    for (const j of patch) {
+      m.c += j % COLS; m.r += j / COLS | 0;
+      for (const [x, y] of DIRS) { const c2 = j % COLS + x, r2 = (j / COLS | 0) + y, n = r2 * COLS + c2; if (planned(c2, r2) && !middle[n]) { middle[n] = m; patch.push(n); } }
+    }
+    m.c /= patch.length; m.r /= patch.length;
+  }
+  for (const i of rim) for (const [x, y] of DIRS) {
+    const c = i % COLS + x, r = (i / COLS | 0) + y, n = r * COLS + c;
+    if (planned(c, r) && !inward[n]) { inward[n] = inward[i] + 1; rim.push(n); }
+  }
+  for (let i = 0; i < plan.length; i++) {
+    const c = i % COLS, r = i / COLS | 0, cells = quad({ c, r }), at = cells.map(([x, y]) => y * COLS + x);
+    if (plan[i] === NONE || !cells.every(([x, y], k) => planned(x, y) && plan[at[k]] === level[at[k]] && !crabAt(x, y, me)) || !roomFor(c, r, 2)) continue;
+    const heights = at.map(j => level[j]), m = middle[i];
+    good.set(i, 100 * at.reduce((sum, j) => sum + inward[j], 0) - 4 * Math.hypot(c + 0.5 - m.c, r + 0.5 - m.r) - 20 * (Math.max(...heights) - Math.min(...heights)));
+  }
+  return good;
+}
+const atHome = s => quad(s).every(([c, r]) => plan[r * COLS + c] !== NONE);
+
+// Choose the next job: { kind: 'grab' | 'drop' | 'lift' | 'stab', side, out, pass, cell, ok, path }, or null.
+// out: with that arm swung out, so in its 16-bit form a crab can work on four cells from one place.
+// pass: what is in that claw goes to the other first, or the other way round, so either claw can do the job.
+// It fills both claws, then delivers. Sand comes first from cells planned lower, so that one
+// load does two jobs. Otherwise it comes from bare sand, and leftovers go back into old holes.
+function think(me) {
+  const duty = guard(me);
+  if (duty) return duty;
+  const mates = team.filter(o => o !== me && o.auto), claimed = new Set(mates.map(o => o.act && o.act.cell));
+  const under = (c, r) => crabAt(c, r, me);
+  const raise = [], open = [], dig = [], cover = new Set();
+  let need = 0, needWet = 0;          // loads of any sand and of wet sand wanted, less the ones already on their way
+  for (let i = SHORE / T * COLS; i < plan.length; i++) {
+    if (plan[i] === NONE) continue;
+    const c = i % COLS, r = i / COLS | 0, s = shellAt(c, r);
+    if (s) { if (!s.tab || plan[i] !== level[i]) cover.add(s); continue; }   // a tab can stay on a finished cell
+    if (plan[i] === level[i]) continue;
+    if (plan[i] > level[i]) { if (soak[i]) needWet += plan[i] - level[i]; else need += plan[i] - level[i]; raise.push(i); }
+    if (!claimed.has(i) && !under(c, r)) (plan[i] > level[i] ? open : dig).push(i);
+  }
+  const holds = (h, kind) => h && h.kind === kind, tabShows = (c, r) => { const b = tabUnder(c, r); return b && showing(b); };
+  const loads = [0, 1].filter(i => holds(me.hold[i], 'sand')), empty = [0, 1].filter(i => !me.hold[i]);
+  const spare = me.hold.some(h => h && h.auto);
+  // tabs it can see that belong in the plans, and cells to dig to get at one that is only partly showing
+  const holdsTab = me.hold[0] && me.hold[0].lifted && me.hold[0].shell.tab, inSight = s => {
+    if (sees(me, s)) s.knownTo.add(me);   // it remembers, or the sand it digs out would soon hide the tab from it
+    return s.knownTo.has(me) && s.later <= clock;
+  };
+  const loose = shells.filter(s => s.tab && !cover.has(s) && !atHome(s) && inSight(s) && !mates.some(o => o.act && o.act.shell === s));
+  const stuck = buried.filter(b => showing(b) && !atHome(b) && inSight(b) && !quad(b).some(([c, r]) => plan[r * COLS + c] !== NONE && level[r * COLS + c] > DEEPEST));
+  const spaces = holdsTab || loose.length || stuck.length ? niches(me) : new Map();
+  if (!spaces.size) loose.length = stuck.length = 0;
+  const digOut = new Set(stuck.flatMap(b => quad(b).filter(cell => !deepAt(cell)).map(([c, r]) => r * COLS + c)).filter(i => !shellAt(i % COLS, i / COLS | 0) && !claimed.has(i) && !under(i % COLS, i / COLS | 0)));
+  if (!raise.length && !dig.length && !cover.size && !spare && !loose.length && !digOut.size && !holdsTab) return null;
+  const count = isWet => { if (isWet && needWet > 0) needWet--; else need--; };
+  for (const o of mates) {
+    for (const h of o.hold) if (holds(h, 'sand')) count(h.wet >= WET);
+    if (o.act && o.act.kind === 'grab' && o.act.sand) count(o.act.sand === 'wet');
+  }
+  for (const i of loads) count(me.hold[i].wet >= WET);   // from here on: what is still to be fetched
+  const suits = (i, side) => !soak[i] || me.hold[side].wet >= WET;
+
+  const { dist, places, pathTo } = explore(me);
+  const spot = (at, side, out) => clawSpot((at >> 2) % COLS, (at >> 2) / COLS | 0, at & 3, side, out), reaches = limber(me) ? [false, true] : [false];
+  const passes = giver(me) < 0 || me.hid[1 - giver(me)] ? [false] : [false, true];
+  // the quickest place to put one of these claws on a cell; cost(cell) adds to the walk, FAR rules it out
+  const seek = (sides, cost, job) => {
+    const known = new Float32Array(plan.length).fill(-1);
+    let best = null, least = FAR;
+    for (const at of places) for (const own of sides) for (const pass of passes) for (const out of reaches) {
+      const side = pass ? 1 - own : own;
+      const [c, r] = spot(at, side, out), i = r * COLS + c;
+      if (!onBeach(c, r) || r < SHORE / T) continue;
+      if (known[i] < 0) known[i] = cost(i, c, r);
+      const all = dist[at] + known[i] + (out !== me.out[side] ? 0.5 : 0) + (pass ? 0.4 : 0);   // it would sooner swing an arm or change claws than take a step
+      if (all < least) { least = all; best = { side, out, pass, cell: i, at }; }
+    }
+    return best && { ...job, ...best, cost: least };
+  };
+  const beside = (c, r) => DIRS.some(([x, y]) => onBeach(c + x, r + y) && plan[(r + y) * COLS + c + x] !== NONE) ? 3 : 0;
+  const bare = (i, c, r) => plan[i] === NONE && !tabShows(c, r) && !shellAt(c, r) && !under(c, r) && !claimed.has(i);
+  const go = job => {
+    if (!job) return null;
+    const i = job.cell, c = i % COLS, r = i / COLS | 0;
+    job.path = pathTo(job.at);
+    job.ok = job.ok || (() => !shellAt(c, r) && !under(c, r) && (job.kind === 'grab'
+      ? level[i] > (plan[i] === NONE ? DEEPEST : plan[i]) : level[i] < (plan[i] === NONE ? TALLEST : plan[i])));
+    return job;
+  };
+  const cheapest = jobs => jobs.filter(Boolean).sort((a, b) => a.cost - b.cost)[0];
+  const deliver = () => cheapest(loads.map(side => seek([side], i => !open.includes(i) || !suits(i, side) ? FAR
+    : !soak[i] && me.hold[side].wet >= WET && open.some(j => soak[j]) ? 8 : 0, { kind: 'drop' })));   // save wet sand for where it is wanted
+
+  // A tab goes in the best place in the plans. Failing that, or if it is a shell it moved out of the way: set it down on bare sand clear of the plans.
+  if (holds(me.hold[0], 'big')) {
+    if (!me.hold[0].lifted || !me.hold[0].auto && !holdsTab) return null;
+    let best = null, least = FAR, most = -1e9;
+    if (spaces.size) for (const at of places) {
+      const a = spot(at, 0), b = spot(at, 1), f = AHEAD[at & 3], c = Math.min(a[0], b[0], a[0] + f[0]), r = Math.min(a[1], b[1], a[1] + f[1]);
+      const worth = onBeach(c, r) && spaces.has(r * COLS + c) ? spaces.get(r * COLS + c) - dist[at] * 0.01 : -1e9;
+      if (worth <= most) continue;
+      most = worth;
+      best = { kind: 'drop', side: 0, cell: a[1] * COLS + a[0], at, ok: () => quad({ c, r }).every(([x, y]) => plan[y * COLS + x] !== NONE && plan[y * COLS + x] === level[y * COLS + x]) };
+    }
+    if (best) return go(best);
+    if (holdsTab) me.hold[0].shell.later = clock + 8;   // nowhere for it yet: leave it be for a while
+    for (const at of places) {
+      const a = spot(at, 0), b = spot(at, 1), f = AHEAD[at & 3], c = Math.min(a[0], b[0], a[0] + f[0]), r = Math.min(a[1], b[1], a[1] + f[1]);
+      if (dist[at] >= least || r < SHORE / T || !roomFor(c, r, 2)) continue;
+      if ([0, 1, 2, 3].some(k => !bare((r + (k >> 1)) * COLS + c + k % 2, c + k % 2, r + (k >> 1)) || beside(c + k % 2, r + (k >> 1)))) continue;
+      least = dist[at]; best = { kind: 'drop', side: 0, cell: a[1] * COLS + a[0], at, ok: () => true };
+    }
+    return go(best);
+  }
+  const shell = [0, 1].filter(i => holds(me.hold[i], 'shell') && me.hold[i].auto);
+  if (shell.length) return go(seek(shell, (i, c, r) => bare(i, c, r) ? beside(c, r) * 2 : FAR, { kind: 'drop', ok: () => true }));
+
+  if (loads.length && open.length && (!empty.length || loose.length || need <= 0 && needWet <= 0)) {
+    const job = deliver();
+    if (job) return go(job);
+  }
+  if (empty.length) {
+    const options = [];
+    for (const damp of [true, false]) if ((damp ? needWet : need) > 0) {
+      const wanted = i => !!soak[i] === damp, fits = i => !damp || wet[i] > WET + 0.1;
+      const next = seek([0, 1], i => open.includes(i) && wanted(i) ? 0 : FAR);
+      const aim = next ? next.cell : raise.find(wanted);
+      if (next || !open.some(wanted)) options.push(seek(empty, (i, c, r) => {
+        if (!fits(i)) return FAR;
+        const carry = Math.abs(c - aim % COLS) + Math.abs(r - (aim / COLS | 0));
+        if (dig.includes(i)) return carry;
+        return bare(i, c, r) && level[i] > DEEPEST ? carry + beside(c, r) + (level[i] > 0 ? 4 : 12 - 8 * level[i]) : FAR;
+      }, { kind: 'grab', sand: damp ? 'wet' : 'any' }));
+    }
+    if (!options.some(Boolean) && dig.length) options.push(seek(empty, i => dig.includes(i) ? 0 : FAR, { kind: 'grab', sand: 'any' }));
+    if (digOut.size) options.push(seek(empty, i => digOut.has(i) ? 0 : FAR, { kind: 'grab', sand: 'any' }));
+    if (empty.length === 2) for (const s of loose) {   // before a blue crab gets it
+      const at = besideTab({ dist, places }, s);
+      if (at >= 0) options.push({ kind: 'lift', side: 0, cell: s.r * COLS + s.c, at, cost: dist[at] - 15, shell: s, ok: () => shells.includes(s) });
+    }
+    for (const s of cover) {          // shells lying on the plans
+      if (mates.some(o => o.act && o.act.shell === s)) continue;
+      if (s.size === 1) options.push(seek(empty, i => i === s.r * COLS + s.c ? 0 : FAR, { kind: 'grab', shell: s, ok: () => shells.includes(s) }));
+      else if (empty.length === 2) {
+        let best = null;
+        for (const at of places) if ((!best || dist[at] < best.cost) && covers(s, ...spot(at, 0)) && covers(s, ...spot(at, 1)))
+          best = { kind: 'lift', side: 0, cell: s.r * COLS + s.c, at, cost: dist[at], shell: s, ok: () => shells.includes(s) };
+        options.push(best);
+      }
+    }
+    const job = cheapest(options);
+    if (job) return go(job);
+  }
+  const late = loads.length && open.length && deliver();
+  if (late) return go(late);
+  if (!cover.size && loads.some(side => raise.some(i => suits(i, side)))) return null;   // a mate is on it: wait with the sand
+  const extra = loads.filter(i => me.hold[i].auto);
+  return go(extra.length ? seek(extra, (i, c, r) => bare(i, c, r) && level[i] < 2 ? beside(c, r) * 2 + (level[i] < 0 ? 0 : 10 + 10 * level[i]) : FAR, { kind: 'drop' }) : null);
+}
+
+// With nothing to do, make room: keep its body and loads a couple of cells away from unfinished plans,
+// or at least off them, so that a mate can get in. Returns the moves, or null.
+function stepAside(me) {
+  const room = new Uint8Array(COLS * ROWS);   // 0 clear, 1 close to an unfinished cell, 2 on one
+  for (let i = 0; i < plan.length; i++) {
+    const c = i % COLS, r = i / COLS | 0;
+    if (plan[i] === NONE || plan[i] === level[i] && !shellAt(c, r)) continue;
+    for (let y = Math.max(0, r - 2); y <= Math.min(ROWS - 1, r + 2); y++) for (let x = Math.max(0, c - 2); x <= Math.min(COLS - 1, c + 2); x++) room[y * COLS + x] = Math.max(1, room[y * COLS + x]);
+    room[i] = 2;
+  }
+  for (const b of buried) if (showing(b)) for (const [c, r] of quad(b)) room[r * COLS + c] = 2;   // or on a tab
+  const inTheWay = (c, r, face) => Math.max(...[[c, r], half(c, r, face, 1), ...loadCells(me, c, r, face)].map(([x, y]) => onBeach(x, y) ? room[y * COLS + x] : 0));
+  const now = inTheWay(me.col, me.row, me.face);
+  if (!now) return null;
+  const { dist, places, pathTo } = explore(me);
+  let best = -1, least = FAR;
+  for (const at of places) {
+    if (dist[at] >= least) continue;
+    const bad = inTheWay((at >> 2) % COLS, (at >> 2) / COLS | 0, at & 3), cost = dist[at] + bad * 1000;
+    if (bad < now && cost < least) { least = cost; best = at; }
+  }
+  return best < 0 ? null : pathTo(best);
+}
+
+function work(me, dt) {
+  if (me.held.length || me.squeeze[0] || me.squeeze[1]) me.handsOn = clock;
+  duck(me, dt);
+  if (me.duck) return;
+  me.auto = me !== crab && me !== mate || clock - me.handsOn > HANDS_OFF && me.goal > 0;
+  if (!me.auto) { me.act = me.path = null; return; }
+  const aim = () => { me.out = [0, 1].map(i => !!me.act && !me.act.pass && !!me.act.out && me.act.side === i); };   // the arm swings on the way
+  if (me.act && me.act.pass && me.passing === null) { me.act.pass = false; aim(); }   // changed claws
+  if (me.k < 1) return;
+  if (me.seen !== edition && !(me.act && me.act.begun)) {   // the plans changed: start afresh
+    me.seen = edition; me.act = me.path = null; me.wait = 0.15;
+  }
+  me.truce = Math.max(0, me.truce - dt);
+  if (me.act && me.act.kind === 'stab') { stab(me, me.act, dt); return; }
+  if ((me.wait -= dt) > 0 || me.path && me.path.length) return;
+  const act = me.act;
+  if (!act) {
+    me.act = think(me);
+    if (me.act) me.path = me.act.path; else { me.path = stepAside(me); me.wait = 0.4; }
+    me.passing = me.act && me.act.pass ? giver(me) : null;
+    aim();
+    return;
+  }
+  if (act.out && !limber(me)) { me.act = null; return; }   // it has dried out
+  const sides = act.kind === 'lift' || me.hold[0] && me.hold[0].lifted ? [0, 1] : [act.side];
+  if (!act.begun) {
+    if (!act.pass && !!act.out !== me.out[act.side]) { me.act = null; return; }   // no room to swing that arm
+    if (act.pass || sides.some(i => me.swing[i] !== +me.out[i] || me.hold[i] && me.hold[i].t < 1)) return;   // still swinging or passing
+    if (act.kind !== 'drop' && sides.some(i => me.grip[i] && !me.shut[i] || me.tuck[i])) {   // still opening, or under the body
+      if (!act.ok()) me.act = null;
+      return;
+    }
+  }
+  if (act.begun) {                    // claws closing
+    if (sides.every(i => me.grip[i] === 1 && !me.grab[i])) { me.act = null; me.wait = 0.05; }
+  } else if (!act.ok() || act.kind !== 'drop' && sides.some(i => me.hold[i])) me.act = null;
+  else if (act.kind === 'drop') {
+    if (letGo(me, act.side)) me.hold.forEach((h, i) => { if (!h) me.shut[i] = false; });
+    me.act = null; me.wait = CLAW_TIME;
+  } else {
+    act.begun = true;
+    for (const i of sides) { me.shut[i] = true; me.grab[i] = clawCell(me, i); }
+  }
+}
+
+// where the crab is drawn: x,y of its middle in art pixels, and its angle in tilts
+function pose(me) {
+  const mid = ([c, r]) => [c * T + T / 2, r * T + T / 2];
+  let angle = me.face * TILTS, side = 0, [x, y] = mid([me.col, me.row]);
+  if (me.turn) {
+    angle = me.fromFace * TILTS + me.turn * Math.round(me.k * TILTS);
+    side = me.pivot;
+    [x, y] = mid(half(me.col, me.row, me.face, side));
+  } else {
+    x += (me.fromC - me.col) * (1 - me.k) * T; y += (me.fromR - me.row) * (1 - me.k) * T;
+  }
+  const [ox, oy] = spin(angle, side ? T / 2 : -T / 2, T / 2);
+  return { x: x - ox, y: y - oy, angle: (angle + 4 * TILTS) % (4 * TILTS) };
+}
+
+function drawCrab(me, cx, cy) {
+  const form = STRIP[me.res], moving = me.k < 1, { x, y, angle } = pose(me);
+  if (x < cx - 80 || y < cy - 80 || x > cx + VW + 80 || y > cy + VH + 80) return;
+  const [left, right] = me.grip.map((g, i) => me.hold[i] ? 1 : Math.round(g * 2));   // half shut around a load
+  const [outL, outR] = me.swing.map(v => form.limb ? Math.round(v * SWINGS) : 0);
+  const [tuckL, tuckR] = me.tuck.map(v => Math.ceil(v * TUCKS));
+  const jab = me.jab && { side: me.jab.side, reach: me.jab.reach, step: Math.max(1, Math.round(jabbed(me.jab) * JABS)) };
+  const beat = me.turn ? me.k : me.walk, sway = moving ? Math.abs(Math.sin(beat * Math.PI * 2)) * 2 : 0;
+  const big = me.hold[0] && me.hold[0].lifted && me.hold[0];
+  if (big) {
+    const [bx, by] = spin(angle, 0, -T), n = big.look.art.width / 2;
+    drawItem(big.look, x + bx - n - cx, y + by - n - cy, big.t * 8 + sway);
+    if (big.shell.tab) twinkle(big.look, x + bx - n - cx, y + by - n - cy - big.t * 8 - sway, big.shell.seed);
+  }
+  let art;
+  if (!moving) art = crabFrame(form, me.look, angle, 0, 0, 0, 0, left, right, outL, outR, tuckL, tuckR, jab || 0);
+  else {
+    const f = Math.min(form.frames - 1, Math.floor(beat * form.frames)), r = RIGHT[me.face], a = AHEAD[me.face];
+    art = me.turn ? crabFrame(form, me.look, angle, 0, 0, me.turn, f, left, right, outL, outR, tuckL, tuckR, jab || 0)
+      : crabFrame(form, me.look, angle, me.dx * r[0] + me.dy * r[1], -(me.dx * a[0] + me.dy * a[1]), 0, f, left, right, outL, outR, tuckL, tuckR, jab || 0);
+  }
+  const shiver = Math.round(Math.sin(me.balk * 50) * 1.5);   // no room to turn
+  ctx.drawImage(art, Math.round(x) - cx - art.width / 2 + shiver, Math.round(y) - cy - art.width / 2);
+  if (me.res < 2) return;           // folded in with the claws
+  me.hold.forEach((h, side) => {
+    if (!h || h.kind === 'big') return;
+    const n = h.look.art.width / 2, [px, py] = pinchAt(form, me.swing[side]);   // between the pincers
+    const lx = side ? 32 - px : px - 32, high = h.t * 8 + sway;
+    if (h.passed && h.t < 1) {        // on its way over from the other claw
+      const [ox, oy] = spin(angle, lx * (2 * h.t - 1), py - 32);
+      drawItem(h.look, x + ox - n - cx, y + oy + 6 - n - cy, 8 + sway);
+      return;
+    }
+    const [ox, oy] = spin(angle, lx, py - 32);
+    drawItem(h.look, h.x + (x + ox - h.x) * h.t - n - cx, h.y + (y + oy + 6 - h.y) * h.t - n - cy, high);
+  });
+}
+
+// ----------------------------------------------------------------- seagulls
+// Now and then the shadow of a gull high overhead crosses the view, at any angle.
+const GULL = 104, GULL_SPEED = 300, GULL_POSES = 5;   // half the size of its drawings; art pixels per second
+let gull = null, nextGull = randomIn(10, 60);
+// is a point in the shadow? u is forward and v sideways, both from its middle. span: from there to a wing tip
+function gullShape(u, v, span) {
+  const w = Math.abs(v) / span;
+  if ((u / 33) ** 2 + (v / 8) ** 2 < 1 || Math.hypot(u - 31, v) < 6.5) return true;   // body, head
+  if (u > 34 && u < 45 && Math.abs(v) < (45 - u) * 0.3) return true;                  // beak
+  if (u < -24 && u > -43 + v * v * 0.05 && Math.abs(v) < 5 + (-24 - u) * 0.22) return true;   // tail
+  if (w > 1) return false;
+  // wings: forward to the wrist, then swept back to a point
+  const front = w < 0.42 ? 13 + 13 * Math.sin(w / 0.42 * Math.PI / 2) : 26 - 31 * ((w - 0.42) / 0.58) ** 1.6;
+  const chord = w < 0.42 ? 29 - 6 * w / 0.42 : 23 * (1 - ((w - 0.42) / 0.58) ** 2);
+  return u < front && u > front - chord;
+}
+function gullArt(angle, pose) {       // pose: 0 wings spread, up to GULL_POSES - 1 raised, which narrows the shadow
+  const c = document.createElement('canvas'), g = c.getContext('2d'), co = Math.cos(angle), si = Math.sin(angle), span = 98 * (1 - 0.32 * pose / (GULL_POSES - 1));
+  c.width = c.height = GULL * 2;
+  g.fillStyle = 'rgb(50,30,40)';
+  for (let y = -GULL; y < GULL; y++) for (let x = -GULL; x < GULL; x++) if (gullShape(x * co + y * si, y * co - x * si, span)) g.fillRect(x + GULL, y + GULL, 1, 1);
+  return c;
+}
+function updateGull(dt) {
+  if (gull && (gull.t += dt) * GULL_SPEED > gull.far * 2) gull = null;
+  if ((nextGull -= dt) > 0) return;
+  nextGull = randomIn(10, 60);
+  // a line past the middle of the view, near enough to it that the gull is sure to be seen
+  const angle = randomIn(0, Math.PI * 2), co = Math.cos(angle), si = Math.sin(angle), wide = Math.abs(co) * VW / 2, tall = Math.abs(si) * VH / 2;
+  const off = randomIn(-0.7, 0.7) * (Math.abs(si) * VW + Math.abs(co) * VH) / 2;
+  gull = { x: view.x + VW / 2 - si * off, y: view.y + VH / 2 + co * off, co, si, angle, far: wide + tall + GULL, t: 0, art: [] };
+}
+function drawGull(cx, cy) {
+  if (!gull) return;
+  const { t, angle, art, co, si } = gull, along = t * GULL_SPEED - gull.far;
+  const pose = t % 2.4 < 1.4 ? Math.round((0.5 - 0.5 * Math.cos(t % 2.4 / 0.35 * Math.PI)) * (GULL_POSES - 1)) : 0;   // two beats, then a glide
+  if (!art[pose]) art[pose] = gullArt(angle, pose);
+  ctx.globalAlpha = 0.26;
+  ctx.drawImage(art[pose], Math.round(gull.x + co * along) - GULL - cx, Math.round(gull.y + si * along) - GULL - cy);
+  ctx.globalAlpha = 1;
+}
+
+// --------------------------------------------------------------------- loop
+for (const o of team.slice(1)) o.slow = 1.3;
+const cam = pose(crab);
+let last = 0, paused = false, next = 0;
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now; clock += dt;
+  updateWaves(clock, dt);
+  washSand(dt);
+  unearth();
+  updateGull(dt);
+  for (const c of crabs) { if (c.wild) wander(c, dt); else work(c, dt); updateCrab(c, dt); }
+  if (crab.held.length) follow = true;
+  if (follow) {
+    const to = pose(crab), ease = 1 - Math.exp(-7 * dt);
+    cam.x += (to.x - cam.x) * ease; cam.y += (to.y - cam.y) * ease;
+  }
+  draw(dt);
+  next = requestAnimationFrame(frame);
+}
+
+function draw(dt = 0) {
+  const cx = Math.round(clamp(cam.x - VW / 2, 0, WW - VW)), cy = Math.round(clamp(cam.y - VH / 2, 0, WH - VH));
+  view.x = cx; view.y = cy;
+  drawBeach(cx, cy, clock);
+  if (grid) {
+    ctx.fillStyle = 'rgba(60,30,30,.28)';
+    for (let x = -(cx % T); x < VW; x += T) ctx.fillRect(x, 0, 1, VH);
+    for (let y = -(cy % T); y < VH; y += T) ctx.fillRect(0, y, VW, 1);
+    for (let side = 0; side < 2; side++) {
+      const body = half(crab.col, crab.row, crab.face, side), claw = clawCell(crab, side);
+      ctx.fillStyle = 'rgba(40,90,200,.3)'; ctx.fillRect(body[0] * T - cx, body[1] * T - cy, T, T);
+      ctx.fillStyle = 'rgba(220,40,90,.3)'; ctx.fillRect(claw[0] * T - cx, claw[1] * T - cy, T, T);
+    }
+  }
+  drawShells(cx, cy, dt);
+  drawPlans(cx, cy);
+  for (let i = crabs.length - 1; i >= 0; i--) drawCrab(crabs[i], cx, cy);   // the player last, on top
+  drawGull(cx, cy);
+  if (paused) { ctx.fillStyle = 'rgba(20,20,50,.4)'; ctx.fillRect(0, 0, VW, VH); }
+}
+
+// While paused no frames are requested at all, so the page does nothing until a key is pressed.
+function pause(on) {
+  paused = on;
+  cancelAnimationFrame(next);
+  if (on) { letUp(); draw(); }
+  else start();
+}
+drawSand(0, 0, WW, WH);
+const start = () => { next = requestAnimationFrame(t => { last = t; frame(t); }); };
+start();
+</script>
+</body>
+</html>
