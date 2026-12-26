@@ -8,15 +8,27 @@
   html, body { margin: 0; height: 100%; background: #c9a56c; overflow: hidden; }
   canvas { display: block; cursor: crosshair; touch-action: none; image-rendering: pixelated; }
   #tools { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-    display: flex; gap: 4px; padding: 4px; background: #16305ccc; touch-action: none; user-select: none; -webkit-user-select: none; }
-  #tools button { width: 48px; height: 48px; padding: 6px; border: 0; border-radius: 0; background: none; color: #a9cbff; cursor: pointer; }
+    display: flex; gap: 4px; padding: 4px; width: max-content; max-width: 100%; box-sizing: border-box; background: #16305ccc; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #tools button { flex: 0 1 48px; min-width: 0; height: 48px; padding: 6px; border: 0; border-radius: 0; background: none; color: #a9cbff; cursor: pointer; }
   #tools button[aria-pressed=true] { background: #a9cbff; color: #16305c; }
-  #tools svg { display: block; width: 36px; height: 36px; fill: currentColor; shape-rendering: crispEdges; pointer-events: none; }
+  #tools #pin { margin-left: 6px; }
+  #tools #pin[aria-pressed=true] { background: #2f6fe0; color: #fff; }
+  #tools svg { display: block; width: 100%; height: 36px; fill: currentColor; shape-rendering: crispEdges; pointer-events: none; }
+  #sound { position: fixed; right: calc(8px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); width: 44px; height: 44px; padding: 7px;
+    border: 0; border-radius: 0; background: #16305ccc; color: #a9cbff; cursor: pointer; touch-action: none; }
+  #sound svg { display: block; width: 30px; height: 30px; fill: currentColor; shape-rendering: crispEdges; pointer-events: none; }
+  #sound[aria-pressed=false] .on { display: none; }
+  #sound[aria-pressed=true] .off { display: none; }
+  #tally { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 4px 10px;
+    background: #16305ccc; color: #a9cbff; font: bold 14px monospace; white-space: nowrap; pointer-events: none; }
+  #tally.full { background: #b8400f; color: #fff; }
 </style>
 </head>
 <body>
 <canvas id="screen"></canvas>
 <div id="tools" role="toolbar" aria-label="Sand tools"></div>
+<div id="tally" role="status" hidden></div>
+<button id="sound" type="button" title="Sound (M)" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 12 12"><path d="M1 4h2v4h-2zM3 3h1v6h-1zM4 2h1v8h-1zM5 1h1v10h-1z"/><path class="on" d="M7 4h1v4h-1zM9 2h1v8h-1z"/><path class="off" d="M7 4h1v1h-1zM8 5h1v2h-1zM7 7h1v1h-1zM9 4h1v1h-1zM9 7h1v1h-1z"/></svg></button>
 <script>
 'use strict';
 // Keys for the red crab: arrows / WASD turn to face that way, then walk; with Shift, go sideways instead, which is much quicker,
@@ -27,9 +39,9 @@
 // X passes sand or a small shell from one claw to the other, if that one is empty,
 // 1-3 change its form (4-bit, 8-bit, 16-bit).
 // Keys for the pink crab: I J K L walk, with Shift as above, and U / O work its claws. The view stays with the red one.
-// Escape pauses, G toggles the grid.
+// Escape pauses, G toggles the grid, M turns the sound on or off, P pins plans or not.
 // Mouse or touch: drag to use the tool picked in the toolbar. With a mouse, right-drag always moves
-// the view and Shift+drag always rubs plans out.
+// the view and Shift+drag always rubs plans out. The bell calls the BitCrabs to wherever is clicked; then they go back to work.
 // The BitCrabs carry out the plans, and stab at blue crabs that walk onto them. The red and pink ones join in when their keys have been left alone.
 //
 // A BitCrab emulates a crab. It has three forms: 4-bit (two squares, for hiding), 8-bit (the usual one),
@@ -40,6 +52,11 @@
 // Shiny pull tabs are buried two scoops down. Dig out all four cells and one can be lifted, with both claws. Any crab
 // that can see one wants it: blue crabs carry it about, and BitCrabs take it to the middle of the plans,
 // after poking any blue crab they see with one, which makes it drop it.
+//
+// Sand is dry, damp, or wet, and slides down to a lower cell when it stands too high above it: see SAND RULES.
+// Crabs climb at most 1 up from the higher of the two cells they stand on, drop down any depth, and can only put
+// sand where they could climb. So sideways they straddle a trench that they would drop into going forward.
+// The rules that are still to come are listed under BitCrabs in TODOs.txt.
 
 // ---------------------------------------------------------------- constants
 // The beach is drawn at 1 art pixel per pixel (16-bit). The crab is drawn with
@@ -50,7 +67,7 @@ const VIEW_AREA = 64 * 64 / 0.02;     // puts the 64x64 crab at about 2% of the 
 const ZOOM_OUT = 1.2;
 const SHORE = 10 * T;                 // resting waterline; the sea is at the top
 const WAVE = 8;                       // seconds per wave
-const DRY_TIME = 40;                  // seconds for soaked sand to dry out
+const DRY_TIME = 40;                  // seconds for soaked flat sand to dry out
 const STEP = 0.3, SIDESTEP = STEP / 3;   // seconds to cross one cell: forward and back, sideways
 const SIDE_START = 0.17;              // the first sideways cell is slower, so a tap moves just one
 const TURN = 0.2;                     // seconds for a quarter turn
@@ -167,7 +184,7 @@ function updateWaves(t, dt) {
     f /= 4;
     for (let r = 0; r < ROWS; r++) {
       const i = r * COLS + c, cover = clamp((f - r * T) / T, 0, 1);
-      wet[i] = Math.max(cover, damp(r), wet[i] - dt / DRY_TIME);
+      wet[i] = weather(level[i], wet[i], cover, damp(r), dt);
     }
   }
 }
@@ -279,6 +296,13 @@ const level = new Int8Array(COLS * ROWS), wear = new Float32Array(COLS * ROWS);
 const raise = new Float32Array(WW * WH), relief = new Int8Array(WW * WH);
 const levelAt = (c, r) => level[clamp(r, 0, ROWS - 1) * COLS + clamp(c, 0, COLS - 1)];
 
+// A dark line runs round every edge that is too high to climb, on whichever side of it slopes.
+function cliff(x, y) {
+  const c = x / T | 0, r = y / T | 0, L = levelAt(c, r), px = x % T, py = y % T;
+  const edge = (c2, r2) => { const n = levelAt(c2, r2); return L > 0 ? L - n > 1 : L < 0 && n <= 0 && n - L > 1; };
+  return px < 2 && edge(c - 1, r) || px >= T - 2 && edge(c + 1, r) || py < 2 && edge(c, r - 1) || py >= T - 2 && edge(c, r + 1);
+}
+
 function setLevel(c, r, to) {
   level[r * COLS + c] = to; wear[r * COLS + c] = 0;
   dug.push([c, r]);
@@ -311,7 +335,248 @@ function setLevel(c, r, to) {
     let s = Math.round(clamp((at(x + 1, y + 2) - at(x - 1, y - 2)) * 3.4, -3, 2));   // lit from the upper left
     if (h < -0.6) s--;
     for (let k = 2; k < 12; k += 2) if (at(x - (k >> 1), y - k) > h + 0.15 + k / 7) { s = Math.min(s, -1) - (h < 0 ? 0 : 1); break; }
-    relief[y * WW + x] = clamp(s, -3, 3);
+    relief[y * WW + x] = cliff(x, y) ? -6 : clamp(s, -3, 3);
+  }
+}
+
+// ------------------------------------------------------------------- sound
+// Everything is synthesized. Most sounds are a crowd of tiny knocks, each one ringing a few resonances, after Perry Cook's
+// PhISEM model of shakers: thousands of dull knocks are sand, a few bright ones are legs, and one with a long ring is metal.
+// Each is worked out once, in TAKES slightly different versions, and played back a little higher or lower each time.
+//   dur: seconds   rate: random knocks a second   env(k): how thick they fall, k from 0 to 1   hits: knocks at set times, [seconds, strength]
+//   modes: [pitch in Hz, seconds of ring, loudness]   thump: [pitch from, pitch to, seconds, loudness] of a soft low thud
+//   vol: loudness when played   gap: least seconds between two of them
+const TAKES = 3, VOLUME = 1.8;        // VOLUME: of everything
+const swell = k => Math.sin(Math.PI * Math.min(1, k)) ** 0.7, fall = k => Math.min(1, k * 14) * Math.exp(-4.5 * k);
+const GRAIN = {                       // what each kind of sand sounds like
+  dry: { rate: 9000, modes: [[5200, 0.0003, 1], [2700, 0.0003, 0.6]] },
+  damp: { rate: 3200, modes: [[2300, 0.0005, 1], [1100, 0.0008, 0.8]] },
+  wet: { rate: 1300, modes: [[950, 0.0016, 1], [430, 0.003, 0.9], [2100, 0.0007, 0.3]] }
+};
+const SHELL = [[1900, 0.012, 1], [3150, 0.009, 0.7], [4900, 0.006, 0.4]], BIG = [[720, 0.02, 1], [1240, 0.016, 0.8], [2300, 0.009, 0.4]];
+const METAL = [[3400, 0.09, 1], [5650, 0.06, 0.6], [8100, 0.04, 0.35]], CLAW = [[1500, 0.004, 1], [2900, 0.003, 0.7]];
+const SOUNDS = {
+  step: { dur: 0.035, rate: 1500, env: fall, hits: [[0.001, 1], [0.013, 0.7]], modes: [[2600, 0.0012, 1], [1300, 0.0018, 0.6]], vol: 0.1, gap: 0.03 },
+  click: { dur: 0.04, hits: [[0.001, 1]], modes: CLAW, vol: 0.1, gap: 0.05 },
+  snap: { dur: 0.09, hits: [[0.001, 0.5], [0.03, 1], [0.034, 0.6]], modes: CLAW, vol: 0.2, gap: 0.04 },
+  poke: { dur: 0.16, hits: [[0.001, 1], [0.012, 0.5]], modes: [[620, 0.012, 1], [1150, 0.008, 0.7], [2400, 0.004, 0.4]], thump: [300, 140, 0.04, 0.4], vol: 0.3, gap: 0.05 },
+  shell: { dur: 0.12, hits: [[0.001, 1], [0.045, 0.45], [0.072, 0.2]], modes: SHELL, vol: 0.14, gap: 0.04 },
+  block: { dur: 0.14, hits: [[0.001, 1], [0.05, 0.3]], modes: SHELL.concat(BIG), vol: 0.24, gap: 0.05 },
+  big: { dur: 0.22, hits: [[0.001, 1], [0.07, 0.4], [0.11, 0.18]], modes: BIG, thump: [240, 130, 0.05, 0.25], vol: 0.24, gap: 0.05 },
+  tab: { dur: 0.45, hits: [[0.001, 1], [0.06, 0.5], [0.105, 0.35], [0.135, 0.2]], modes: METAL, vol: 0.13, gap: 0.05 },
+  glint: { dur: 0.6, hits: [[0.001, 0.5], [0.08, 0.7], [0.16, 1]], modes: METAL.map(([f, t, g]) => [f * 1.25, t * 1.6, g]), vol: 0.1, gap: 0.2 },
+  bell: { dur: 1.5, hits: [[0.001, 1], [0.17, 0.8]], modes: [[1050, 0.45, 1], [2110, 0.3, 0.6], [2920, 0.2, 0.45], [4480, 0.1, 0.25]], vol: 0.2, gap: 0.1 }
+};
+for (const [kind, grain] of Object.entries(GRAIN)) {
+  const thump = kind === 'dry' ? null : [kind === 'wet' ? 230 : 280, 130, 0.04, kind === 'wet' ? 0.35 : 0.2];
+  SOUNDS['scoop ' + kind] = { ...grain, dur: 0.2, env: swell, vol: 0.13, gap: 0.05 };
+  SOUNDS['pour ' + kind] = { ...grain, dur: 0.38, env: fall, thump, vol: 0.15, gap: 0.05 };
+  SOUNDS['slide ' + kind] = { ...grain, dur: 0.42, env: swell, vol: 0.11, gap: 0.12 };
+}
+
+// one version of a sound, as samples that peak at 1
+function synth({ dur, rate = 0, env = fall, hits = [], modes, thump }, sr) {
+  const n = Math.ceil(dur * sr), knock = new Float32Array(n), out = new Float32Array(n);
+  for (const [t, a] of hits) { const i = Math.round(t * randomIn(0.9, 1.1) * sr); if (i < n) knock[i] += a * randomIn(0.85, 1); }
+  // enough knocks that they overlap are as good as noise, so there is never more than one on a sample
+  if (rate) for (let i = 0; i < n; i++) { const thick = env(i / n); if (Math.random() < rate / sr) knock[i] += thick * randomIn(-1, 1) * (hits.length ? 0.4 : 1); }
+  for (const [pitch, ring, loud] of modes) {   // a resonator for each, as in STK
+    const f = pitch * randomIn(0.96, 1.04), k = Math.exp(-1 / (ring * sr)), a = 2 * k * Math.cos(2 * Math.PI * Math.min(f, sr * 0.45) / sr), b = -k * k;
+    for (let i = 0, y1 = 0, y2 = 0; i < n; i++) { const y = a * y1 + b * y2 + knock[i] - (i > 1 ? knock[i - 2] : 0); y2 = y1; y1 = y; out[i] += y * loud; }
+  }
+  let peak = 1e-6;
+  for (const v of out) peak = Math.max(peak, Math.abs(v));
+  let top = 0;
+  for (let i = 0, turn = 0; i < n; i++) {
+    out[i] /= peak;
+    if (thump) {
+      const [from, to, last, loud] = thump, t = i / sr;
+      turn += 2 * Math.PI * (to + (from - to) * Math.exp(-t / 0.02)) / sr;
+      out[i] += Math.sin(turn) * loud * Math.min(1, t / 0.003) * Math.exp(-t / last);
+    }
+    out[i] *= Math.min(1, (n - 1 - i) / (0.012 * sr));   // no click at the end
+    top = Math.max(top, Math.abs(out[i]));
+  }
+  return out.map(v => v / top);
+}
+
+let ac = null, master = null, surf = null, soundOn = true;
+const takes = {}, lastPlayed = {};    // the versions made so far, and when each sound was last heard
+try { soundOn = localStorage.getItem('bitcrabsSound') !== 'off'; } catch (e) { /* no storage here */ }
+// Browsers only allow sound after a key or a click, so this is called on those.
+function wakeSound() {
+  const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!ac) {
+    if (!Context || !soundOn) return;
+    ac = new Context();
+    master = ac.createGain();
+    master.gain.value = soundOn ? VOLUME : 0;
+    const limit = ac.createDynamicsCompressor();   // so a crowd of them does not get harsh
+    limit.threshold.value = -14; limit.ratio.value = 6;
+    master.connect(limit).connect(ac.destination);
+    startSurf();
+    const names = Object.keys(SOUNDS).flatMap(name => Array(TAKES).fill(name));
+    const make = () => { if (names.length) { take(names.pop()); setTimeout(make, 25); } };   // a bit at a time
+    setTimeout(make, 100);
+  }
+  if (ac.state === 'suspended' && !paused && soundOn) ac.resume();
+}
+function take(name) {
+  const made = takes[name] = takes[name] || [];
+  if (made.length < TAKES) {
+    const samples = synth(SOUNDS[name], ac.sampleRate), b = ac.createBuffer(1, samples.length, ac.sampleRate);
+    b.getChannelData(0).set(samples);
+    made.push(b);
+    return b;
+  }
+  return made[Math.random() * TAKES | 0];
+}
+// Sounds come from their place in the view, and fade out beyond its edges.
+function heard(c, r) {
+  if (c === undefined) return { loud: 1, side: 0 };
+  const x = (c * T + T / 2 - view.x - VW / 2) / (VW / 2), y = (r * T + T / 2 - view.y - VH / 2) / (VH / 2);
+  return { loud: clamp(1 - (Math.max(Math.abs(x), Math.abs(y)) - 1) * 2.5, 0, 1), side: clamp(x, -1, 1) * 0.6 };
+}
+function output(loud, side) {
+  const g = ac.createGain();
+  g.gain.value = loud;
+  if (!ac.createStereoPanner || !side) { g.connect(master); return g; }
+  const p = ac.createStereoPanner();
+  p.pan.value = side;
+  g.connect(p).connect(master);
+  return g;
+}
+const canPlay = (name, gap) => {
+  if (!ac || !soundOn || paused || ac.state !== 'running' || ac.currentTime - (lastPlayed[name] ?? -9) < gap) return false;
+  lastPlayed[name] = ac.currentTime;
+  return true;
+};
+function play(name, c, r, loud = 1, pitch = 1) {
+  const s = SOUNDS[name], h = heard(c, r);
+  if (h.loud <= 0 || !canPlay(name, s.gap)) return;
+  const from = ac.createBufferSource();
+  from.buffer = take(name);
+  from.playbackRate.value = pitch * randomIn(0.94, 1.06);
+  from.connect(output(s.vol * loud * h.loud, h.side));
+  from.start();
+}
+// notes: chip-like beeps for the parts that are more machine than crab, each [Hz, seconds]
+function beeps(name, notes, c, r, vol = 0.05, wave = 'square') {
+  const h = heard(c, r);
+  if (h.loud <= 0 || !canPlay(name, 0.04)) return;
+  let t = ac.currentTime;
+  const o = ac.createOscillator(), g = output(0, h.side);
+  o.type = wave;
+  for (const [f, last] of notes) {
+    o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(vol * h.loud, t);
+    g.gain.setTargetAtTime(vol * h.loud * 0.35, t, last / 2);
+    t += last;
+  }
+  g.gain.setTargetAtTime(0, t, 0.012);
+  o.connect(g); o.start(); o.stop(t + 0.08);
+}
+const FORMS = [131, 262, 523];        // a note for each form, an octave apart
+const morphSound = (me, from, to) => beeps('morph ' + me.look, [0, 1, 2].map(k => [FORMS[from] * (FORMS[to] / FORMS[from]) ** (k / 2) * (k === 1 ? 1.12 : 1), 0.05]), me.col, me.row, 0.035);
+const sandSound = (what, w, c, r, loud) => play(what + ' ' + kindOf(w), c, r, loud);
+const thingSound = (s, c, r, loud) => play(s.tab ? 'tab' : s.size === 2 ? 'big' : 'shell', c, r, loud);
+
+// The surf is noise that never stops: a low roar as each wave runs up the beach, and a hiss as it drains away.
+function startSurf() {
+  const n = ac.sampleRate * 4 | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0), from = ac.createBufferSource();
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  from.buffer = b; from.loop = true;
+  const layer = (type, f, q) => {
+    const filter = ac.createBiquadFilter(), g = ac.createGain();
+    filter.type = type; filter.frequency.value = f; filter.Q.value = q; g.gain.value = 0;
+    from.connect(filter).connect(g).connect(master);
+    return { filter, g };
+  };
+  surf = { roar: layer('lowpass', 420, 0.4), hiss: layer('bandpass', 3000, 0.5) };
+  from.start();
+}
+function updateSurf() {
+  if (!surf || ac.state !== 'running') return;
+  const mid = view.x + VW / 2, ph = clock / WAVE + 0.12 * noise(mid / 150, 3), n = Math.floor(ph), p = ph - n;   // the same wave as in updateWaves
+  const size = 0.6 + 0.4 * hash(n, 5), near = clamp(1.15 - (view.y + VH / 2 - SHORE) / (VH * 0.9), 0.15, 1);
+  const rise = p < 0.32 ? smooth(p / 0.32) : (1 - (p - 0.32) / 0.68) ** 2, drain = p < 0.2 ? 0.25 : p < 0.45 ? 0.25 + 0.75 * smooth((p - 0.2) / 0.25) : (1 - (p - 0.45) / 0.55) ** 1.5 * 0.75 + 0.25;
+  surf.roar.g.gain.setTargetAtTime((0.05 + 0.2 * rise * size) * near, ac.currentTime, 0.1);
+  surf.hiss.g.gain.setTargetAtTime((0.006 + 0.03 * drain * size) * near, ac.currentTime, 0.1);
+  surf.hiss.filter.frequency.setTargetAtTime(2200 + 2200 * p, ac.currentTime, 0.2);
+}
+const soundButton = document.getElementById('sound');
+function setSound(on) {
+  soundOn = on;
+  soundButton.setAttribute('aria-pressed', on);
+  try { localStorage.setItem('bitcrabsSound', on ? 'on' : 'off'); } catch (e) { /* no storage here */ }
+  if (on) wakeSound();
+  if (ac) master.gain.setTargetAtTime(on ? VOLUME : 0, ac.currentTime, 0.02);
+}
+soundButton.setAttribute('aria-pressed', soundOn);
+soundButton.addEventListener('pointerdown', e => e.preventDefault());
+soundButton.addEventListener('click', () => setSound(!soundOn));
+for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, wakeSound, true);
+// nothing carries on by itself while the game is paused or out of sight
+const hushSound = () => { if (ac) { if (paused || globalThis.document?.hidden) ac.suspend(); else if (soundOn) ac.resume(); } };
+document.addEventListener?.('visibilitychange', hushSound);
+
+// ------------------------------------------------------------- SAND RULES
+// A cell has a height, in whole loads, and one wetness from 0 to 1 for all of its sand. The wetness makes it one of three kinds:
+//   dry   stands at most 1 above the lowest cell beside it
+//   damp  holds an edge of up to 5
+//   wet   stands at most 1 above any cell within 2 steps, so it ends up flatter than dry sand
+// Sand that is too high slides down a load at a time and takes its wetness along. The beach itself is damp under its
+// dry skin, so only sand piled above it can slide for being dry. A shell or a crab on a cell holds its sand in place.
+const DRY = 0.05, SATURATED = 0.9;    // up to DRY is dry, from SATURATED is wet
+const DROP = { dry: 1, damp: 5, wet: 1 };
+const UNDER = [0.3, 0.45];            // wetness that holes 1 and 2 deep never dry out below
+const HOLD_TIME = 600;                // seconds for the sun to dry damp piled sand from 1 to 0, for each load of height
+const SOAK_TIME = 3;                  // seconds under water for piled sand to be wet through, for each load of height
+const SLIDE = 0.09, SLIDES = 6;       // seconds between slides, and the most cells that slide at once
+const kindOf = w => w <= DRY ? 'dry' : w >= SATURATED ? 'wet' : 'damp';
+const NEAR = [[0, -1], [1, 0], [0, 1], [-1, 0]], NEXT = [[0, -2], [1, -1], [2, 0], [1, 1], [0, 2], [-1, 1], [-2, 0], [-1, -1]];
+
+// how wet a cell is after dt more seconds. cover: how much of it is under water. seep: what comes up from below
+function weather(L, w, cover, seep, dt) {
+  if (L <= 0) return Math.max(cover, seep, L ? UNDER[-L - 1] : 0, w - dt / DRY_TIME);
+  if (cover > w) return Math.min(cover, w + dt / (SOAK_TIME * L));
+  return Math.max(Math.min(seep, w), w - dt / (w > SATURATED - 0.1 ? DRY_TIME : HOLD_TIME * L));   // loose water drains away quickly
+}
+// one load more, or less, on a cell
+function pour(c, r, w) {
+  const i = r * COLS + c, L = level[i];
+  wet[i] = L > 0 ? (wet[i] * L + w) / (L + 1) : w;   // mixed all through the pile
+  setLevel(c, r, L + 1);
+}
+function scoop(c, r) {
+  const i = r * COLS + c, w = wet[i];
+  setLevel(c, r, level[i] - 1);
+  if (level[i] < 0) wet[i] = Math.max(w, UNDER[-level[i] - 1]);   // it is damper further down
+  return w;
+}
+// where the top load of a cell slides to, or null if it stays
+function slideTo(c, r) {
+  const i = r * COLS + c, L = level[i], kind = kindOf(wet[i]);
+  if (L <= DEEPEST || L <= 0 && kind !== 'wet') return null;
+  let best = null, low = L - DROP[kind];
+  for (const ways of kind === 'wet' ? [NEAR, NEXT] : [NEAR]) for (const [x, y] of ways) {
+    const a = c + x, b = r + y;
+    if (onBeach(a, b) && b >= SHORE / T && level[b * COLS + a] < low) { low = level[b * COLS + a]; best = [a, b]; }
+  }
+  return best;
+}
+const weighted = (c, r) => shellAt(c, r) || crabAt(c, r);
+let slideIn = 0, slideFrom = 0;       // when sand next slides, and the cell to look at first, so that every place gets its turn
+function settle(dt) {
+  if ((slideIn -= dt) > 0) return;
+  slideIn = SLIDE;
+  const first = SHORE / T * COLS, n = COLS * ROWS - first;
+  for (let k = 0, moved = 0; k < n && moved < SLIDES; k++) {
+    const i = first + (slideFrom + k) % n, c = i % COLS, r = i / COLS | 0, to = slideTo(c, r);
+    if (!to || weighted(c, r) || weighted(...to)) continue;
+    if (!moved) sandSound('slide', wet[i], c, r);
+    pour(...to, scoop(c, r));
+    slideFrom = i - first + 1; moved++;
   }
 }
 
@@ -326,9 +591,13 @@ function washSand(dt) {
 
 // --------------------------------------------------------------- blueprints
 // plan: the height wanted for each cell, or NONE. A cell is a job to do while its sand is
-// higher or lower than that, or while a shell lies on it. Plans stay after they are met, so sand the sea moves becomes a job again.
+// higher or lower than that, or while a shell lies on it. Pinned plans stay after they are met, so sand the sea moves becomes a job
+// again. The others are errands: each cell is forgotten once it is done, though the BitCrabs still would rather not disturb it.
 const NONE = -128;
 const plan = new Int8Array(COLS * ROWS).fill(NONE);
+const pinned = new Uint8Array(COLS * ROWS);   // 1 where the plan is there to stay
+const ran = new Int8Array(COLS * ROWS).fill(NONE);   // the height an errand left a cell at. It counts for as long as the cell is still that high
+let pinning = false;                  // are new plans pinned?
 const soak = new Uint8Array(COLS * ROWS);   // 1 where the sand brought in should be wet
 const WET = 0.5;                      // how wet a load has to be to count
 const view = { x: 0, y: 0 };          // the camera's corner when last drawn
@@ -350,36 +619,80 @@ const TOOLS = {
     brush: i => ({ soak: 1 - soak[i] }) },
   erase: { label: 'Erase plans', icon: ['............', '.##......##.', '.###....###.', '..###..###..', '...######...', '....####....', '....####....', '...######...', '..###..###..', '.###....###.', '.##......##.', '............'],
     brush: () => ({ to: NONE }) },
+  call: { label: 'Call the crabs', icon: ['.....##.....', '....####....', '...######...', '...######...', '...######...', '...######...', '..########..', '.##########.', '.##########.', '............', '.....##.....', '............'] },
   pan: { label: 'Move the view', icon: ['.....##.....', '....####....', '.....##.....', '.....##.....', '.#...##...#.', '############', '############', '.#...##...#.', '.....##.....', '.....##.....', '....####....', '.....##.....'] }
 };
 const goalAt = i => plan[i] === NONE ? level[i] : plan[i];
 let tool = 'raise';
+const showCursor = () => { canvas.style.cursor = { pan: 'grab', call: 'pointer' }[tool] || ''; };
 const toolbar = document.getElementById('tools');
+const drawing = icon => '<svg viewBox="0 0 12 12">' + icon.map((row, y) => row.replace(/#+/g, (run, x) => `<rect x="${x}" y="${y}" width="${run.length}" height="1"/>`).replace(/\./g, '')).join('') + '</svg>';
 for (const [name, { label, icon }] of Object.entries(TOOLS)) {
   const b = document.createElement('button');
   b.type = 'button'; b.title = label; b.dataset.tool = name;
   b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', name === tool);
-  b.innerHTML = '<svg viewBox="0 0 12 12">' + icon.map((row, y) => row.replace(/#+/g, (run, x) => `<rect x="${x}" y="${y}" width="${run.length}" height="1"/>`).replace(/\./g, '')).join('') + '</svg>';
+  b.innerHTML = drawing(icon);
   b.addEventListener('pointerdown', e => e.preventDefault());   // leave the keyboard with the game
   b.addEventListener('click', () => {
     tool = name;
-    canvas.style.cursor = name === 'pan' ? 'grab' : '';
-    for (const other of toolbar.children) other.setAttribute('aria-pressed', other === b);
+    beeps('tool', [[660, 0.02]], undefined, undefined, 0.04, 'triangle');
+    showCursor();
+    for (const other of toolbar.querySelectorAll('[data-tool]')) other.setAttribute('aria-pressed', other === b);
   });
   toolbar.append(b);
 }
+const pinButton = document.createElement('button');
+function setPinning(on) {
+  pinning = on;
+  pinButton.setAttribute('aria-pressed', on);
+  beeps('tool', on ? [[520, 0.02], [780, 0.03]] : [[780, 0.02], [520, 0.03]], undefined, undefined, 0.04, 'triangle');
+}
+pinButton.type = 'button'; pinButton.id = 'pin'; pinButton.title = 'Pin plans, so they are kept up after they are done (P)';
+pinButton.setAttribute('aria-label', 'Pin plans'); pinButton.setAttribute('aria-pressed', false);
+pinButton.innerHTML = drawing(['...######...', '....####....', '....####....', '....####....', '...######...', '..########..', '..########..', '.....##.....', '.....##.....', '.....##.....', '.....##.....', '............']);
+pinButton.addEventListener('pointerdown', e => e.preventDefault());
+pinButton.addEventListener('click', () => setPinning(!pinning));
+toolbar.append(pinButton);
 toolbar.addEventListener('contextmenu', e => e.preventDefault());
+
+// Forget errands that are done, but not while the player is still painting, or a crab is busy with that very cell.
+function clearErrands() {
+  if (brush) return;
+  let done = 0;
+  for (let i = 0; i < plan.length; i++) {
+    if (plan[i] === NONE || pinned[i] || plan[i] !== level[i]) continue;
+    const c = i % COLS, r = i / COLS | 0, s = shellAt(c, r);
+    if (s && !s.tab || team.some(o => o.act && o.act.cell === i)) continue;
+    ran[i] = plan[i]; plan[i] = NONE; soak[i] = 0; done++;
+    beeps('done', [[880, 0.03], [1175, 0.04]], c, r, 0.02, 'triangle');
+  }
+  if (done) showCount();
+}
 
 function mouseCell(e) {
   const box = canvas.getBoundingClientRect();
   return [(e.clientX - box.left) * VW / box.width + view.x, (e.clientY - box.top) * VH / box.height + view.y].map(v => Math.floor(v / T));
 }
+// Only so many cells can be planned at once, or the crabs would have nowhere left to work. A count shows by the tools when it is nearly full.
+const MOST_PLANNED = 400;
+const planned = () => plan.reduce((n, to) => n + (to !== NONE), 0);
+const tally = document.getElementById('tally');
+function showCount() {
+  const n = planned();
+  tally.textContent = `${n} / ${MOST_PLANNED} cells planned`;
+  tally.hidden = n < MOST_PLANNED * 0.85;
+  tally.className = n >= MOST_PLANNED ? 'full' : '';
+}
 function paint(c, r) {
   const i = r * COLS + c;
   if (c < 0 || c >= COLS || r < SHORE / T || r >= ROWS) return;
   const to = brush.to === undefined ? plan[i] : brush.to, wetter = brush.to === NONE ? 0 : brush.soak === undefined ? soak[i] : brush.soak;
-  if (plan[i] === to && soak[i] === wetter) return;
-  plan[i] = to; soak[i] = wetter; edition++;
+  const pin = to === NONE ? 0 : brush.to === undefined ? pinned[i] : +pinning;
+  if (plan[i] === to && soak[i] === wetter && pinned[i] === pin) return;
+  if (plan[i] === NONE && to !== NONE && planned() >= MOST_PLANNED) { showCount(); beeps('full', [[147, 0.05], [110, 0.09]]); return; }
+  plan[i] = to; soak[i] = wetter; pinned[i] = pin; ran[i] = NONE; edition++;
+  beeps('paint', [[to === NONE ? 330 : 520 + 90 * to, 0.02]], c, r, 0.035, 'triangle');
+  showCount();
 }
 canvas.addEventListener('pointerdown', e => {
   follow = false;
@@ -392,6 +705,7 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   const [c, r] = mouseCell(e), i = r * COLS + c;
+  if (tool === 'call' && !e.shiftKey) { callCrabs(c, r); return; }
   if (c < 0 || c >= COLS || r < SHORE / T || r >= ROWS) return;
   brush = { ...TOOLS[e.shiftKey ? 'erase' : tool].brush(i), c, r };
   canvas.setPointerCapture(e.pointerId);
@@ -417,7 +731,7 @@ canvas.addEventListener('pointermove', e => {
 });
 for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(end, () => {
   brush = null;
-  if (pan) { pan = null; canvas.style.cursor = tool === 'pan' ? 'grab' : ''; }
+  if (pan) { pan = null; showCursor(); }
 });
 // no scrolling off the edge of the beach
 function keepCamera() {
@@ -427,9 +741,10 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 // Contour lines, like a map: one outline round everything still to be raised to each height,
 // each one a step further in the further it is from flat. Sand to dig away has dashed lines.
-// A cross marks a shell to clear away. Cells that are clear and at the height wanted get a dot.
+// Errands are a lighter blue than pinned plans. They are orange where the BitCrabs have given up, as they cannot reach. A cross marks a shell to clear away. Cells that are clear and at the height wanted get a dot.
 function drawPlans(cx, cy) {
   let dig = false;
+  const idle = team.filter(o => o.auto), stuck = i => idle.length > 0 && idle.every(o => o.cant.has(i));   // no BitCrab can get at it
   const line = (x0, y0, x1, y1) => {
     const x = Math.min(x0, x1), y = Math.min(y0, y1), w = Math.abs(x1 - x0) + 1, h = Math.abs(y1 - y0) + 1;
     if (!dig) ctx.fillRect(x, y, w, h);
@@ -457,8 +772,9 @@ function drawPlans(cx, cy) {
         continue;
       }
       dig = plan[i] < level[i];
+      const ink = stuck(i) ? a => `rgba(225,70,20,${Math.min(1, a * (pinned[i] ? 1.4 : 0.9))})` : pinned[i] ? a => `rgba(40,105,235,${a})` : a => `rgba(70,150,255,${a * 0.65})`;   // errands are fainter
       const low = Math.min(plan[i], level[i]) + 1, high = Math.max(plan[i], level[i]);
-      ctx.fillStyle = 'rgba(50,120,235,.16)'; ctx.fillRect(x, y, T, T);
+      ctx.fillStyle = ink(0.16); ctx.fillRect(x, y, T, T);
       for (let h = low; h <= high; h++) {
         const todo = (dc, dr) => {
           const j = (r + dr) * COLS + c + dc;
@@ -467,7 +783,7 @@ function drawPlans(cx, cy) {
         };
         const d = (h > 0 ? h - 1 : -h) * 5, W = todo(-1, 0), R = todo(1, 0), N = todo(0, -1), S = todo(0, 1);
         const x0 = x + (W ? 0 : d), x1 = x + (R ? E : E - d), y0 = y + (N ? 0 : d), y1 = y + (S ? E : E - d);
-        ctx.fillStyle = 'rgba(40,105,235,.7)';
+        ctx.fillStyle = ink(0.7);
         if (!N) line(x0, y + d, x1, y + d);
         if (!S) line(x0, y + E - d, x1, y + E - d);
         if (!W) line(x + d, y0, x + d, y1);
@@ -480,7 +796,7 @@ function drawPlans(cx, cy) {
           line(ex - dc * d, ey, ex - dc * d, ey - dr * d);
         }
         if (h === (dig ? low : high)) {          // faint cell divisions
-          ctx.fillStyle = 'rgba(40,105,235,.22)';
+          ctx.fillStyle = ink(0.22);
           if (R) ctx.fillRect(x + E, y, 1, T);
           if (S) ctx.fillRect(x, y + E, T, 1);
         }
@@ -972,6 +1288,8 @@ const newCrab = (col, row, face, res, look = 'red') => ({ col, row, face, look, 
   // flow: this turn is part of a walk.
   turn: 0, pivot: 0, went: [1, -1], spun: false, flow: false, wantTurn: 0, balk: 0,
   res: STOPS[res], goal: res, resT: 0,
+  // was, balked: the form and balk last frame, for their sounds
+  was: res, balked: 0,
   // left, right: what each claw is told, how closed it is (0-1), the cell it is closing on, what it has
   shut: [false, false], grip: [0, 0], grab: [null, null], hold: [null, null], empty: [0, 0],
   // squeeze: that claw's key is still down, which keeps a lone grip on a big shell
@@ -1002,7 +1320,11 @@ const newCrab = (col, row, face, res, look = 'red') => ({ col, row, face, look, 
   chase: 0, truce: 0,
   // duck: more than 0 while it hides from a gull's shadow, and it counts down once that has gone. dodged: the gull it last hid from
   // back: the form chosen by hand to go back to
-  duck: 0, dodged: null, back: 1 });
+  duck: 0, dodged: null, back: 1,
+  // cant: unfinished cells of the plans that it cannot get at, when it has run out of things to do
+  cant: new Set(),
+  // call: { c, r: where it has been called to, t: seconds since, stay: seconds spent there }, or null
+  call: null });
 const team = TEAM.map((look, i) => newCrab(23 + 4 * i, 15, 0, 1, look));
 const crab = team[0];                 // the player
 const mate = team[1];                 // the second player's, or the same player's other hand
@@ -1053,6 +1375,10 @@ const clearOf = (me, c, r) => {       // room for something it carries: no big s
   return !(s && s.size === 2) && !crabAt(c, r, me);
 };
 const open = (me, c, r) => onBeach(c, r) && r >= SHORE / T && clearOf(me, c, r);
+// Climbing. footing: the higher of the two cells under a crab. CLIMB: how far above that it can step, or put sand
+const CLIMB = 1;
+const footing = (c, r, face) => Math.max(levelAt(c, r), levelAt(...half(c, r, face, 1)));
+const stepsTo = (me, dx, dy, at = me) => free(me, at.col + dx, at.row + dy, at.face) && footing(at.col + dx, at.row + dy, at.face) <= footing(at.col, at.row, at.face) + CLIMB;
 const free = (me, c, r, face) => open(me, c, r) && open(me, ...half(c, r, face, 1)) && loadCells(me, c, r, face).every(cell => clearOf(me, ...cell));
 
 // An empty claw gives way to whatever is in its cell and slips under the body. Where two empty
@@ -1075,14 +1401,17 @@ function tuckClaws(me, dt) {
 function planTurn(me, turn, pivot, from = me) {
   const face = (from.face + turn + 4) % 4, at = half(from.col, from.row, from.face, pivot), s = pivot ? -1 : 1;
   const a = RIGHT[from.face].map(v => v * s), way = RIGHT[face].map(v => v * s);
-  const c = at[0] - RIGHT[face][0] * pivot, r = at[1] - RIGHT[face][1] * pivot, fits = free(me, c, r, face);
-  return { turn, pivot, face, at, way, c, r, fits, clear: fits && open(me, at[0] + a[0] + way[0], at[1] + a[1] + way[1]) };
+  const c = at[0] - RIGHT[face][0] * pivot, r = at[1] - RIGHT[face][1] * pivot, most = footing(from.col, from.row, from.face) + CLIMB;
+  const fits = free(me, c, r, face) && footing(c, r, face) <= most, corner = [at[0] + a[0] + way[0], at[1] + a[1] + way[1]];
+  return { turn, pivot, face, at, way, c, r, fits, clear: fits && open(me, ...corner) && levelAt(...corner) <= most };
 }
+const footfall = me => { if (me.goal > 0) play('step', me.col, me.row, me === crab ? 1 : 0.55, me.wild ? 0.8 : 1); };   // two squares have no legs
 function doTurn(me, { turn, pivot, face, c, r }) {
   slip(me);
   me.fromC = me.col; me.fromR = me.row; me.fromFace = me.face;
   me.col = c; me.row = r; me.face = face; me.turn = turn; me.pivot = pivot; me.spun = true;
   me.k = 0; me.pace = TURN * haste(me); me.walk = 0;
+  footfall(me);
 }
 
 // Turning on the spot. The body swings the way the crab was last going, forward or back, or
@@ -1106,7 +1435,7 @@ function turnTowards(me, dx, dy) {
   let best = null, least = 99;
   for (const turn of [1, -1]) for (const pivot of [0, 1]) {
     const p = planTurn(me, turn, pivot), onward = p.way[0] === dx && p.way[1] === dy;
-    if (!p.fits || !onward && !open(me, p.at[0] + dx, p.at[1] + dy)) continue;   // no use if it cannot walk on
+    if (!p.fits || !onward && !(open(me, p.at[0] + dx, p.at[1] + dy) && levelAt(p.at[0] + dx, p.at[1] + dy) <= footing(p.c, p.r, p.face) + CLIMB)) continue;   // no use if it cannot walk on
     const aimed = AHEAD[p.face][0] === want[0] && AHEAD[p.face][1] === want[1];
     const cost = (aimed ? 0 : 4) + (p.clear ? 0 : 2) + (onward ? 0 : 1);
     if (cost < least) { least = cost; best = p; }
@@ -1126,7 +1455,7 @@ function faceTowards(me, dx, dy, onward) {
     const p = planTurn(me, turn, pivot);
     if (!p.fits) continue;
     const q = gap === 2 ? planTurn(me, turn, pivot, { col: p.c, row: p.r, face: p.face }) : p;
-    if (onward && !(q.fits && free(me, q.c + dx, q.r + dy, q.face))) continue;
+    if (onward && !(q.fits && stepsTo(me, dx, dy, { col: q.c, row: q.r, face: q.face }))) continue;
     const cost = (q.fits ? 0 : 8) + (p.clear ? 0 : 2) + (q.clear ? 0 : 2) + ((me.spun ? pivot === me.pivot : p.way[axis] === me.went[axis]) ? 0 : 1);
     if (cost < least) { least = cost; best = p; }
   }
@@ -1148,6 +1477,7 @@ function pressClaw(me, side) {
   if (!me.shut[side] && (me.hid[side] || me.jab && me.jab.side === side)) me.balk = 0.25;   // no room to reach out
   else if (!me.shut[side]) { me.shut[side] = true; me.grab[side] = clawCell(me, side); }
   else if (letGo(me, side)) { me.shut[side] = false; me.grab[side] = null; }
+  else me.balk = 0.25;                // no room for it there, or too high up
 }
 
 // swing an arm out to the next cell, or back. Big shells need both arms in front.
@@ -1196,6 +1526,7 @@ function thrust(me) {
 }
 function startJab(me, side) {
   me.out[side] = false; me.lastJab = side;
+  play('snap', me.col, me.row);
   me.jab = { side, reach: jabAt(me, side).reach, t: 0, hit: false };
 }
 function updateJab(me, dt) {
@@ -1205,8 +1536,8 @@ function updateJab(me, dt) {
   if (jab.t >= JAB[2] || me.hold[jab.side]) { me.jab = null; return; }
   if (jab.hit || jab.t < JAB[0] || jab.t > JAB[1]) return;
   const { hit, blocked } = jabAt(me, jab.side);
-  if (blocked) jab.hit = true;        // spent on the shell
-  else if (hit && hit.wild) { jab.hit = true; startle(hit, me); }
+  if (blocked) { jab.hit = true; play('block', me.col, me.row); }   // spent on the shell
+  else if (hit && hit.wild) { jab.hit = true; play('poke', hit.col, hit.row); startle(hit, me); }
 }
 function startle(me, by) {
   me.flee = FLEE_TIME; me.scare = by; me.balk = 0.15;
@@ -1229,6 +1560,7 @@ function dropTab(me, must) {
     if (!best) return false;
     [s.c, s.r] = best; s.drop = 8;
     shells.push(s);
+    thingSound(s, ...best);
     me.hold = [null, null];
   }
   me.shut = [false, false]; me.bored = randomIn(12, 25);
@@ -1281,6 +1613,7 @@ function grab(me, side, [c, r]) {
   if (s && s.size === 1) {
     shells.splice(shells.indexOf(s), 1);
     me.hold[side] = { kind: 'shell', shell: s, look: s.look, ...from };
+    thingSound(s, c, r, 0.7);
   } else if (s) {
     if (!covers(s, ...clawCell(me, side))) return;   // walked off before the claw had closed
     const other = me.hold[1 - side];
@@ -1290,11 +1623,13 @@ function grab(me, side, [c, r]) {
       shells.splice(shells.indexOf(s), 1);
       if (s.tab) s.knownTo.clear();
       me.hold = [0, 1].map(() => ({ kind: 'big', shell: s, look: s.look, lifted: true, t: 0 }));
+      thingSound(s, c, r);
     } else s.shake = 0.3;             // one claw is not enough
   } else if (level[i] > DEEPEST) {
-    me.hold[side] = { kind: 'sand', wet: wet[i], look: clump(wet[i]), ...from };
-    setLevel(c, r, level[i] - 1);
-    wet[i] = Math.min(1, wet[i] + 0.2);   // it is damper further down
+    const w = scoop(c, r);
+    sandSound('scoop', w, c, r);
+    if (deepAt([c, r]) && tabUnder(c, r)) play('glint', c, r);
+    me.hold[side] = { kind: 'sand', wet: w, look: clump(w), ...from };
   } else if (tabUnder(c, r)) tabUnder(c, r).shake = 0.3;   // stuck in the sand beside it
 }
 
@@ -1304,9 +1639,9 @@ function letGo(me, side) {
   if (!h) return true;
   if (!onBeach(c, r)) return false;
   if (h.kind === 'sand') {
-    if (shellAt(c, r) || level[i] >= TALLEST) return false;
-    setLevel(c, r, level[i] + 1);
-    wet[i] = h.wet;                   // the new sand is on top
+    if (shellAt(c, r) || level[i] >= TALLEST || level[i] > footing(me.col, me.row, me.face) + CLIMB) return false;
+    pour(c, r, h.wet);
+    sandSound('pour', h.wet, c, r);
   } else if (h.kind === 'shell' || h.lifted) {
     const s = h.shell;
     let sc = c, sr = r;
@@ -1318,6 +1653,7 @@ function letGo(me, side) {
     if (h.lifted && [0, 1, 2, 3].some(n => crabAt(sc + n % 2, sr + (n >> 1), me))) return false;   // not on top of anyone
     s.c = sc; s.r = sr; s.drop = 8;
     shells.push(s);
+    thingSound(s, sc, sr);
     if (h.lifted) me.hold[1 - side] = null;
   }
   me.hold[side] = null;
@@ -1334,6 +1670,7 @@ function updateClaws(me, dt) {
     me.grip[i] = clamp(me.grip[i] + (me.shut[i] ? dt : -dt) / CLAW_TIME, 0, 1);
     if (me.grab[i] && me.grip[i] === 1) {
       grab(me, i, me.grab[i]); me.grab[i] = null;
+      if (!me.hold[i]) play('click', me.col, me.row);
       if (me.act) for (const h of me.hold) if (h && !h.t) h.auto = true;   // its own to put down again
     }
     const h = me.hold[i], lone = h && h.kind === 'big' && !h.lifted;
@@ -1390,7 +1727,7 @@ function duck(me, dt) {
   if (canShow(me)) { me.duck = 0; me.goal = me.soaked ? 2 : me.back; return; }
   me.duck = 0.001;                    // something is where its load would go: shuffle about until there is room
   if ((me.wait -= dt) > 0 || me.k < 1 || me.path && me.path.length || team.indexOf(me) < 2 && clock - me.handsOn <= HANDS_OFF) return;
-  const ways = DIRS.filter(([x, y]) => free(me, me.col + x, me.row + y, me.face));
+  const ways = DIRS.filter(([x, y]) => stepsTo(me, x, y));
   if (ways.length) me.path = [{ dir: ways[Math.random() * ways.length | 0] }];
   me.wait = 0.4;
 }
@@ -1411,7 +1748,7 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (code === 'Escape') { if (!e.repeat) pause(!paused); return; }
   if (paused) return;
-  if (moves || claw !== undefined || arm !== undefined || code === 'Space' || code === 'KeyX') me.handsOn = clock;
+  if (moves || claw !== undefined || arm !== undefined || code === 'Space' || code === 'KeyX') { me.handsOn = clock; me.call = null; }
   if (moves && me === crab) follow = true;
   if (KEYS[code]) { e.preventDefault(); if (!me.held.includes(code)) me.held.unshift(code); }
   else if (claw !== undefined) { e.preventDefault(); if (!e.repeat) { me.squeeze[claw] = true; pressClaw(me, claw); } }
@@ -1421,6 +1758,8 @@ addEventListener('keydown', e => {
   else if (code === 'KeyX') { if (!e.repeat) passClaw(me); }
   else if (/^Digit[1-3]$/.test(code)) setRes(code[5] - 1);
   else if (code === 'KeyG' && !e.repeat) grid = !grid;
+  else if (code === 'KeyM' && !e.repeat) setSound(!soundOn);
+  else if (code === 'KeyP' && !e.repeat) setPinning(!pinning);
 });
 const letUp = () => { shift = false; for (const me of [crab, mate]) { me.held = []; me.squeeze = [false, false]; } };
 addEventListener('keyup', e => {
@@ -1438,6 +1777,7 @@ function walk(me, dx, dy, going) {
   me.fromC = me.col; me.fromR = me.row;
   me.col += dx; me.row += dy; me.dx = dx; me.dy = dy; me.k = 0;
   if (dx) me.went[0] = dx; else me.went[1] = dy;
+  footfall(me);
   me.spun = false;
 }
 
@@ -1446,6 +1786,9 @@ function updateCrab(me, dt) {
   updateJab(me, dt);
   tuckClaws(me, dt);
   updateClaws(me, dt);
+  if (me.goal !== me.was) { if (!me.wild) morphSound(me, me.was, me.goal); me.was = me.goal; }
+  if (me.balk > me.balked && !me.wild && clock - me.handsOn < 1) beeps('no', [[110, 0.06], [92, 0.08]], me.col, me.row, 0.05);
+  me.balked = me.balk;
   const goal = STOPS[me.goal];
   if (me.res === goal || me.swing[0] || me.swing[1]) me.resT = 0;   // arms come in first
   else if ((me.resT += dt) >= RES_FRAME) { me.resT -= RES_FRAME; me.res += Math.sign(goal - me.res); }
@@ -1465,7 +1808,7 @@ function updateCrab(me, dt) {
   }
   if (me.path && me.path.length) {
     const { dir, turn, pivot } = me.path[0];
-    if (dir && free(me, me.col + dir[0], me.row + dir[1], me.face)) {
+    if (dir && stepsTo(me, ...dir)) {
       walk(me, dir[0], dir[1], flowing || wasMoving);
       me.path.shift();
       return;
@@ -1488,7 +1831,7 @@ function updateCrab(me, dt) {
       if (faceTowards(me, dx, dy, true)) return;
       if ([1, -1].some(turn => [0, 1].some(pivot => planTurn(me, turn, pivot).fits))) continue;   // with no room to turn at all, it goes as it is
     }
-    if (!free(me, me.col + dx, me.row + dy, me.face)) continue;
+    if (!stepsTo(me, dx, dy)) continue;
     walk(me, dx, dy, flowing || wasMoving && me.dx === dx && me.dy === dy);
     if (me.steps) me.steps--;
     return;
@@ -1540,12 +1883,12 @@ function spill(me, side) {
   const [c, r] = clawCell(me, side), h = me.hold[side];
   let best = null, least = 1e9;
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const L = level[y * COLS + x], far = Math.hypot(x - c, y - r) + (L > 0 ? 2 * L : 0) + (plain(x, y) ? 0 : 6);
+    const L = level[y * COLS + x], far = Math.hypot(x - c, y - r) + (L > 0 ? 2 * L : 0) + (plain(x, y) ? 0 : 6) + (L > footing(me.col, me.row, me.face) + CLIMB ? 9 : 0);
     if (L < TALLEST && !shellAt(x, y) && far < least) { least = far; best = [x, y]; }
   }
   const [x, y] = best, i = y * COLS + x;
-  setLevel(x, y, level[i] + 1);
-  wet[i] = h.wet;
+  pour(x, y, h.wet);
+  sandSound('pour', h.wet, x, y);
   litter(i);
   me.hold[side] = null; me.shut[side] = false;
 }
@@ -1686,7 +2029,7 @@ function wander(me, dt) {
 // Every place the crab can get to: dist is how long it takes (a sideways step is 1), by
 // place = cell * 4 + face, and from/how lead back to where it is. Big shells and other crabs
 // are walls, to what it carries as well as to its body. Piled sand and other crabs' empty claws are only slow, so it goes
-// round if it can.
+// round if it can. It stays out of pits it could not climb straight back out of, unless there is no other way.
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]], FAR = 30000;
 function explore(me) {
   const wall = new Uint8Array(COLS * ROWS), bar = new Uint8Array(COLS * ROWS), slow = new Uint8Array(COLS * ROWS), N = COLS * ROWS * 4;
@@ -1699,11 +2042,13 @@ function explore(me) {
   const shut = (c, r) => c < 0 || c >= COLS || r < 0 || r >= ROWS || wall[r * COLS + c];
   const loads = [0, 1, 2, 3].map(face => loadCells(me, 0, 0, face));   // where its loads are, from its own cell
   const dist = new Int16Array(N).fill(FAR), from = new Int32Array(N).fill(-1), how = new Int8Array(N), queue = [];
-  const reach = (c, r, face, d, was, code) => {
+  const reach = (c, r, face, d, was, code, foot) => {
     const [rx, ry] = RIGHT[face], at = (r * COLS + c) * 4 + face;
     if (shut(c, r) || shut(c + rx, r + ry)) return;
     if (loads[face].some(([x, y]) => onBeach(c + x, r + y) && bar[(r + y) * COLS + c + x])) return;
-    d += slow[r * COLS + c] + slow[(r + ry) * COLS + c + rx];
+    const up = footing(c, r, face) - foot;
+    if (up > CLIMB) return;
+    d += slow[r * COLS + c] + slow[(r + ry) * COLS + c + rx] + (up < -CLIMB ? 20 : 0);
     if (d >= dist[at]) return;
     dist[at] = d; from[at] = was; how[at] = code;
     (queue[d] = queue[d] || []).push(at);
@@ -1712,12 +2057,13 @@ function explore(me) {
   dist[start] = 0; queue[0] = [start];
   for (let d = 0; d < queue.length; d++) for (const at of queue[d] || []) {
     if (dist[at] !== d) continue;
-    const face = at & 3, cell = at >> 2, c = cell % COLS, r = cell / COLS | 0;
-    for (let k = 0; k < 4; k++) reach(c + DIRS[k][0], r + DIRS[k][1], face, d + (k % 2 === face % 2 ? 3 : 1), at, k);
+    const face = at & 3, cell = at >> 2, c = cell % COLS, r = cell / COLS | 0, foot = footing(c, r, face);
+    for (let k = 0; k < 4; k++) reach(c + DIRS[k][0], r + DIRS[k][1], face, d + (k % 2 === face % 2 ? 3 : 1), at, k, foot);
     for (let k = 0; k < 4; k++) {     // the same quarter turns as planTurn
       const turn = k & 1 ? -1 : 1, pivot = k >> 1, next = (face + turn + 4) % 4, s = pivot ? -1 : 1;
       const [ax, ay] = RIGHT[face], [bx, by] = RIGHT[next], pc = c + ax * pivot, pr = r + ay * pivot;
-      if (!shut(pc + (ax + bx) * s, pr + (ay + by) * s)) reach(pc - bx * pivot, pr - by * pivot, next, d + 2, at, 4 + k);
+      const x = pc + (ax + bx) * s, y = pr + (ay + by) * s;
+      if (!shut(x, y) && levelAt(x, y) <= foot + CLIMB) reach(pc - bx * pivot, pr - by * pivot, next, d + 2, at, 4 + k, foot);
     }
   }
   const places = [];
@@ -1783,15 +2129,25 @@ function stab(me, act, dt) {
   act.begun = true; me.chase = 0;
 }
 
+// how far in from the edge of the plans each planned cell is, from 1. Errands that are done still count, or the edge would keep moving in
+function depths() {
+  const counts = i => plan[i] !== NONE || ran[i] !== NONE && ran[i] === level[i];
+  const planned = (c, r) => onBeach(c, r) && counts(r * COLS + c), inward = new Int16Array(plan.length), rim = [];
+  for (let i = 0; i < plan.length; i++) if (counts(i) && DIRS.some(([x, y]) => !planned(i % COLS + x, (i / COLS | 0) + y))) { inward[i] = 1; rim.push(i); }
+  for (const i of rim) for (const [x, y] of DIRS) {
+    const c = i % COLS + x, r = (i / COLS | 0) + y, n = r * COLS + c;
+    if (planned(c, r) && !inward[n]) { inward[n] = inward[i] + 1; rim.push(n); }
+  }
+  return inward;
+}
+
 // Where a tab could go in the plans: a map from cell to how good a 2x2 with its top left corner there is. All of it has to be
 // planned, finished, and empty. Best is furthest in from the edge of the plans, then nearest to their centre of gravity.
 function niches(me) {
-  const planned = (c, r) => onBeach(c, r) && plan[r * COLS + c] !== NONE, inward = new Int16Array(plan.length), middle = [], good = new Map();
-  let rim = [];
+  const planned = (c, r) => onBeach(c, r) && plan[r * COLS + c] !== NONE, inward = depths(), middle = [], good = new Map();
   for (let i = 0; i < plan.length; i++) {
     if (plan[i] === NONE) continue;
     const c = i % COLS, r = i / COLS | 0;
-    if (DIRS.some(([x, y]) => !planned(c + x, r + y))) { inward[i] = 1; rim.push(i); }
     if (middle[i]) continue;
     const m = { c: 0, r: 0 }, patch = [i];   // each patch of plans has its own centre
     middle[i] = m;
@@ -1800,10 +2156,6 @@ function niches(me) {
       for (const [x, y] of DIRS) { const c2 = j % COLS + x, r2 = (j / COLS | 0) + y, n = r2 * COLS + c2; if (planned(c2, r2) && !middle[n]) { middle[n] = m; patch.push(n); } }
     }
     m.c /= patch.length; m.r /= patch.length;
-  }
-  for (const i of rim) for (const [x, y] of DIRS) {
-    const c = i % COLS + x, r = (i / COLS | 0) + y, n = r * COLS + c;
-    if (planned(c, r) && !inward[n]) { inward[n] = inward[i] + 1; rim.push(n); }
   }
   for (let i = 0; i < plan.length; i++) {
     const c = i % COLS, r = i / COLS | 0, cells = quad({ c, r }), at = cells.map(([x, y]) => y * COLS + x);
@@ -1820,19 +2172,26 @@ const atHome = s => quad(s).every(([c, r]) => plan[r * COLS + c] !== NONE);
 // pass: what is in that claw goes to the other first, or the other way round, so either claw can do the job.
 // It fills both claws, then delivers. Sand comes first from cells planned lower, so that one
 // load does two jobs. Otherwise it comes from bare sand, and leftovers go back into old holes.
+// Loads for building come in grades: 0 any sand, 1 damp enough to hold an edge, 2 wet, where the plans ask for that.
+const ERRAND = 300;                   // how much longer a walk is worth it to put sand on a pinned cell instead of an errand
+const HOLDS = 0.15;                   // a bit more than just damp, so it lasts
+const grade = w => w >= WET ? 2 : w >= HOLDS ? 1 : 0;
+// will this cell stand too high for dry sand once the plans are done?
+const steep = (c, r) => NEAR.some(([x, y]) => onBeach(c + x, r + y) && goalAt(r * COLS + c) - goalAt((r + y) * COLS + c + x) > DROP.dry);
 function think(me) {
+  me.cant = new Set();
   const duty = guard(me);
   if (duty) return duty;
   const mates = team.filter(o => o !== me && o.auto), claimed = new Set(mates.map(o => o.act && o.act.cell));
   const under = (c, r) => crabAt(c, r, me);
   const raise = [], open = [], dig = [], cover = new Set();
-  let need = 0, needWet = 0;          // loads of any sand and of wet sand wanted, less the ones already on their way
+  const need = [0, 0, 0], asks = new Uint8Array(plan.length);   // loads wanted of each grade, less the ones already on their way. asks: the grade for each cell
   for (let i = SHORE / T * COLS; i < plan.length; i++) {
     if (plan[i] === NONE) continue;
     const c = i % COLS, r = i / COLS | 0, s = shellAt(c, r);
     if (s) { if (!s.tab || plan[i] !== level[i]) cover.add(s); continue; }   // a tab can stay on a finished cell
     if (plan[i] === level[i]) continue;
-    if (plan[i] > level[i]) { if (soak[i]) needWet += plan[i] - level[i]; else need += plan[i] - level[i]; raise.push(i); }
+    if (plan[i] > level[i]) { asks[i] = soak[i] ? 2 : steep(c, r) ? 1 : 0; need[asks[i]] += plan[i] - level[i]; raise.push(i); }
     if (!claimed.has(i) && !under(c, r)) (plan[i] > level[i] ? open : dig).push(i);
   }
   const holds = (h, kind) => h && h.kind === kind, tabShows = (c, r) => { const b = tabUnder(c, r); return b && showing(b); };
@@ -1849,16 +2208,17 @@ function think(me) {
   if (!spaces.size) loose.length = stuck.length = 0;
   const digOut = new Set(stuck.flatMap(b => quad(b).filter(cell => !deepAt(cell)).map(([c, r]) => r * COLS + c)).filter(i => !shellAt(i % COLS, i / COLS | 0) && !claimed.has(i) && !under(i % COLS, i / COLS | 0)));
   if (!raise.length && !dig.length && !cover.size && !spare && !loose.length && !digOut.size && !holdsTab) return null;
-  const count = isWet => { if (isWet && needWet > 0) needWet--; else need--; };
-  for (const o of mates) {
-    for (const h of o.hold) if (holds(h, 'sand')) count(h.wet >= WET);
-    if (o.act && o.act.kind === 'grab' && o.act.sand) count(o.act.sand === 'wet');
+  const count = g => { while (g && need[g] <= 0) g--; need[g]--; };
+  for (const o of mates) if (!o.cant.size) {   // no counting on one that is shut in or out
+    for (const h of o.hold) if (holds(h, 'sand')) count(grade(h.wet));
+    if (o.act && o.act.kind === 'grab' && o.act.sand !== undefined) count(o.act.sand);
   }
-  for (const i of loads) count(me.hold[i].wet >= WET);   // from here on: what is still to be fetched
-  const suits = (i, side) => !soak[i] || me.hold[side].wet >= WET;
+  for (const i of loads) count(grade(me.hold[i].wet));   // from here on: what is still to be fetched
+  const suits = (i, side) => grade(me.hold[side].wet) >= asks[i];
 
   const { dist, places, pathTo } = explore(me);
   const spot = (at, side, out) => clawSpot((at >> 2) % COLS, (at >> 2) / COLS | 0, at & 3, side, out), reaches = limber(me) ? [false, true] : [false];
+  const foot = at => footing((at >> 2) % COLS, (at >> 2) / COLS | 0, at & 3);
   const passes = giver(me) < 0 || me.hid[1 - giver(me)] ? [false] : [false, true];
   // the quickest place to put one of these claws on a cell; cost(cell) adds to the walk, FAR rules it out
   const seek = (sides, cost, job) => {
@@ -1868,13 +2228,16 @@ function think(me) {
       const side = pass ? 1 - own : own;
       const [c, r] = spot(at, side, out), i = r * COLS + c;
       if (!onBeach(c, r) || r < SHORE / T) continue;
-      if (known[i] < 0) known[i] = cost(i, c, r);
+      if (job.kind === 'drop' && !(me.hold[own] && me.hold[own].kind !== 'sand') && level[i] > foot(at) + CLIMB) continue;   // too high for sand from there
+      if (known[i] < 0) known[i] = cost(i, c, r) + (plan[i] === NONE && ran[i] === level[i] ? 200 : 0);   // it would sooner leave a finished errand be
       const all = dist[at] + known[i] + (out !== me.out[side] ? 0.5 : 0) + (pass ? 0.4 : 0);   // it would sooner swing an arm or change claws than take a step
       if (all < least) { least = all; best = { side, out, pass, cell: i, at }; }
     }
     return best && { ...job, ...best, cost: least };
   };
   const beside = (c, r) => DIRS.some(([x, y]) => onBeach(c + x, r + y) && plan[(r + y) * COLS + c + x] !== NONE) ? 3 : 0;
+  // ground next to something being built up, where a crab has to stand to reach it
+  const foothold = (c, r) => { for (let y = r - 1; y <= r + 1; y++) for (let x = c - 1; x <= c + 1; x++) { const i = y * COLS + x; if (onBeach(x, y) && (plan[i] > 0 || level[i] > 0 && ran[i] === level[i])) return true; } return false; };
   const bare = (i, c, r) => plan[i] === NONE && !tabShows(c, r) && !shellAt(c, r) && !under(c, r) && !claimed.has(i);
   const go = job => {
     if (!job) return null;
@@ -1884,9 +2247,34 @@ function think(me) {
       ? level[i] > (plan[i] === NONE ? DEEPEST : plan[i]) : level[i] < (plan[i] === NONE ? TALLEST : plan[i])));
     return job;
   };
+  // Low cells first, and the ones furthest in, so as not to shut itself in or out. That is only a leaning: plans can still ask for the impossible.
+  const inward = depths(), order = i => 20 * (level[i] + 2) + (level[i] > 0 ? 20 * (5 - Math.min(inward[i], 5)) : 0) + (pinned[i] ? 0 : ERRAND);
+  // Sand goes to pinned plans first, and comes from errands first.
+  const errands = dig.some(i => !pinned[i]) ? 30 : 0, take = i => pinned[i] ? errands : 0, urgent = open.some(i => pinned[i]);
+  // Nothing it can do. Note which cells are out of reach, for drawPlans. If it is stuck in a hole or behind a wall, it digs its way out, but never through the plans.
+  const giveUp = () => {
+    const far = new Set([...raise, ...dig]);
+    for (const at of places) for (const side of [0, 1]) for (const out of reaches) {
+      const [c, r] = spot(at, side, out), i = r * COLS + c;
+      if (far.has(i) && onBeach(c, r) && (plan[i] < level[i] || level[i] <= foot(at) + CLIMB)) far.delete(i);
+    }
+    me.cant = far;
+    const walledIn = far.size > 0 && places.length < 400;
+    const sand = loads.filter(i => me.hold[i].auto);
+    // a hole where it would have to stand: fill that in
+    const pits = [...far].some(i => level[i] <= CLIMB) && ((i, c, r) => level[i] < 0 && bare(i, c, r) && foothold(c, r) ? 0 : FAR);
+    if (pits && sand.length) { const job = seek(sand, pits, { kind: 'drop' }); if (job) return go(job); }
+    if (pits && empty.length && !walledIn && seek([0, 1], pits, { kind: 'drop' })) {
+      const job = seek(empty, (i, c, r) => bare(i, c, r) && !foothold(c, r) && level[i] > -1 ? 0 : FAR, { kind: 'grab', sand: 0 });
+      if (job) return go(job);
+    }
+    if (!walledIn) return null;
+    return go(empty.length ? seek(empty, (i, c, r) => bare(i, c, r) && level[i] > Math.max(DEEPEST, footing(me.col, me.row, me.face) + CLIMB) ? 0 : FAR, { kind: 'grab', sand: 0 })
+      : sand.length ? seek(sand, (i, c, r) => bare(i, c, r) ? 5 * level[i] + 10 : FAR, { kind: 'drop' }) : null);
+  };
   const cheapest = jobs => jobs.filter(Boolean).sort((a, b) => a.cost - b.cost)[0];
   const deliver = () => cheapest(loads.map(side => seek([side], i => !open.includes(i) || !suits(i, side) ? FAR
-    : !soak[i] && me.hold[side].wet >= WET && open.some(j => soak[j]) ? 8 : 0, { kind: 'drop' })));   // save wet sand for where it is wanted
+    : order(i) + (open.some(j => asks[j] > asks[i] && suits(j, side)) ? 8 : 0), { kind: 'drop' })));   // save damp and wet sand for where it is wanted
 
   // A tab goes in the best place in the plans. Failing that, or if it is a shell it moved out of the way: set it down on bare sand clear of the plans.
   if (holds(me.hold[0], 'big')) {
@@ -1912,25 +2300,28 @@ function think(me) {
   const shell = [0, 1].filter(i => holds(me.hold[i], 'shell') && me.hold[i].auto);
   if (shell.length) return go(seek(shell, (i, c, r) => bare(i, c, r) ? beside(c, r) * 2 : FAR, { kind: 'drop', ok: () => true }));
 
-  if (loads.length && open.length && (!empty.length || loose.length || need <= 0 && needWet <= 0)) {
+  if (loads.length && open.length && (!empty.length || loose.length || need.every(n => n <= 0))) {
     const job = deliver();
     if (job) return go(job);
   }
   if (empty.length) {
     const options = [];
-    for (const damp of [true, false]) if ((damp ? needWet : need) > 0) {
-      const wanted = i => !!soak[i] === damp, fits = i => !damp || wet[i] > WET + 0.1;
-      const next = seek([0, 1], i => open.includes(i) && wanted(i) ? 0 : FAR);
+    for (const g of [2, 1, 0]) if (need[g] > 0) {
+      const wanted = i => asks[i] === g, sloppy = raise.some(i => wanted(i) && steep(i % COLS, i / COLS | 0));   // sand that is too wet would slide off
+      const fits = i => !g || wet[i] > (g === 2 ? WET + 0.1 : HOLDS + 0.05) && !(sloppy && wet[i] >= SATURATED - 0.05);
+      const next = seek([0, 1], i => open.includes(i) && wanted(i) ? order(i) : FAR, { kind: 'drop' });
       const aim = next ? next.cell : raise.find(wanted);
       if (next || !open.some(wanted)) options.push(seek(empty, (i, c, r) => {
         if (!fits(i)) return FAR;
         const carry = Math.abs(c - aim % COLS) + Math.abs(r - (aim / COLS | 0));
-        if (dig.includes(i)) return carry;
-        return bare(i, c, r) && level[i] > DEEPEST ? carry + beside(c, r) + (level[i] > 0 ? 4 : 12 - 8 * level[i]) : FAR;
-      }, { kind: 'grab', sand: damp ? 'wet' : 'any' }));
+        if (dig.includes(i)) return carry + take(i);
+        return bare(i, c, r) && level[i] > DEEPEST ? carry + errands + beside(c, r) + (level[i] > 0 ? 4 : 12 - 8 * level[i] + (foothold(c, r) ? 40 : 0)) : FAR;
+      }, { kind: 'grab', sand: g }));
+      const last = options[options.length - 1];
+      if (last && last.sand === g && urgent && !open.some(i => wanted(i) && pinned[i])) last.cost += ERRAND;
     }
-    if (!options.some(Boolean) && dig.length) options.push(seek(empty, i => dig.includes(i) ? 0 : FAR, { kind: 'grab', sand: 'any' }));
-    if (digOut.size) options.push(seek(empty, i => digOut.has(i) ? 0 : FAR, { kind: 'grab', sand: 'any' }));
+    if (!options.some(Boolean) && dig.length) options.push(seek(empty, i => dig.includes(i) ? take(i) : FAR, { kind: 'grab', sand: 0 }));
+    if (digOut.size) options.push(seek(empty, i => digOut.has(i) ? 0 : FAR, { kind: 'grab', sand: 0 }));
     if (empty.length === 2) for (const s of loose) {   // before a blue crab gets it
       const at = besideTab({ dist, places }, s);
       if (at >= 0) options.push({ kind: 'lift', side: 0, cell: s.r * COLS + s.c, at, cost: dist[at] - 15, shell: s, ok: () => shells.includes(s) });
@@ -1950,9 +2341,10 @@ function think(me) {
   }
   const late = loads.length && open.length && deliver();
   if (late) return go(late);
-  if (!cover.size && loads.some(side => raise.some(i => suits(i, side)))) return null;   // a mate is on it: wait with the sand
+  if (!cover.size && loads.some(side => raise.some(i => suits(i, side)))) return giveUp();   // a mate is on it: wait with the sand
   const extra = loads.filter(i => me.hold[i].auto);
-  return go(extra.length ? seek(extra, (i, c, r) => bare(i, c, r) && level[i] < 2 ? beside(c, r) * 2 + (level[i] < 0 ? 0 : 10 + 10 * level[i]) : FAR, { kind: 'drop' }) : null);
+  const slips = (i, c, r) => level[i] >= 0 && NEAR.some(([x, y]) => level[i] + 1 - levelAt(c + x, r + y) > DROP.dry);   // it would slide off, maybe back into the pit it came from
+  return go(extra.length ? seek(extra, (i, c, r) => bare(i, c, r) && level[i] < 2 ? (slips(i, c, r) ? 40 : 0) + beside(c, r) * 2 + (level[i] < 0 ? 0 : 10 + 10 * level[i]) : FAR, { kind: 'drop' }) : null) || giveUp();
 }
 
 // With nothing to do, make room: keep its body and loads a couple of cells away from unfinished plans,
@@ -1979,10 +2371,49 @@ function stepAside(me) {
   return best < 0 ? null : pathTo(best);
 }
 
+// Called: go as near to that spot as there is room, stay a moment, then get back to work. Using a crab's keys lets it off.
+const CALL_STAY = 2, CALL_LIMIT = 20, PING = 0.9;   // seconds there, seconds before it gives up, and seconds that the rings show
+let ping = null;                      // the last call, for the rings: { c, r, at: when }
+function callCrabs(c, r) {
+  ping = { c, r, at: clock };
+  play('bell');
+  for (const me of team) me.call = { c, r, t: 0, stay: 0, fresh: true };
+}
+function come(me, dt) {
+  const { call } = me;
+  if (call.fresh) {                   // drop the job in hand, but not the sand
+    call.fresh = false;
+    me.act = me.path = me.passing = null; me.out = [false, false]; me.wait = 0;
+  }
+  if ((call.t += dt) > CALL_LIMIT || call.stay > CALL_STAY) { me.call = null; me.wait = 0; return; }
+  if (me.k < 1 || me.path && me.path.length) return;
+  if (call.there) { call.stay += dt; return; }
+  if ((me.wait -= dt) > 0) return;
+  const { dist, places, pathTo } = explore(me);
+  const away = (c, r, face) => Math.hypot(c + RIGHT[face][0] / 2 - call.c, r + RIGHT[face][1] / 2 - call.r);
+  let best = -1, least = away(me.col, me.row, me.face) - 0.3;   // not worth a move for less
+  for (const at of places) {
+    const far = away((at >> 2) % COLS, (at >> 2) / COLS | 0, at & 3) + dist[at] * 0.01;
+    if (far < least) { least = far; best = at; }
+  }
+  if (best < 0) call.there = true; else me.path = pathTo(best);
+}
+function drawPing(cx, cy) {
+  const age = ping ? (clock - ping.at) / PING : 1;
+  if (age >= 1) return;
+  const x = ping.c * T + T / 2 - cx, y = ping.r * T + T / 2 - cy;
+  ctx.fillStyle = `rgba(40,105,235,${0.9 * (1 - age)})`;
+  for (const wide of [age * 44, age * 44 - 14]) for (let k = 0; wide > 2 && k < 40; k++) {   // two rings of dots
+    const a = k * Math.PI / 20;
+    ctx.fillRect(Math.round((x + Math.cos(a) * wide) / 2) * 2, Math.round((y + Math.sin(a) * wide) / 2) * 2, 2, 2);
+  }
+}
+
 function work(me, dt) {
-  if (me.held.length || me.squeeze[0] || me.squeeze[1]) me.handsOn = clock;
+  if (me.held.length || me.squeeze[0] || me.squeeze[1]) { me.handsOn = clock; me.call = null; }
   duck(me, dt);
   if (me.duck) return;
+  if (me.call && !(me.act && me.act.begun)) { come(me, dt); return; }   // once its claw has closed on something
   me.auto = me !== crab && me !== mate || clock - me.handsOn > HANDS_OFF && me.goal > 0;
   if (!me.auto) { me.act = me.path = null; return; }
   const aim = () => { me.out = [0, 1].map(i => !!me.act && !me.act.pass && !!me.act.out && me.act.side === i); };   // the arm swings on the way
@@ -2101,7 +2532,11 @@ function gullArt(angle, pose) {       // pose: 0 wings spread, up to GULL_POSES 
   return c;
 }
 function updateGull(dt) {
-  if (gull && (gull.t += dt) * GULL_SPEED > gull.far * 2) gull = null;
+  if (gull) {                         // past the middle and out of the view, wherever that has moved to since
+    gull.t += dt;
+    const along = gull.t * GULL_SPEED - gull.far, x = gull.x + gull.co * along - view.x - VW / 2, y = gull.y + gull.si * along - view.y - VH / 2;
+    if (along > 0 && (Math.abs(x) > VW / 2 + GULL || Math.abs(y) > VH / 2 + GULL)) gull = null;
+  }
   if ((nextGull -= dt) > 0) return;
   nextGull = randomIn(10, 60);
   // a line past the middle of the view, near enough to it that the gull is sure to be seen
@@ -2129,8 +2564,11 @@ function frame(now) {
   last = now; clock += dt;
   updateWaves(clock, dt);
   washSand(dt);
+  settle(dt);
   unearth();
+  clearErrands();
   updateGull(dt);
+  updateSurf();
   for (const c of crabs) { if (c.wild) wander(c, dt); else work(c, dt); updateCrab(c, dt); }
   if (crab.held.length) follow = true;
   if (follow) {
@@ -2158,6 +2596,7 @@ function draw(dt = 0) {
   drawShells(cx, cy, dt);
   drawPlans(cx, cy);
   for (let i = crabs.length - 1; i >= 0; i--) drawCrab(crabs[i], cx, cy);   // the player last, on top
+  drawPing(cx, cy);
   drawGull(cx, cy);
   if (paused) { ctx.fillStyle = 'rgba(20,20,50,.4)'; ctx.fillRect(0, 0, VW, VH); }
 }
@@ -2165,6 +2604,7 @@ function draw(dt = 0) {
 // While paused no frames are requested at all, so the page does nothing until a key is pressed.
 function pause(on) {
   paused = on;
+  hushSound();
   cancelAnimationFrame(next);
   if (on) { letUp(); draw(); }
   else start();
