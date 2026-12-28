@@ -4,6 +4,7 @@
 //   const run = Vague.run(seed)
 //   run.move(dx, dy), run.wait(), run.drink()    one turn. ignored while a letter waits to be named
 //                                 drinking is from the spring you're standing in, or else from your pocket
+//   run.light()                   sets down an explosive, lit. takes no time, so a head start is never lost. -> whether there was one
 //   run.choice                      { letter, options } while it does. run.choose(n) picks one, if there's gold for it
 //   run.over                        null, 'lost' or 'won'
 //   run.events                      what just happened, for pictures and sound. whoever shows them empties it
@@ -11,7 +12,7 @@
 // A letter is named at the last moment: when it is about to touch you, or you are about to touch it. Until then
 // creatures walk toward you, and everything else lies still. Whatever was about to happen then happens, with the new name.
 Vague.run = seed => {
-  const { W, H, WAYS } = Vague.floor, LAST = 5, HEARTS = 12, HEAL = 15, LEAD = 8, STATIC = 2, BACK = 3, MEAL = 4, GHOSTLY = 20, USES = 8, FUSE = 3, BLAST = 3, THROWS = 3, FAR = 6;
+  const { W, H, WAYS } = Vague.floor, LAST = 5, HEARTS = 12, HEAL = 15, LEAD = 8, STATIC = 2, BACK = 3, MEAL = 4, GHOSTLY = 20, USES = 8, BLAST = 3, THROWS = 3, STICKS = 2, FAR = 6;
   const roll = Vague.dice(seed);
   const shuffle = list => { for (let i = list.length - 1; i > 0; i--) { const j = roll(i + 1); [list[i], list[j]] = [list[j], list[i]]; } return list; };
   const LETTERS = shuffle(Object.keys(Vague.letters)), TOOLS = Object.keys(Vague.tools);
@@ -19,7 +20,7 @@ Vague.run = seed => {
   const run = {
     roll, floor: 0, gold: 0, hearts: HEARTS, most: HEARTS, turn: 0, names: {}, wrote: {}, choice: null, over: null, ended: '', beaten: [], events: [], lines: [], hero: { x: 0, y: 0 },
     strides: 0, tool: null, pocket: null, tasted: {}, ghostly: 0, strong: false, last: null, forgot: '',     // tool: { letter, left }, pocket: a color
-    shield: 0, stars: 0, light: 0,                   // hits it will still stop, shuriken to throw, and how many squares a candle shows
+    shield: 0, stars: 0, sight: 0,                   // hits it will still stop, how many * you carry, and how many squares a candle shows
   };
   let stunned = false, id = 0, queue = [], obstacle = -1;
   const announced = new Set();                       // letters lying around that have been pointed out already
@@ -32,7 +33,7 @@ Vague.run = seed => {
   const { a, called } = Vague;
   const named = run.named = (letter, name) => !!run.names[letter] && run.names[letter].name === name, am = name => named('@', name);
   const GATES = [0, 0, 1, 0, 2, 1];                  // things in the way, by floor
-  const kind = run.kind = it => it.sure || run.names[it.letter];      // sure: it can't be anything else
+  const kind = run.kind = it => run.names[it.letter];
   const holding = run.holding = () => run.tool && run.names[run.tool.letter];
 
   // ---- floors ----
@@ -89,9 +90,9 @@ Vague.run = seed => {
     }
     for (const it of run.gates) if (seen[it.y][it.x] && !it.met) { it.met = true; event('met', it); say('A ' + (it.what === 'WALL' ? 'CRACKED WALL' : it.what) + ' IS IN THE WAY.' + (x === it.from.x && y === it.from.y ? ' YOU ARE STANDING ON ' + (kind(it) ? a(kind(it).name) : called(it.letter)) + '.' : '')); }
     for (const it of run.springs) if (seen[it.y][it.x] && !it.met) { it.met = true; event('met', it); say('A LITTLE SPRING. IT SMELLS FORGETFUL.'); }
-    if (run.light && named('!', 'CANDLE')) {         // after all that, so what it shows sleeps on
+    if (run.sight && named('!', 'CANDLE')) {         // after all that, so what it shows sleeps on
       const far = run.steps(x, y);
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (far[j][i] >= 0 && far[j][i] <= run.light) for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) see(i + u, j + v);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (far[j][i] >= 0 && far[j][i] <= run.sight) for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) see(i + u, j + v);
     }
   }
 
@@ -270,7 +271,7 @@ Vague.run = seed => {
     APPLE: () => meal(MEAL, 'AN APPLE. CRUNCH.'),
     PIZZA: () => meal(MEAL * 2, 'PIZZA! STILL WARM, SOMEHOW.'),
     GOLD(it) { const n = worth(it.worth); run.gold += n; say(n + ' GOLD.' + (am('ARCHAEOLOGIST') ? ' IT BELONGS IN A MUSEUM.' : '')); event('gold', hero, { worth: n }); },
-    EXPLOSIVES(it) { run.bombs.push({ x: it.x, y: it.y, fuse: FUSE + 1 }); say('FSSSSS... RUN!'); event('lit', hero); },
+    EXPLOSIVES() { run.stars += STICKS; say(STICKS + ' EXPLOSIVES. THE BUTTON LIGHTS ONE.'); event('got', hero); },
     SHURIKEN() { run.stars += THROWS; say(THROWS + ' SHURIKEN. YOU HAVE ' + run.stars + '.'); event('got', hero); },
     POTION(it) {
       if (run.pocket) run.items.push({ x: it.x, y: it.y, letter: '!', color: run.pocket });
@@ -280,20 +281,30 @@ Vague.run = seed => {
     CANDLE() { brighter(); event('got', hero); },
   };
   function meal(much, words) { if (run.hearts >= HEARTS) { say('YOU ARE FULL. IT CAN WAIT.'); return false; } say(words); run.eat(much); }
-  function brighter() { run.light = Math.min(30, run.light + (run.light ? 6 : 18)); say(run.light > 18 ? 'ANOTHER CANDLE. YOU SEE EVEN FARTHER.' : 'A CANDLE. YOU SEE FARTHER.'); }
+  function brighter() { run.sight = Math.min(30, run.sight + (run.sight ? 6 : 18)); say(run.sight > 18 ? 'ANOTHER CANDLE. YOU SEE EVEN FARTHER.' : 'A CANDLE. YOU SEE FARTHER.'); }
   function hold(it) {                                // into your hand. something else in it is put down here
     const mine = run.tool, left = it.left || USES;
     if (mine && mine.letter === it.letter && mine.left >= left) return false;
     if (mine && mine.letter !== it.letter) run.items.push({ x: it.x, y: it.y, letter: mine.letter, left: mine.left, color: some() });
     run.tool = { letter: it.letter, left }; say('A ' + kind(it).name + '! ' + kind(it).does); event('got', hero);
   }
-  function burn() {                                  // fuses. a blast is stopped by walls, and what can't hurt you isn't hurt by it
+  // The fuse is as many moves as the blast is squares. So walk straight away, and you're just out of it, and whatever is on your heels isn't.
+  // A blast is stopped by walls, and what can't hurt you isn't hurt by it
+  run.light = () => {
+    if (run.over || run.choice || !run.stars) return false;
+    if (!run.names['*']) { ask('*', run.light); return true; }      // forgotten since you picked it up
+    if (!named('*', 'EXPLOSIVES') || at(run.bombs, hero.x, hero.y)) return false;
+    const far = run.steps(hero.x, hero.y), reach = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (far[y][x] >= 0 && far[y][x] < BLAST) reach.push({ x, y });
+    run.stars--; run.bombs.push({ x: hero.x, y: hero.y, fuse: BLAST, reach }); say('FSSSSS... RUN!'); event('lit', hero);
+    return true;
+  };
+  function burn() {
     for (const bomb of [...run.bombs]) {
       if (--bomb.fuse || run.over) continue;
       take(run.bombs, bomb);
-      const far = run.steps(bomb.x, bomb.y), near = p => far[p.y][p.x] >= 0 && far[p.y][p.x] < BLAST;
-      event('boom', bomb); say('BOOM! THERE WAS GOLD UNDER IT.');
-      run.items.push({ x: bomb.x, y: bomb.y, letter: '*', worth: Vague.items['*'].find(it => it.name === 'EXPLOSIVES').gold, sure: Vague.items['*'].find(it => it.name === 'GOLD') });
+      const near = p => !!at(bomb.reach, p.x, p.y);
+      event('boom', bomb); say('BOOM!');
       for (const foe of run.foes.filter(near)) if (!kind(foe)) foe.singed = BLAST; else if (kind(foe).hit) { foe.health -= BLAST; event('strike', foe); beat(foe); }
       if (near(hero)) { run.hearts = Math.max(0, run.hearts - BLAST); event('hurt', hero, { hit: BLAST }); if (!run.hearts) { run.ended = 'STANDING TOO CLOSE TO ITS OWN EXPLOSIVES'; lose(); } }
     }
@@ -363,7 +374,6 @@ Vague.run = seed => {
       if (!open(now.x, now.y)) settle(now);
       run.foes.push(now);
     }
-    if (letters.includes('*')) for (const it of run.items) delete it.sure;
   }
   // Out of a wall, to the nearest floor
   function settle(who) {

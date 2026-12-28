@@ -11,7 +11,7 @@ Games.vague = {
     let run = null, page = 'title', time = 0, since = 0;       // since: how long this page has been up
     let held = 0, rest = false, way = null;                    // the joystick, and whether it must be let go first
     let cursor = 0, menu = 0, reveal = null, short = 0;        // menu: how long the choice has been open. short: just told there isn't enough gold
-    let effects = [], shown = new Map(), shake = 0, threw = 0;     // threw: how much longer to show that a shuriken is gone
+    let effects = [], shown = new Map(), shake = 0, threw = 0;     // threw: how much longer to show that a * is gone
 
     let result = null, told = false, scores = null;            // of the run that just ended. told: whether the table has been seen
     const next = () => { scores = Scores.screen('vague', result); told = true; turn('scores'); };
@@ -57,7 +57,7 @@ Games.vague = {
         effect(0.16, (g, t) => { const k = t / 0.16; picture(g, Vague.items['*'].find(it => it.name === 'SHURIKEN'), Math.round(x0 + (x1 - x0) * k), Math.round(y0 + (y1 - y0) * k), 1, t % 0.08 < 0.04); });
         Sound.tone(1200, 1700, 0.08, 0.04);
       },
-      lit() { rest = true; Sound.hiss(0.5, 0.04); },
+      lit() { threw = 0.5; Sound.hiss(0.5, 0.04); },
       boom(e) {
         const [x, y] = over(e); shake = 0.5; Sound.hiss(0.7, 0.08); Sound.tone(110, 40, 0.5, 0.08); crowd.moment(0.35);
         effect(0.45, (g, t) => { for (let n = 0; n < 26; n++) { const a = n * 2.4, d = (6 + n % 5 * 4) * Math.min(1, t * 6), s = t < 0.25 ? 4 : 2; r(g, ['#ffffff', '#ffe04a', '#ff9a2a', '#ff5a2a'][n % 4], x + 4 + Math.cos(a) * d - s / 2, y + 4 + Math.sin(a) * d - s / 2, s, s); } });
@@ -150,6 +150,7 @@ Games.vague = {
         r(g, BACK, x, y, S, S);
         if (!it) letter(g, p.letter, x, y, run.seen[p.y][p.x] ? GREEN : MID); else if (it === potion) flask(g, x, y, Vague.colors[p.color]); else picture(g, it, x, y);
       }
+      for (const bomb of run.bombs) for (const [, x, y] of seen(bomb.reach)) r(g, time % 0.3 < 0.15 ? '#ff5a2a' : '#8a3018', x + 3, y + 3, 2, 2);      // where not to stand
       for (const [p, x, y] of seen(run.bombs)) { r(g, BACK, x, y, S, S); picture(g, Vague.items['*'].find(it => it.name === 'EXPLOSIVES'), x, y, 1, time % 0.2 < 0.1); Font.draw(g, '' + p.fuse, x + 4, y + 2, '#ffffff', 1, 0.5); }
     }
     function theStatic(g) {
@@ -192,9 +193,9 @@ Games.vague = {
       if (run.tool) { const it = run.holding(); if (it) picture(g, it, 116, 212); else letter(g, run.tool.letter, 116, 212, GREEN); Font.draw(g, '' + run.tool.left, 125, 214, run.tool.left < 3 ? '#ff6a5a' : GREEN); }
       if (run.pocket) flask(g, 131, 212, Vague.colors[run.pocket]);
       if (run.shield) { picture(g, Vague.letters.O.find(it => it.name === 'SHIELD'), 142, 212); Font.draw(g, '' + run.shield, 152, 214, GREEN); }
-      if (run.stars && (!run.names['*'] || run.named('*', 'SHURIKEN'))) { if (run.names['*']) picture(g, run.names['*'], 196, 212); else letter(g, '*', 196, 212, GREEN); Font.draw(g, '' + run.stars, 206, 214, GREEN); }
+      if (run.stars && !run.named('*', 'GOLD')) { if (run.named('*', 'EXPLOSIVES')) { r(g, '#ffcf5a', 189, 214, 5, 5); } if (run.names['*']) picture(g, run.names['*'], 196, 212); else letter(g, '*', 196, 212, GREEN); Font.draw(g, '' + run.stars, 206, 214, GREEN); }
       if (threw > 0) { r(g, BACK, 206, 212, 9, 9); Font.draw(g, '' + run.stars, 206, 214 - Math.round(threw * 4), '#ffffff'); }
-      if (!run.escape) Font.draw(g, 'FLOOR ' + run.floor, 160, 214, GREEN); else if (time % 0.4 < 0.25 && !reveal && !(run.choice && run.choice.letter === 'THING')) Font.draw(g, 'RUN! RUN!', 160, 214, '#ffffff'); Font.draw(g, 'GOLD ' + run.gold, W - 6, 214, GOLD, 1, 1);
+      if (!run.escape) Font.draw(g, 'FLOOR ' + run.floor, 157, 214, GREEN); else if (time % 0.4 < 0.25 && !reveal && !(run.choice && run.choice.letter === 'THING')) Font.draw(g, 'RUN! RUN!', 157, 214, '#ffffff'); Font.draw(g, 'GOLD ' + run.gold, W - 6, 214, GOLD, 1, 1);
     }
     function choice(g) {
       const { letter: what, options, picked, k } = reveal ? { letter: reveal.letter, options: reveal.list, picked: reveal.cursor, k: Math.min(1, reveal.t / REVEAL) } : { ...run.choice, picked: -1, k: 0 };
@@ -227,13 +228,16 @@ Games.vague = {
       }
     }
     function press(g, text, y, color = GREEN) { if (time % 1 < 0.65) { const w = Font.width(text) + 12; r(g, '#ffcf5a', (W - w) / 2, y, 7, 7); Font.draw(g, text, (W - w) / 2 + 12, y + 1, color); } }
+    const PHRASES = [['FIGHT AN', 'O'], ['EAT AN', 'A'], ['BE AN', '@'], ['COLLECT', '****'], ['SAVE THE', 'M'], ['TAKE THE', 'L'], ['GET', '▯']];      // only the symbols are white
+    const ROUND = PHRASES.length * 2 + 6;                      // two seconds each, and then the high scores
     function title(g) {
       noise(g, 28, 40, 200, 56, 4, 0.10 + 0.05 * Math.sin(time * 2));
       Font.draw(g, 'VAGUE', W / 2, 48, GREEN, 8, 0.5);
       Font.draw(g, 'SEE MANUAL FOR DETAILS', W / 2, 104, MID, 1, 0.5);
-      const { every } = Vague, all = Object.keys(every), n = Math.floor(time / 1.6), ch = all[n % all.length], list = every[ch], it = list[Math.floor(n / all.length) % list.length], k = time / 1.6 % 1;
-      if (k < 0.5) Font.draw(g, ch, W / 2, 125, GREEN, 6, 0.5); else picture(g, it, W / 2 - 20, 120, 5);
-      if (k > 0.38 && k < 0.62) noise(g, W / 2 - 20, 120, 40, 40, 4, 0.7);
+      const [words, ch] = PHRASES[Math.floor(since % ROUND / 2)], k = since / 2 % 1, wide = Font.width(words, 3) + 12;
+      const x = Math.round((W - wide - Font.width(ch, 3)) / 2);
+      Font.draw(g, words, x, 138, GREEN, 3); Font.draw(g, ch, x + wide, ch === '▯' ? 135 : 138, '#ffffff', 3);
+      if (k < 0.12 || k > 0.88) noise(g, 28, 128, 200, 36, 4, k < 0.12 ? 0.9 - k * 6 : 0.9 - (1 - k) * 6);      // it changes behind the static
       press(g, 'PRESS THE BUTTON', 190);
     }
     // What it says is what you said
@@ -277,7 +281,7 @@ Games.vague = {
         if (reveal) { reveal.t += dt; if (reveal.t >= REVEAL + (reveal.thing.does ? 1.8 : 0) || pad.hit.action && reveal.t > REVEAL) { reveal = null; menu = 0; run.choose(cursor); cursor = 0; rest = true; react(); } return; }
         if (run.choice) { choosing(dt, pad); return; }
         const go = steer(dt, pad);
-        if (go) { if (run.move(...go)) react(); } else if (pad.hit.action) { run.wait(); react(); } else if (pad.hit.fire) { run.drink(); react(); }
+        if (go) { if (run.move(...go)) react(); } else if (pad.hit.action) { if (!run.light()) run.wait(); react(); } else if (pad.hit.fire) { run.drink(); react(); }
       },
       tap(x, y) {
         if (page === 'title') begin(); else if (page === 'manual') { if (read()) turn('tale'); } else if (page === 'tale') { if (since > 0.8) next(); } else if (page === 'scores') scores.tap(); else if (run.choice && !reveal && menu >= 0.3) {
@@ -287,7 +291,7 @@ Games.vague = {
       },
       draw(g) {
         r(g, BACK, 0, 0, W, H);
-        if (page === 'title') { if (since % 14 < 8) title(g); else Scores.draw(g, 'vague', time); } else if (page === 'scores') scores.draw(g); else if (page === 'manual') manual(g); else if (page === 'tale') tale(g); else { play(g); if (run.choice || reveal) choice(g); }
+        if (page === 'title') { if (since % ROUND < PHRASES.length * 2) title(g); else Scores.draw(g, 'vague', time); } else if (page === 'scores') scores.draw(g); else if (page === 'manual') manual(g); else if (page === 'tale') tale(g); else { play(g); if (run.choice || reveal) choice(g); }
       },
       leave: () => result && !told ? Scores.words(result) : '',
       playing: () => page !== 'title',

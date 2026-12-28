@@ -188,8 +188,8 @@ Vague.items = {
     { name: 'PIZZA', gold: -3, does: 'EACH ONE HEALS 8 HEARTS.', colors: { y: '#ffd860', c: '#d08a40', r: '#e8404a' }, pictures: ['...yy.../...yy.../..yyyy../..yrry../.yyrryy./.yyyyyy./yryyyyry/cccccccc'] },
   ],
   '*': [
-    { name: 'EXPLOSIVES', gold: 4, does: 'STEP ON ONE, RUN, THEN COME BACK FOR THE GOLD.', colors: { k: '#4a5468', l: '#9aaac0', f: '#c89050', y: '#ffe04a', r: '#ff5a2a' }, pictures: ['.....fy./....f.r./..kkkk../.kllkkk./.klkkkk./.kkkkkk./.kkkkkk./..kkkk..', '....yry./....fy../..kkkk../.kllkkk./.klkkkk./.kkkkkk./.kkkkkk./..kkkk..'] },
     { name: 'GOLD', gold: 2, price: 'PAYS 1 TO 3', does: 'SHINY.', colors: { y: '#ffd23a', d: '#b8861e', w: '#fff3c4' }, pictures: ['......../......../...yy.../..ywyy../..yyyd../.wyydyy./yyydyyyd/.dddddd.'] },
+    { name: 'EXPLOSIVES', gold: 0, price: 'NO GOLD', does: 'TWO EACH. THE BUTTON LIGHTS ONE. THEN TAKE THREE STEPS AWAY.', colors: { k: '#4a5468', l: '#9aaac0', f: '#c89050', y: '#ffe04a', r: '#ff5a2a' }, pictures: ['.....fy./....f.r./..kkkk../.kllkkk./.klkkkk./.kkkkkk./.kkkkkk./..kkkk..', '....yry./....fy../..kkkk../.kllkkk./.klkkkk./.kkkkkk./.kkkkkk./..kkkk..'] },
     { name: 'SHURIKEN', gold: 0, price: 'NO GOLD', does: 'THREE EACH. EVERY HIT THROWS ONE, NEAR OR FAR.', colors: { s: '#c8d4e0', d: '#7a8ca0' }, pictures: ['...s..../...ss.../...ss.ss/..dssss./.ssssd../ss.ss.../...ss.../....s...', '.s....s./.ss..ss./..ssss../...sd.../...ds.../..ssss../.ss..ss./.s....s.'] },
   ],
   '!': [
@@ -220,7 +220,7 @@ Vague.helps = {
 // The Thing of Great Importance. It is only ever an M on the screen, and it is always this
 Vague.manual = { name: 'MANUAL', gold: 0, does: 'SO THAT IS WHERE IT WENT.', colors: { b: '#4a8af0', d: '#2a58a8', w: '#ffffff', y: '#ffd23a' }, pictures: ['.bbbbbb./dybbbybw/dyybyybw/dybybybw/dybbbybw/dybbbybw/dbbbbbbw/.dwwwwww'] };
 Vague.obstacles = Vague.helps.R.map(it => it.past);
-Vague.every = { ...Vague.letters, ...Vague.tools, ...Vague.items, ...Vague.helps, ...Vague.selves };       // the Thing isn't in it, or the title would give it away
+Vague.every = { ...Vague.letters, ...Vague.tools, ...Vague.items, ...Vague.helps, ...Vague.selves };       // the Thing isn't in it, since there's no choosing that one
 Vague.called = letter => (/[AEFHILMNORSX@]/.test(letter) ? 'AN ' : 'A ') + letter;      // as it's said out loud
 Vague.a = name => (/^(GOLD|EXPLOSIVES)$/.test(name) ? '' : /^[AEIOU]/.test(name) ? 'AN ' : 'A ') + name;
 
