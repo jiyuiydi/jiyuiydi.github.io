@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101018">
+<title>Static: the meta game</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101018; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; user-select: none; -webkit-user-select: none; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="screen" role="img" aria-label="Static, a game about running a video arcade"></canvas>
+<!-- Plain scripts, not modules, so the page also works when opened straight from disk. Order matters. -->
+<script src="font.js"></script>
+<script src="engine.js"></script>
+<script src="iso.js"></script>
+<script src="characters.js"></script>
+<script src="inventory.js"></script>
+<script src="scores.js"></script>
+<script src="place.js"></script>
+<script src="people.js"></script>
+<script src="machine.js"></script>
+<script src="audience.js"></script>
+<script src="cabinet.js"></script>
+<script src="games/manga-man/stage.js"></script>
+<script src="games/manga-man/anger.js"></script>
+<script src="games/manga-man/anger-map.js"></script>
+<script src="games/manga-man/manga-man.js"></script>
+<script src="games/manga-man/art.js"></script>
+<script src="games/vague/floor.js"></script>
+<script src="games/vague/things.js"></script>
+<script src="games/vague/run.js"></script>
+<script src="games/vague/vague.js"></script>
+<script src="games/vague/art.js"></script>
+<script src="games/breadline/run.js"></script>
+<script src="games/breadline/breadline.js"></script>
+<script src="games/breadline/art.js"></script>
+<script src="places/town.js"></script>
+<script src="places/arcade.js"></script>
+<script>
+  Engine.start(() => Places.residential.enter(4, 3, 1));
+</script>
+</body>
+</html>

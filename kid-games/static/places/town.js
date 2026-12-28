@@ -1,0 +1,141 @@
+'use strict';
+// The town: a residential street that runs east into the main street. Everything here is simple scenery.
+(() => {
+  const { at, poly, flat, faceX, faceY, box, solid } = Iso;
+  const GRASS = '#5f9f52', WALK = '#c3baa6', ROAD = '#5a5b66';
+
+  // Repeatable speckle, so the ground looks the same every visit
+  const speck = (x, y, n) => { const s = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); };
+  function tile(g, kind, x, y, dash) {
+    if (kind === 'grass') {
+      flat(g, x, y, x + 1, y + 1, 0, GRASS);
+      for (let n = 0; n < 5; n++) { const [sx, sy] = at(x + speck(x, y, n), y + speck(x, y, n + 9)); g.fillStyle = n % 2 ? '#74b563' : '#4d8a45'; g.fillRect(Math.round(sx), Math.round(sy) - 1, 1, 2); }
+    } else if (kind === 'walk') {
+      flat(g, x, y, x + 1, y + 1, 0, '#a59c89');
+      flat(g, x + 0.05, y + 0.05, x + 1, y + 1, 0, WALK);
+    } else {
+      flat(g, x, y, x + 1, y + 1, 0, ROAD);
+      if (dash === 'x') flat(g, x + 0.2, y + 0.45, x + 0.8, y + 0.55, 0, '#e2c65a');
+      if (dash === 'y') flat(g, x + 0.45, y + 0.2, x + 0.55, y + 0.8, 0, '#e2c65a');
+    }
+  }
+  const groundOf = (w, d, pad, kind) => g => {
+    for (let x = -pad; x < w + pad; x++) for (let y = -pad; y < d + pad; y++) { const [type, dash] = kind(x, y); tile(g, type, x, y, dash); }
+  };
+
+  const pane = (g, x, y, w, h, trim) => {
+    g.fillStyle = trim; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle = '#7fb4cf'; g.fillRect(x, y, w, h);
+    g.fillStyle = '#b9dcea'; g.fillRect(x, y, w >> 1, h >> 1);
+    g.fillStyle = trim; g.fillRect(x + (w >> 1), y, 1, h);
+  };
+  const door = (g, x, h, color) => {                 // on the wall's bottom edge, see DOOR in place.js
+    const top = h - DOOR.h, r = (c, dx, dy, w, k) => { g.fillStyle = c; g.fillRect(x + dx, top + dy, w, k); };
+    r('#2c2430', 0, 0, DOOR.w, DOOR.h); r(color, 2, 2, DOOR.w - 4, DOOR.h - 2);
+    for (const [dy, k] of [[6, 20], [31, 21]]) { r('rgba(16,16,40,.3)', 5, dy, 14, k); r('rgba(255,255,255,.18)', 6, dy + 1, 13, k - 1); r(color, 6, dy + 1, 12, k - 2); }
+    r('#f0d070', 18, 28, 2, 3);
+  };
+
+  // A house facing the street, with its door on tile doorX. floors: how many
+  function house(x, y, w, d, doorX, floors, wall, side, roof, roofLine) {
+    const tall = 22 + floors * 54, rise = 38, mid = y + d / 2, front = y + d, trim = '#f4efe0';
+    return solid(x, y, w, d, tall + rise, g => {
+      faceX(g, x + w, y, front, 0, tall, (p, pw, ph) => { p.fillStyle = side; p.fillRect(0, 0, pw, ph); for (let f = 0; f < floors; f++) pane(p, (pw >> 1) - 7, ph - 50 - f * 54, 14, 22, trim); });
+      poly(g, [at(x + w, front, tall), at(x + w, y, tall), at(x + w, mid, tall + rise)], side);
+      faceY(g, x, x + w, front, 0, tall, (p, pw, ph) => {
+        p.fillStyle = wall; p.fillRect(0, 0, pw, ph);
+        p.fillStyle = side; for (let j = 5; j < ph; j += 5) p.fillRect(0, j, pw, 1);
+        const at = (doorX - x) * 16 + 8 - DOOR.w / 2;
+        for (let f = 0; f < floors; f++) for (const px of [6, pw - 22]) pane(p, px, ph - 50 - f * 54, 16, 22, trim);
+        for (let f = 1; f < floors; f++) pane(p, at + 4, ph - 50 - f * 54, 16, 22, trim);
+        door(p, at, ph, '#4f7f6a');
+      });
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8, b = (i + 1) / 8, edge = k => front + 0.3 + (mid - front - 0.3) * k, high = k => tall - 6 + (rise + 6) * k;
+        poly(g, [at(x - 0.1, edge(a), high(a)), at(x + w + 0.2, edge(a), high(a)), at(x + w + 0.2, edge(b), high(b)), at(x - 0.1, edge(b), high(b))], i % 2 ? roof : roofLine);
+      }
+    });
+  }
+  const hedge = (x, y, w, d) => solid(x, y, w, d, 17, g => {
+    box(g, x + 0.1, y + 0.1, x + w - 0.1, y + d - 0.1, 0, 17, { top: '#5fa653', x: '#2f6b3d', y: '#3f8247' });
+    for (let n = 0; n < w * d * 9; n++) { const [sx, sy] = at(x + 0.2 + speck(x, n, 1) * (w - 0.4), y + 0.2 + speck(n, y, 2) * (d - 0.4), 17); g.fillStyle = n % 2 ? '#7cc06a' : '#4a8f4a'; g.fillRect(Math.round(sx), Math.round(sy), 2, 1); }
+  });
+  const tree = (x, y) => solid(x, y, 1, 1, 94, g => {
+    const [sx, sy] = at(x + 0.5, y + 0.5);
+    shadow(g, sx, sy, 16);
+    g.fillStyle = '#5d4030'; g.fillRect(sx - 3, sy - 40, 7, 41); g.fillStyle = '#7d5a40'; g.fillRect(sx - 3, sy - 40, 3, 40);
+    for (const [dx, dy, r, c] of [[0, -58, 22, '#2f6b3d'], [-2, -63, 19, '#3f8a4a'], [-6, -70, 10, '#62ad58']]) {
+      g.fillStyle = c;
+      for (let j = -r; j <= r; j++) { const half = Math.round(Math.sqrt(r * r - j * j)) - (j & 1); g.fillRect(sx + dx - half, sy + dy + j, half * 2, 1); }
+    }
+  });
+  const barricade = (x, y, w, d) => solid(x, y, w, d, 26, g => {
+    const stripes = (p, pw) => { for (let i = 0; i < pw; i++) for (let j = 0; j < 8; j++) { p.fillStyle = (i + j) % 12 < 6 ? '#e8703a' : '#f4efe0'; p.fillRect(i, j, 1, 1); } };
+    if (w > d) { box(g, x, y + 0.45, x + w, y + 0.6, 17, 25, { top: '#f4efe0', x: '#b8522a', y: stripes }); for (let i = 0; i < w; i += 2) box(g, x + i + 0.4, y + 0.45, x + i + 0.55, y + 0.6, 0, 17, { top: '#777', x: '#555', y: '#777' }); }
+  });
+
+  // ---- residential street: homes on the north side, road along x ----
+  {
+    const w = 31, d = 12, nothing = text => place => place.say(text);
+    const kind = (x, y) => y < 3 || y > 10 ? ['grass'] : y === 3 ? [x === 4 || x === 13 || x === 22 ? 'walk' : 'grass'] : y === 4 || y === 10 ? ['walk'] : ['road', y === 7 ? 'x' : ''];
+    Places.residential = Place({
+      w, d, pad: 24, back: GRASS, fade: { from: w - 2, to: w + 2 },
+      ground: groundOf(w, d, 24, kind),
+      solids: [
+        hedge(0, 0, 1, 11), tree(1, 1), house(2, 0, 5, 3, 4, 1, '#ead9b0', '#c2ab82', '#a5483c', '#873a34'),
+        tree(8, 0), tree(9, 2), house(11, 0, 5, 3, 13, 2, '#a9c4d6', '#7f9bb0', '#5b6485', '#474e6e'), tree(17, 0), tree(18, 2),
+        house(20, 0, 5, 3, 22, 1, '#d8b0a8', '#b08880', '#5f7a5a', '#4c6448'), tree(26, 0), tree(28, 2), hedge(0, 11, w, 1),
+      ],
+      things: [
+        { x: 4, y: 2, dir: 3, label: 'HOME', act: nothing('HOME. NOTHING TO DO IN THERE YET.') },
+        ...[13, 22].map(x => ({ x, y: 2, dir: 3, label: 'KNOCK', act: nothing('NOBODY ANSWERS.') })),
+      ],
+      doors: [13, 22].map(x => ({ x, y: 2, dir: 3, inside: '#e0aa5a' })),
+      exits: [4, 5, 6, 7, 8, 9, 10].map(y => ({ x: w, y, dir: 0, to: 'mainStreet', at: [2, y + 3, 0] })),
+    });
+  }
+
+  // ---- main street: shops on the west side, road along y ----
+  {
+    const w = 14, d = 22;
+    const kind = (x, y) => x < 4 ? (y >= 8 && y <= 12 ? ['road', y === 10 ? 'x' : ''] : y === 7 || y === 13 ? ['walk'] : ['grass'])
+      : x < 6 || x === 11 || x === 12 ? ['walk'] : x < 11 ? ['road', x === 8 ? 'y' : ''] : ['grass'];
+
+    const shop = (y, deep, tall, wall, side, paint) => solid(0, y, 4, deep, tall + 6, g => {
+      box(g, 0, y, 4, y + deep, 0, tall, { top: '#6d6a75', x: (p, pw, ph) => { p.fillStyle = wall; p.fillRect(0, 0, pw, ph); paint(p, pw, ph); }, y: side });
+      flat(g, 0.2, y + 0.2, 3.8, y + deep - 0.2, tall, '#57545f');
+    });
+    const studio = shop(1, 5, 116, '#c9785a', '#93513f', (p, w, h) => {
+      p.fillStyle = '#a9614a'; for (let j = 0; j < h; j += 4) for (let i = j % 8 ? 0 : 4; i < w; i += 8) p.fillRect(i, j, 1, 4);
+      for (const x of [7, 32, 57]) pane(p, x, 10, 16, 22, '#efe6cf');
+      p.fillStyle = '#efe6cf'; p.fillRect(6, 40, w - 12, 13); Font.draw(p, 'GAME STUDIO', w / 2, 44, '#2c2430', 1, 0.5);
+      for (const x of [6, 58]) pane(p, x, h - 48, 16, 26, '#efe6cf');
+      door(p, 28, h, '#4f7f6a');
+    });
+    const arcade = shop(14, 6, 128, '#3d3566', '#292447', (p, w, h) => {
+      p.fillStyle = '#4a4180'; for (let j = 6; j < 58; j += 8) p.fillRect(0, j, w, 2);
+      p.fillStyle = '#17132c'; p.fillRect(6, 16, w - 12, 28);
+      p.fillStyle = '#ff5fa2'; p.fillRect(6, 16, w - 12, 2); p.fillRect(6, 42, w - 12, 2); p.fillRect(6, 16, 2, 28); p.fillRect(w - 8, 16, 2, 28);
+      Font.draw(p, 'ARCADE', w / 2, 25, '#5ff0e0', 2, 0.5);
+      for (let i = 0; i < w; i += 8) { p.fillStyle = i % 16 ? '#5ff0e0' : '#ff5fa2'; p.fillRect(i, 57, 8, 6); p.fillRect(i + 1, 63, 6, 1); }
+      for (const [x, k] of [[5, 34], [73, 18]]) {
+        p.fillStyle = '#17132c'; p.fillRect(x, h - 54, k, 42); p.fillStyle = '#2a2550'; p.fillRect(x + 1, h - 53, k - 2, 40);
+        p.fillStyle = '#4a4380'; for (let i = 0; i < 10; i++) p.fillRect(x + 3 + i, h - 38 - i, 3, 1);
+      }
+      door(p, 44, h, '#ff5fa2');
+      p.fillStyle = '#2a2550'; p.fillRect(49, h - 51, 14, 20);
+    });
+    Places.mainStreet = Place({
+      w, d, pad: 24, back: GRASS, fade: { from: 3, to: -6 },
+      ground: groundOf(w, d, 24, kind),
+      open: (x, y) => x >= 4 || x >= 2 && y >= 7 && y <= 13,      // the side road goes a little way back between the shops
+      solids: [studio, arcade, barricade(4, 0, 9, 1), barricade(4, 21, 9, 1), hedge(13, 0, 1, 22)],
+      things: [{ x: 3, y: 3, dir: 2, label: 'STUDIO', act: place => place.say('THE GAME STUDIO. STAFF ONLY.') }],
+      doors: [{ x: 3, y: 16, dir: 2, inside: '#1c1838' }, { x: 3, y: 3, dir: 2, inside: '#e8dcb4', work: true }],
+      exits: [
+        { x: 3, y: 16, dir: 2, to: 'arcade', at: [14, 6, 2], door: true },
+        ...[7, 8, 9, 10, 11, 12, 13].map(y => ({ x: 1, y, dir: 2, to: 'residential', at: [30, y - 3, 2] })),
+      ],
+    });
+  }
+})();

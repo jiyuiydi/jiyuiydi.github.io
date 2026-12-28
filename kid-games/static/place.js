@@ -1,0 +1,232 @@
+'use strict';
+// A place you can walk around: the player and GOAT step from tile to tile.
+//
+// Place({
+//   w, d            size in tiles
+//   pad             how many tiles of ground to draw past the edges
+//   back            color past the ground
+//   fade            { from, to }  optional, the x where the world starts to turn to static, and where it's all static. for an edge that leads away
+//   ground(g)       paints the floor once, along with anything that is always behind the player
+//   open(x, y)      can this tile be walked on? (solids are blocked already)
+//   solids          from Iso.solid
+//   things          { x, y, dir, label, act(place), top? }  top: how high the label floats. used by facing dir from the tile in front
+//   exits           { x, y, dir, to, at: [x, y, dir], door? }  leaves when stepped into. door ones can be tapped above the ground
+//   doors           { x, y, dir, inside, work? }  on a building's wall. they open for the people in people.js. work: the adults' door
+//   indoors         true for a room, where the edge is a doorway instead of open country
+//   machines        what people can play here, see people.js
+//   moving()        optional, more items to draw in depth order each frame
+//   left()          optional, called as the player goes somewhere else. it can return something to say there
+//   over(g, time)   optional, drawn over everything, such as darkness
+// })
+const Places = {};
+const DOOR = { w: 24, h: 58 };                       // a doorway in pixels. a grown-up is 48 tall
+
+function Place(def) {
+  const TILE_TIME = 0.23;
+  const { HALF_W, HALF_H, at } = Iso;
+  const player = { x: 0, y: 0, px: 0, py: 0, dir: 1, steps: 0 }, goat = { x: 0, y: 0, px: 0, py: 0, hops: 0 };   // px, py: the tile being left
+  let t = 1, walking = false, route = [], then = null, time = 0, message = null, camera = [0, 0], floor = null;
+  let flying = [], proud = 0, bag = null;            // mementos on their way to the player, how much longer to be happy about one, and where the bag is
+
+  const blocked = new Set();
+  for (const s of def.solids) for (let x = s.x0; x < s.x1; x++) for (let y = s.y0; y < s.y1; y++) blocked.add(x + ',' + y);
+  const doors = def.doors || [];
+  const canStand = (x, y) => x >= 0 && y >= 0 && x < def.w && y < def.d && !blocked.has(x + ',' + y) && (!def.open || def.open(x, y));
+  const inFront = list => list.find(i => i.x === player.x + Dir.dx[player.dir] && i.y === player.y + Dir.dy[player.dir]
+    && (i.dir === undefined || i.dir === player.dir));
+
+  function enter(x, y, dir) {
+    Object.assign(player, { x, y, px: x, py: y, dir });
+    const gx = x - Dir.dx[dir], gy = y - Dir.dy[dir], fits = canStand(gx, gy) || def.exits.some(e => e.x === gx && e.y === gy && !e.door);
+    goat.x = goat.px = fits ? gx : x; goat.y = goat.py = fits ? gy : y;
+    t = 1; walking = false; route = []; then = null; message = null; flying = []; proud = 0;
+    Engine.set(place);
+  }
+  // Mementos fly from (x, y, z) up and over to the player, one after another
+  function receive(ids, x, y, z) { ids.forEach((id, n) => flying.push({ id, from: [x, y, z], t: -0.35 - n * 0.6 })); }
+  function fly(dt) {
+    proud = Math.max(0, proud - dt);
+    for (const f of flying) {
+      const before = f.t;
+      f.t += dt / 1.3;
+      if (before < 0 && f.t >= 0) Sound.tone(300, 1200, 0.9, 0.04, 'triangle');
+      if (f.t < 1) continue;
+      proud = 1.1; Inventory.landed(); Sound.tone(660, 990, 0.12); say(Mementos[f.id].name + '! IT IS YOURS TO KEEP.');
+    }
+    flying = flying.filter(f => f.t < 1);
+  }
+  function say(text) { message = { text, left: 1.5 + text.length * 0.06 }; }
+
+  function step(dir) {
+    player.dir = dir;
+    const exit = inFront(def.exits);
+    if (exit) { walking = false; Engine.tune(() => { const news = def.left && def.left(); Places[exit.to].enter(...exit.at); if (news) Places[exit.to].say(news); }); return; }
+    const x = player.x + Dir.dx[dir], y = player.y + Dir.dy[dir];
+    if (!canStand(x, y)) { walking = false; return; }
+    Object.assign(goat, { px: goat.x, py: goat.y, x: player.x, y: player.y, hops: goat.hops + 1 });
+    Object.assign(player, { px: player.x, py: player.y, x, y, steps: player.steps + 1 });
+    walking = true;
+  }
+
+  function idle(dt) { time += dt; People.update(place); }
+
+  function update(dt) {
+    idle(dt); fly(dt);
+    if (Input.hit('cancel')) { Engine.pause(); return; }
+    if (Input.hit('bag') && Inventory.any()) { Inventory.open(); return; }
+    if (message && (message.left -= dt) <= 0) message = null;
+    if (Input.direction()) { route = []; then = null; }
+    if (t < 1) t += dt / TILE_TIME;
+    if (t >= 1) {
+      const name = Input.direction(), dir = name ? Dir[name] : route.shift(), extra = t - 1;
+      t = 1;
+      if (dir === undefined) {
+        walking = false;
+        if (then) { const act = then; then = null; act(); }
+      } else {
+        const before = player.steps;
+        step(dir);
+        if (player.steps !== before) t = Math.min(extra, 0.5);
+      }
+    }
+    if (Input.hit('action') && t >= 1) {
+      const thing = inFront(def.things);
+      if (thing) thing.act(place); else message = null;
+    }
+  }
+
+  // The way to the reachable tile nearest to (x, y), as a list of directions. avoid(x, y): tiles to go around.
+  function findWay(x, y, start = player, avoid) {
+    const from = new Map([[start.x + ',' + start.y, null]]), queue = [[start.x, start.y]];
+    let best = queue[0], bestGap = Infinity;
+    for (const [cx, cy] of queue) {
+      const gap = Math.hypot(cx - x, cy - y);
+      if (gap < bestGap) { bestGap = gap; best = [cx, cy]; }
+      for (let dir = 0; dir < 4; dir++) {
+        const nx = cx + Dir.dx[dir], ny = cy + Dir.dy[dir], key = nx + ',' + ny;
+        if (from.has(key) || !canStand(nx, ny) || avoid && avoid(nx, ny)) continue;
+        from.set(key, { x: cx, y: cy, dir }); queue.push([nx, ny]);
+      }
+    }
+    const way = [];
+    for (let s = from.get(best.join()); s; s = from.get(s.x + ',' + s.y)) way.unshift(s.dir);
+    return { way, exact: bestGap === 0 };
+  }
+
+  function pointer(type, sx, sy) {
+    if (type !== 'down') return;
+    if (bag && sx >= bag.x && sx < bag.x + bag.w && sy >= bag.y && sy < bag.y + bag.h) { Inventory.open(); return; }
+    sx -= camera[0]; sy -= camera[1];
+    const [gx, gy] = Iso.ground(sx, sy).map(Math.floor);
+    const touches = i => { const [cx, cy] = at(i.x + 0.5, i.y + 0.5); return Math.abs(sx - cx) < HALF_W && sy > cy - DOOR.h && sy < cy + HALF_H; };
+    const target = def.things.find(touches) || def.exits.find(e => e.door ? touches(e) : e.x === gx && e.y === gy);
+    message = null; then = null;
+    if (!target) { route = findWay(gx, gy).way; return; }
+    const { way, exact } = findWay(target.x - Dir.dx[target.dir], target.y - Dir.dy[target.dir]);
+    route = way;
+    if (!exact) return;
+    route.push(target.dir);
+    if (target.act) then = () => target.act(place);
+  }
+
+  // How far gone the world is here, from 0 to 1
+  const gone = x => def.fade ? Math.min(1, Math.max(0, (x - def.fade.from) / (def.fade.to - def.fade.from))) : 0;
+  const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], still = matchMedia('(prefers-reduced-motion: reduce)');
+  function dissolve(g) {
+    const { width: w, height: h } = floor.art, art = g.getImageData(0, 0, w, h), d = art.data;
+    for (let j = 0, i = 0; j < h; j++) for (let n = 0; n < w; n++, i += 4) {
+      const k = gone(Iso.ground(n + floor.x, j + floor.y)[0]);
+      if (!d[i + 3] || k * 16 <= DITHER[(j & 3) * 4 + (n & 3)]) continue;
+      const v = Math.random() < 0.3 * (1 - k) + 0.02 ? 60 + Math.random() * 110 : 0;      // specks, mostly where it begins
+      d[i] = 16 + v; d[i + 1] = 16 + v; d[i + 2] = 24 + v;
+    }
+    g.putImageData(art, 0, 0);
+  }
+  function twinkle(g) {                              // the static is alive
+    const { from, to } = def.fade;
+    for (let n = 0; n < 260; n++) {
+      const k = Math.random(), [sx, sy] = at(from + (to - from) * (0.25 + k), player.y + (Math.random() - 0.5) * 44).map(Math.round), v = 50 + Math.random() * 150 * (1.2 - k) | 0;
+      g.fillStyle = `rgb(${v},${v},${v + 8})`; g.fillRect(sx, sy, 1 + n % 2, 1);
+    }
+  }
+
+  function paintFloor() {
+    const p = def.pad, w = (def.w + def.d + 4 * p) * HALF_W, h = (def.w + def.d + 4 * p) * HALF_H + 120;
+    floor = { art: makeCanvas(w, h), x: -(def.d + 2 * p) * HALF_W, y: -2 * p * HALF_H - 110 };
+    const g = floor.art.getContext('2d');
+    g.translate(-floor.x, -floor.y);
+    def.ground(g);
+    if (def.fade) dissolve(g);
+  }
+
+  function drawPrompt(g, thing) {
+    const label = (Input.touch ? '' : 'E  ') + thing.label, w = Font.width(label) + 10, [x, y] = at(thing.x + 0.5, thing.y + 0.5, (thing.top || 66) + Math.round(Math.sin(time * 4)));
+    const left = Math.round(x - w / 2);
+    g.fillStyle = '#101018'; g.fillRect(left, y, w, 11); g.fillRect(left + 1, y - 1, w - 2, 13); g.fillRect(x - 2, y + 12, 4, 1); g.fillRect(x - 1, y + 13, 2, 1);
+    if (!Input.touch) { g.fillStyle = '#f4f1e4'; g.fillRect(left + 3, y + 1, 7, 9); Font.draw(g, 'E', left + 5, y + 3, '#101018'); }
+    Font.draw(g, thing.label, left + w - 5 - Font.width(thing.label), y + 3, '#f4f1e4');
+  }
+
+  function drawMessage(g, W, H) {
+    const lines = Font.wrap(message.text, Math.min(W - 32, 200)), w = Math.max(...lines.map(l => Font.width(l))) + 16, h = lines.length * 9 + 11;
+    const x = Math.round((W - w) / 2), y = H - h - 14;
+    g.fillStyle = '#f4f1e4'; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle = '#101018'; g.fillRect(x, y, w, h);
+    lines.forEach((l, i) => Font.draw(g, l, x + 8, y + 8 + i * 9, '#f4f1e4'));
+  }
+
+  function drawFlying(g, x, y) {
+    for (const f of flying) {
+      if (f.t < 0) continue;
+      const [ax, ay] = at(...f.from), [bx, by] = at(x, y, 30), spot = k => { const e = k * k * (3 - 2 * k); return [ax + (bx - ax) * e, ay + (by - ay) * e - Math.sin(k * Math.PI) * 58]; };
+      for (let n = 1; n < 7; n++) { const k = f.t - n * 0.035, [sx, sy] = spot(Math.max(0, k)); if (k > 0) { g.fillStyle = ['#ffffff', '#ffe04a', '#ff8ad0'][n % 3]; g.fillRect(Math.round(sx + Math.sin(n * 5) * 4), Math.round(sy + Math.cos(n * 7) * 4), n < 4 ? 2 : 1, n < 4 ? 2 : 1); } }
+      const size = f.t > 0.12 && f.t < 0.85 ? 2 : 1, [sx, sy] = spot(f.t);
+      Inventory.picture(g, f.id, Math.round(sx) - 4 * size, Math.round(sy) - 4 * size, size);
+    }
+  }
+
+  function openDoor(d) {
+    const paint = (p, w, h) => { p.fillStyle = '#2c2430'; p.fillRect(0, 0, w, h); p.fillStyle = d.inside; p.fillRect(2, 2, w - 4, h - 2); p.fillStyle = 'rgba(16,16,40,.35)'; p.fillRect(2, 2, 5, h - 2); p.fillRect(2, 2, w - 4, 4); };
+    const half = DOOR.w / 32, a = (d.dir === 3 ? d.x : d.y) + 0.5 - half, b = a + 2 * half;
+    return d.dir === 3 ? { x0: d.x, x1: d.x + 1, y0: d.y + 1, y1: d.y + 1.01, draw: g => Iso.faceY(g, a, b, d.y + 1, 0, DOOR.h, paint) }
+      : { x0: d.x + 1, x1: d.x + 1.01, y0: d.y, y1: d.y + 1, draw: g => Iso.faceX(g, d.x + 1, a, b, 0, DOOR.h, paint) };
+  }
+
+  function draw(g, W, H) {
+    if (!floor) paintFloor();
+    const k = Math.min(1, t), mix = (a, b) => a + (b - a) * k + 0.5;
+    const x = mix(player.px, player.x), y = mix(player.py, player.y), gx = mix(goat.px, goat.x), gy = mix(goat.py, goat.y);
+    const [cx, cy] = def.still ? at(def.w / 2, def.d / 2, 24) : at(x, y, 16);
+    // a room that fits stays put. in a bigger one the view follows the player
+    const [fx, fy] = at(x, y, 16), roomW = (def.w + def.d) * HALF_W, roomH = (def.w + def.d) * HALF_H + 60;
+    camera = [Math.round(W / 2 - (def.still && roomW <= W ? cx : fx)), Math.round(H / 2 - (def.still && roomH <= H ? cy : fy))];
+    g.fillStyle = def.back; g.fillRect(0, 0, W, H);
+    g.save();
+    g.translate(...camera);
+    g.drawImage(floor.art, floor.x, floor.y);
+    if (def.fade && !still.matches) twinkle(g);
+    const person = (px, py, paint, [nx, ny] = [px, py]) => ({ x0: nx - 0.3, y0: ny - 0.3, x1: nx + 0.3, y1: ny + 0.3, draw: to => { const [sx, sy] = at(px, py); to.globalAlpha = 1 - gone(px) * 0.999; paint(to, Math.round(sx), Math.round(sy)); to.globalAlpha = 1; } });
+    Iso.paintInOrder(g, [
+      ...def.solids, ...(def.moving ? def.moving(time) : []),
+      ...doors.filter(d => People.usesDoor(place, d)).map(openDoor),
+      ...People.inside(place).map(k => person(k.x, k.y, k.draw, k.near)),
+      person(gx, gy, (to, sx, sy) => Goat.draw(to, sx, sy, goat.hops, k, time)),
+      person(x, y, (to, sx, sy) => Mannequin.draw(to, Mannequin.player, sx, sy, player.dir, walking ? (player.steps + k) / 2 : Engine.top() === place ? proud ? 'cheer' : 'stand' : 'play' + Math.floor(time * 7) % 3)),
+    ]);
+    if (def.over) def.over(g, time, camera, W, H);
+    drawFlying(g, x, y);
+    const thing = !walking && !message && !flying.length && Engine.top() === place && inFront(def.things);
+    if (thing) drawPrompt(g, thing);
+    g.restore();
+    if (message) drawMessage(g, W, H);
+    bag = flying.length && !flying.some(f => f.t > 0.9) ? null : Inventory.icon(g, W - 26, 10);
+    if (bag && !Input.touch && W > 300) Font.draw(g, 'I', W - 31, 18, '#f4f1e4', 1, 1);
+  }
+
+  const place = {
+    enter, say, receive, update, idle, pointer, draw, player, goat, canStand, findWay, doors,
+    w: def.w, d: def.d, exits: def.exits, machines: def.machines || [], indoors: def.indoors,
+    pixel: (w, h) => Math.max(1, Math.round(Math.sqrt(w * h) / 340)),
+  };
+  return place;
+}
