@@ -1,7 +1,7 @@
 'use strict';
 // Vague: what you see and hear, and the joystick menu for deciding what a letter is. The rules are in run.js.
 // Everything unnamed is green on black, like an old terminal. Only what you have named has color.
-Games.vague.start = (crowd, keep = () => { }) => {
+Games.vague.start = (crowd, keep = () => { }, pay = then => then()) => {
   const W = 256, H = 224, S = 8, TOP = 16, REPEAT = 0.14, REVEAL = 1.6;
   const BACK = '#06100a', GREEN = '#58f080', MID = '#2f9a50', DIM = '#1c5a30', DARK = '#0f3018', GOLD = '#ffd23a';
   const { ROOM } = Vague.floor, WIDE = Vague.floor.W, DEEP = Vague.floor.H;
@@ -14,7 +14,8 @@ Games.vague.start = (crowd, keep = () => { }) => {
   let result = null, told = false, scores = null;            // of the run that just ended. told: whether the table has been seen
   const next = () => { scores = Scores.screen('vague', result, crowd); told = true; turn('scores'); };
   const turn = to => { page = to; since = 0; };
-  function begin() {
+  const begin = () => pay(newPlay);
+  function newPlay() {
     run = Vague.run(Math.floor(Math.random() * 2 ** 31)); effects = []; shown = new Map(); rest = true; menu = 0; reveal = null;
     run.events.length = 0;
     Sound.tone(220, 660, 0.2); turn('play');

@@ -26,6 +26,7 @@ const Scores = (() => {
   } catch (e) { }
   const mine = id => Today.world.you.scores[id];     // your best so far, as { score }. one row, like everyone else
   const rename = initials => { player.initials = initials; try { localStorage.setItem(KEY, JSON.stringify({ initials })); } catch (e) { } };
+  const reset = () => { delete player.initials; try { localStorage.removeItem(KEY); } catch (e) { } };
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 
   function luck(text) {                              // 0 to 1, always the same for the same words
@@ -144,5 +145,5 @@ const Scores = (() => {
     return page;
   }
   Today.watch(award);
-  return { register, submit, screen, draw, best, words, rename, title: id => (games[id] ? games[id].title : id), rank: (id, score) => 1 + (games[id] ? games[id].theirs.filter(t => t.score >= score).length : 0) };
+  return { register, submit, screen, draw, best, words, rename, reset, title: id => (games[id] ? games[id].title : id), rank: (id, score) => 1 + (games[id] ? games[id].theirs.filter(t => t.score >= score).length : 0) };
 })();

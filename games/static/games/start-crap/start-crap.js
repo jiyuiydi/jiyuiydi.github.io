@@ -3,14 +3,15 @@
 // The arrow is the joystick's. SELECT picks whoever is under it. GO sends them there, sets them on an enemy, or has them follow a friend.
 // Followers go where their leader goes and fight who they fight, so ordering a leader orders the group.
 // SELECT twice on a follower picks its leader.
-Games['start-crap'].start = crowd => {
+Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
   const W = 256, H = 224, PANEL = 34, VIEW = H - PANEL, EDGE = 44, { map, kinds } = StartCrap, { frames, stamp } = map;
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
   const GREEN = '#48e060', RED = '#ff5040', GOLD = '#ffcf5a';
   let war = StartCrap.war(), page = 'title', time = 0, since = 0, chosen = null, arrow = { x: W / 2, y: VIEW / 2 }, fast = 0, camera = { x: 256, y: 200 }, marks = [], bits = [], chart = null, last = null;      // last: who was picked, when, and where, to notice a second press
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n)), turn = to => { page = to; since = 0; };
   const look = (x, y) => { camera.x = clamp(x - W / 2, 0, map.W - W); camera.y = clamp(y - VIEW / 2, 0, map.H - VIEW); };
-  function begin() { war = StartCrap.war(); chosen = null; last = null; marks = []; bits = []; arrow = { x: W / 2, y: VIEW / 2 }; look(392, 280); Sound.tone(200, 600, 0.2); turn('play'); }
+  const begin = () => pay(newPlay);
+  function newPlay() { war = StartCrap.war(); chosen = null; last = null; marks = []; bits = []; arrow = { x: W / 2, y: VIEW / 2 }; look(392, 280); Sound.tone(200, 600, 0.2); turn('play'); }
 
   // Whoever is at that spot on the screen, or close enough
   function at(x, y) {

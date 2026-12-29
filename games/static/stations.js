@@ -20,7 +20,7 @@ function Stations(place, list) {
   }
   const play = c => ({
     ...c.tile, game: c.game, top: c.desk ? 66 : 82, dir: c.machine.dir, get label() { return !c.game ? 'LOOK' : Cabinet.waiting(c.id) ? 'RESUME' : 'PLAY'; },
-    act: room => c.game ? Cabinet.open(c.game, People.crowd(c.machine), won => room.receive(won, c.x + 0.5 + (c.dir ? 0 : 0.6), c.y + 0.5 + (c.dir ? 0.6 : 0), 36), { at: c.id, ...(c.desk && { art: Desk.closeup(c.desk) }) }) : room.say(c.look()),
+    act: room => c.game ? Cabinet.open(c.game, People.crowd(c.machine), won => room.receive(won, c.x + 0.5 + (c.dir ? 0 : 0.6), c.y + 0.5 + (c.dir ? 0.6 : 0), 36), { at: c.id, free: !!c.desk, ...(c.desk && { art: Desk.closeup(c.desk) }) }) : room.say(c.look()),
   });
   const box = c => ({ x: c.x + 1, y: c.y + 1, game: c.game, top: 52, dir: c.machine.dir, label: 'LOOK', act: room => (c.box ? c.box(room) : room.say(c.desk.about)) });      // on the near half of a desk
   const sparks = c => {                               // something worth cheering just happened on this one

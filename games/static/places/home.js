@@ -195,6 +195,6 @@
       ...[SHELF_Y, SHELF_Y + 1].map(y => ({ x: 0, y, dir: 2, label: 'SHELF', act: lookAtShelf })),
       ...[1, 2].map(x => ({ x, y: 2, label: 'SLEEP', top: 40, act: say('NOT TIRED. THERE ARE GAMES TO PLAY.') })),
     ],
-    exits: [{ x: BW, y: BED_Y, dir: 0, to: 'home', at: [0, BED_Y, 0] }],
+    exits: [{ x: BW, y: BED_Y, dir: 0, to: 'home', at: [0, BED_Y, 0], unless: () => !Goat.met && 'I FEEL LIKE I\'M MISSING SOMETHING.' }],
   });
 })();

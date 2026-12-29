@@ -12,7 +12,7 @@
 // All of it is saved in the browser, where that's allowed. Wrong guesses too, so leaving doesn't give you your chances back.
 const Pixels = (() => {
   const KEY = 'static.pixels';
-  const COLORS = ['#ff5fa2', '#ffcf5a', '#5ff0e0', '#7a8cff'], AT = 8, BURST = 0.7, WAIT = 0.45, GAP = 0.035, FLY = 0.6;      // AT: the meter's corner
+  const COLORS = ['#ff5fa2', '#ffcf5a', '#5ff0e0', '#7a8cff'], AT = 8, DOWN = 24, BURST = 0.7, WAIT = 0.45, GAP = 0.035, FLY = 0.6;      // AT, DOWN: the meter's corner, under the quarters
   let have = 0, coming = 0;                          // coming: already yours and saved, but still in the air
   try { const n = JSON.parse(localStorage.getItem(KEY)); if (Number.isFinite(n) && n > 0) have = Math.floor(n); } catch (e) { }
   const spot = i => [i % 2 * 4, (i >> 1) % 2 * 4];   // where in the icon one of each color goes
@@ -20,8 +20,8 @@ const Pixels = (() => {
   const scale = (w, h) => Math.max(1, Math.round(Math.sqrt(w * h) / 340));
   function meter(g) {
     const text = '' + (have - coming);
-    g.fillStyle = 'rgba(16,16,24,.75)'; g.fillRect(AT, AT, Font.width(text) + 19, 13);
-    icon(g, AT + 3, AT + 3); Font.draw(g, text, AT + 14, AT + 4, '#f4f1e4');
+    g.fillStyle = 'rgba(16,16,24,.75)'; g.fillRect(AT, DOWN, Font.width(text) + 19, 13);
+    icon(g, AT + 3, DOWN + 3); Font.draw(g, text, AT + 14, DOWN + 4, '#f4f1e4');
   }
   // Goes on top of whatever is open until the last one lands. Any button or tap lands them all at once.
   function earn(n, down = 0) {
@@ -45,13 +45,14 @@ const Pixels = (() => {
           if (b.done) return;
           const out = 1 - (1 - Math.min(1, time / BURST)) ** 3, go = Math.max(0, Math.min(1, (time - b.leaves) / FLY)) ** 2.5, [a, c] = spot(i % 4);       // flung out, slowing down, and pulled in, speeding up
           const x = W / 2 + Math.cos(b.angle) * b.far * out, y = H / 2 + down / shower.px + Math.sin(b.angle) * b.far * out;
-          g.fillStyle = COLORS[i % 4]; g.fillRect(Math.round(x + (AT + 3 + a - x) * go), Math.round(y + (AT + 3 + c - y) * go), 3, 3);
+          g.fillStyle = COLORS[i % 4]; g.fillRect(Math.round(x + (AT + 3 + a - x) * go), Math.round(y + (DOWN + 3 + c - y) * go), 3, 3);
         });
       },
     };
     Engine.push(shower);
   }
   return {
+    reset() { have = coming = 0; try { localStorage.removeItem(KEY); } catch (e) { } },
     count: () => have, earn, scale, icon,
     draw(g) { if (have > coming) meter(g); },
   };
@@ -163,5 +164,5 @@ const Thoughts = (() => {
     };
     Engine.push(dialog);
   }
-  return { about: name => Games[name].title, open, known };
+  return { about: name => Games[name].title, open, known, reset() { mind = {}; save(); } };
 })();

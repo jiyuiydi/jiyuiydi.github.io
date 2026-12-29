@@ -12,6 +12,8 @@ const Journal = (() => {
     keep: ({ id }, again) => { const it = Mementos[id]; return it && (again ? 'FOUND ' + it.name + ' AGAIN, AND WROTE IN IT.' : 'FOUND ' + it.name + ', ' + it.from + '.'); },
     score({ id, score }) { const n = Scores.rank(id, score); return 'SCORED ' + score + ' ON ' + Scores.title(id) + (n === 1 ? '. TOP SCORE!' : n <= 8 ? '. NUMBER ' + n + '.' : '.'); },
     guess: ({ id }) => Games[id] && title(id) + ' REMINDED ME OF ' + plain(Games[id].real) + '.',
+    quarter: ({ id }) => 'FOUND A QUARTER ' + ({ bed: 'BEHIND MY BED', home: 'ON MY STREET', main: 'ON THE MAIN STREET', arcade: 'IN A CORNER', warehouse: 'IN THE WAREHOUSE' }[id] || 'ON THE GROUND') + '.',
+    spend: () => '',                                 // too many to write down
     gone: () => 'THE ARCADE WAS GONE. IT WAS A CLOTHING STORE!',
     asked: () => 'HEARD THE GAMES WENT TO A WAREHOUSE.',
     found: () => 'FOUND ALL THE GAMES IN THE WAREHOUSE.',

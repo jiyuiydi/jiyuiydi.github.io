@@ -22,11 +22,14 @@ const History = (() => {
   const rename = (name, sign) => w => { building(w, name).sign = sign; };                    // a / in a sign starts a new line
   const become = (name, use, sign) => w => { if (building(w, name).use === use) throw name + ' is a ' + use + ' already'; Object.assign(w.buildings[name], { use, sign }); };
 
+  const drop = (id, place, x, y) => w => { if (w.quarters[id]) throw 'the ' + id + ' quarter is there already'; w.quarters[id] = { place, x, y }; };      // someone loses a quarter, on that tile
+
   // The machines, by their ids in stock.js. For now they're all here from the start, whatever year their real games are from
   const CABINETS = ['start-crap', 'manga-man', 'vague', 'breadline', 'orange', 'teal', 'yellow'], PCS = ['vague-pc', 'start-crap-pc'];
 
   const CHANGES = [
     [1970, 'pinball and other machines, from before video games', build('arcade', 'arcade', 'PENNY/ARCADE'), arrive(CABINETS, 'arcade'), arrive(PCS, 'backRoom')],
+    [1970, 'pockets have holes', drop('bed', 'bedroom', 0, 1), drop('home', 'residential', 18, 10), drop('main', 'mainStreet', 12, 19), drop('arcade', 'arcade', 14, 11), drop('warehouse', 'warehouse', 0, 9)],
     [1971, 'Computer Space, the first arcade video game that was sold', rename('arcade', 'VIDEO/ARCADE')],
     [1980, 'Pac-Man. everyone knows what an arcade is now', rename('arcade', 'ARCADE')],
     [1984, 'after the crash of 1983', move(CABINETS, 'arcade', 'warehouse'), move(PCS, 'backRoom', 'warehouse'), become('arcade', 'clothing store', 'CLOTHING/STORE')],
@@ -51,18 +54,21 @@ const History = (() => {
     },
     score(w, deed) { const best = w.you.scores[deed.id]; if (!best || deed.score > best.score) w.you.scores[deed.id] = deed; },
     guess() { },                                               // knew what a game was really about. that stays in the player's head, whatever year it is
+    quarter(w, { id }) { if (w.quarters[id]) { delete w.quarters[id]; w.you.quarters++; } },      // picked one up
+    spend(w) { if (w.you.quarters) w.you.quarters--; },        // played on a cabinet. going back and spending them sooner can leave none for this
     gone: w => { w.you.knows.gone = true; },                   // walked in, and the arcade was a clothing store
     asked: w => { w.you.knows.asked = true; },                 // heard where the machines went
     found: w => { w.you.knows.found = true; },                 // and there they were
   };
-  const ONCE = ['goat', 'guess', 'gone', 'asked', 'found'];
+  const ONCE = ['goat', 'guess', 'quarter', 'gone', 'asked', 'found'];
 
   const blank = () => ({
     year: FIRST,
     buildings: {},                                             // name -> { use, sign }
     rooms: { arcade: [], backRoom: [], warehouse: [] },        // the ids of the machines in each, in the order they came in
+    quarters: {},                                              // id -> { place, x, y }, those lying on the ground
     things: {},                                                // id -> { since }, the year it was put where it is
-    you: { born: 1972, goat: false, kept: [], scores: {}, knows: {} },      // kept: [{ id, pages }]. scores: id -> the deed that was your best
+    you: { born: 1972, quarters: 0, goat: false, kept: [], scores: {}, knows: {} },      // kept: [{ id, pages }]. scores: id -> the deed that was your best
   });
   const inOrder = deeds => deeds.slice().sort((a, b) => a.year - b.year);      // those from the same year stay in the order they were done
 

@@ -1,7 +1,7 @@
 'use strict';
 // Breadline: what you see and hear, and shaping the dough. The rules are in run.js.
 // Each push of the joystick adds a lump beside the last one. With the last lump used, the stick slides the loaf along instead.
-Games.breadline.start = crowd => {
+Games.breadline.start = (crowd, keep, pay = then => then()) => {
   const W = 256, H = 224, C = 16, { WIDE, TALL, HANDS } = Breadline, LEFT = 56, FLOOR = 216, OVEN = FLOOR - TALL * C, REPEAT = 0.17, LONG = 180;      // LONG: how many seconds in, being nearly out of room is worth calling people over for
   const NIGHT = '#232a44', DUSK = '#2b3452', INK = '#1a1626', CREAM = '#fff0cc', GOLD = '#ffcf5a', DIM = '#8a90b4';
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
@@ -14,7 +14,8 @@ Games.breadline.start = crowd => {
   const turn = to => { page = to; since = 0; };
   const effect = (life, draw) => effects.push({ t: 0, life, draw });
   const across = x => LEFT + x * C, up = y => FLOOR - (y + 1) * C;       // where a square of the board is. row TALL is the lowest of the hands
-  function begin() {
+  const begin = () => pay(newPlay);
+  function newPlay() {
     run = Breadline.run(Math.floor(Math.random() * 2 ** 31)); rows = run.rows.map(row => ({ ...row, full: row.full.slice() }));
     steps = []; effects = []; result = null; told = false; tight = false; shown = 0; fresh(4); rest = true;
     Sound.tone(330, 660, 0.2); turn('play');

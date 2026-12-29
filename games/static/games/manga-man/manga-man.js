@@ -1,7 +1,7 @@
 'use strict';
 // Manga Man: the select screen, and which emotions he has taken in so far. The levels run on stage.js.
 // He is a blank page sent to conquer his emotions. Each one he beats, he gains.
-Games['manga-man'].start = crowd => {
+Games['manga-man'].start = (crowd, keep, pay = then => then()) => {
   const W = 256, H = 224, { felt, reached } = Games['manga-man'], { INK, PAPER, Hero } = Manga, LEVELS = { ANGER: Manga.Anger }, SHAME = 25;      // a loss is only worth the crowd's while if he lasted this many seconds
   const EMOTIONS = ['ANGER', null, null, null, null, null, null, null];   // null: not chosen yet
   let screen = null, points = 0;                // points: in the level being played
@@ -12,7 +12,7 @@ Games['manga-man'].start = crowd => {
     let cursor = 0, time = 0, shake = 0, idle = 0;
     const emotion = cell => EMOTIONS[cell > 4 ? cell - 1 : cell], box = cell => [LEFT + cell % 3 * (CW + GAP), TOP + Math.floor(cell / 3) * (CH + GAP)];
     function choose() {
-      if (cursor !== 4 && emotion(cursor)) { Sound.tone(440, 1320, 0.25); screen = level(LEVELS[emotion(cursor)]); } else { shake = 0.25; Sound.tone(110, 80, 0.15); }
+      if (cursor !== 4 && emotion(cursor)) { const next = LEVELS[emotion(cursor)]; pay(() => { Sound.tone(440, 1320, 0.25); screen = level(next); }); } else { shake = 0.25; Sound.tone(110, 80, 0.15); }
     }
     return {
       update(dt, pad) {

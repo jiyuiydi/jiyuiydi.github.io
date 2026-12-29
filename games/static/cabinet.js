@@ -13,7 +13,7 @@
 //   }
 // and its Scores.register(), and any Mementos it can give. When the player leaves the arcade or the studio, whatever the parts put in the space is
 // taken out again, which gives back the memory. What art.js put there stays. See load() and drop().
-//   start(crowd, keep)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y) }
+//   start(crowd, keep, pay)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y) }
 //   tap      a finger on the screen, which has to do for everything
 //   point    optional, the mouse was clicked there. left is then the action button, and right is fire. false: that click was nothing to press for
 // It can also have art, for its cabinet in the room (machine.js), in art.desk for a desk with a PC (desk.js), and in art.closeup for here:
@@ -27,6 +27,9 @@
 // The same game can be on more than one machine. Each has its own turn going.
 // Walking away only stops the clock: the game is kept as it was, and carries on when the player comes back. It's given up when they
 // leave the building, see drop(). It's never saved.
+// A cabinet takes a quarter per play, and a PC is free. The game calls pay(then) whenever a new play is about to begin, on either one, and begins it
+// in then(). That's right away on a PC. On a cabinet the coin slot comes up first (coin-slot.js), and until a quarter has gone in the game stands
+// still. It may never go in. Going on with a play after walking away is still the same one.
 // Its high scores are in scores.js. leave() is optional, called when it's given up. It can return something to say about the score.
 // playing() is optional too: is there something to come back to?
 // keep(id, page) gives the player a memento (inventory.js). It is theirs at once, and flies over to them when they leave the cabinet.
@@ -54,10 +57,11 @@ const Cabinet = (() => {
   }
 
   const kept = new Map();                            // machine -> the game someone walked away from there, or is playing
-  function begin(name, crowd, at) {
-    const it = { won: [], tension: 0 }, game = Games[name];
+  function begin(name, crowd, at, free) {
+    const it = { won: [], tension: 0, slot: null }, game = Games[name];
     const keep = (id, page) => { Inventory.add(id, page); if (!it.won.includes(id)) it.won.push(id); };
-    const start = () => game.start({ ...crowd, tension(power) { it.tension = power; crowd.tension(power); } }, keep);
+    const pay = then => { if (free) then(); else it.slot = Slot.open(then); };
+    const start = () => game.start({ ...crowd, tension(power) { it.tension = power; crowd.tension(power); } }, keep, pay);
     it.run = game.start && (!game.ready || game.ready()) ? start() : tuning(name, () => { if (kept.get(at) === it) it.run = start(); });
     kept.set(at, it);
     return it;
@@ -102,7 +106,7 @@ const Cabinet = (() => {
     delete game.start; game.loading = null;
   }
 
-  const waiting = at => { const it = kept.get(at); return !!it && !!it.run.playing && it.run.playing(); };
+  const waiting = at => { const it = kept.get(at); return !!it && (it.slot ? it.slot.paid : !!it.run.playing && it.run.playing()); };
   // Give up every game, and let go of what they loaded. -> the news about their scores, if any
   function drop() {
     const news = [...kept.values()].map(it => it.run.leave && it.run.leave()).filter(Boolean).join(' ');
@@ -113,9 +117,9 @@ const Cabinet = (() => {
   addEventListener('pagehide', e => { if (!e.persisted) drop(); });      // closing the page counts too
 
   // crowd: those three, and watchers() for audience.js. left(ids): called on the way out, with any mementos won
-  // at: which machine this is, for when a game is on more than one. art: in place of the game's own art.closeup
-  function open(name, crowd = { victory() { }, loss() { }, tension() { }, watchers: () => [] }, left = () => { }, { at = name, art = (Games[name].art || {}).closeup } = {}) {
-    const it = kept.get(at) || begin(name, crowd, at), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
+  // at: which machine this is, for when a game is on more than one. free: it takes no quarters. art: in place of the game's own art.closeup
+  function open(name, crowd = { victory() { }, loss() { }, tension() { }, watchers: () => [] }, left = () => { }, { at = name, art = (Games[name].art || {}).closeup, free = false } = {}) {
+    const it = kept.get(at) || begin(name, crowd, at, free), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
     const pad = { x: 0, y: 0, action: true, fire: true, hit: {} };   // the buttons start held, so the press that opened this doesn't count
     let spot = null, shown = 0, shell = null;
     let mouse = null;                                // which of its buttons are down, once we know
@@ -146,7 +150,7 @@ const Cabinet = (() => {
       return c;
     }
     if (it.tension) crowd.tension(it.tension);              // everyone back, it's still on
-    function leave() { crowd.tension(0); Sound.tone(300, 120, 0.12, 0.04); Engine.pop(); left(it.won.splice(0)); }
+    function leave() { if (it.slot && !it.slot.paid) it.slot = null; crowd.tension(0); Sound.tone(300, 120, 0.12, 0.04); Engine.pop(); left(it.won.splice(0)); }
 
     function readPad() {
       let x = 0, y = 0, action = false, fire = false;
@@ -176,9 +180,17 @@ const Cabinet = (() => {
       mouse = buttons;
       if (!(buttons & 1)) held.action = false;
       if (!(buttons & 2)) held.fire = false;
-      const press = name => { if (!inside || !it.run.point || it.run.point(x - s.sx, y - s.sy) !== false) held[name] = clicked[name] = true; };
+      const press = name => { if (!inside || it.slot || !it.run.point || it.run.point(x - s.sx, y - s.sy) !== false) held[name] = clicked[name] = true; };
       if (fresh & 2) press('fire'); else if (fresh & 1 && inside) press('action');
       return type === 'down' && (inside || !(fresh & 1));
+    }
+
+    // A small coin slot between the joystick and the buttons, with how many quarters you have
+    function purse(r, g, s) {
+      const x = Math.round((s.stick.x + s.fire.x) / 2) - 19, y = s.stick.y - 10, none = !Quarters.count();
+      r('#101018', x, y, 38, 20); r('#8a8698', x + 1, y + 1, 36, 18); r('#3a3648', x + 2, y + 2, 34, 16);
+      r('#101018', x + 5, y + 4, 4, 12); r('#c03a2a', x + 6, y + 5, 2, 10);
+      Quarters.coin(g, x + 13, y + 7); Font.draw(g, '' + Quarters.count(), x + 23, y + 8, none ? '#ff7a6a' : '#f4f1e4');
     }
 
     const scene = {
@@ -187,7 +199,12 @@ const Cabinet = (() => {
         shown = Math.min(1, shown + dt * 5);
         if (Input.hit('cancel')) { leave(); return; }
         readPad();
-        it.run.update(dt, pad);
+        if (it.slot) {
+          const { slot } = it;
+          if (pad.hit.action || pad.hit.fire) Slot.press(slot);
+          Slot.update(slot, dt);
+          if (slot.done) { it.slot = null; if (slot.paid) slot.then(); }
+        } else it.run.update(dt, pad);
         audience.update(dt);
       },
       pointer(type, x, y, id, buttons) {
@@ -198,7 +215,7 @@ const Cabinet = (() => {
         if (type === 'move') { const t = touches.get(id); if (t) { t.x = x; t.y = y; } return; }
         if (type === 'up') { touches.delete(id); return; }
         if (out) { leave(); return; }
-        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (it.run.tap) it.run.tap(x - s.sx, y - s.sy); return; }
+        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (it.slot) Slot.press(it.slot); else if (it.run.tap) it.run.tap(x - s.sx, y - s.sy); return; }
         if (y < s.sy) return;
         if (x > s.W / 2) { touches.set(id, { kind: Math.hypot(x - s.fire.x, y - s.fire.y) < Math.hypot(x - s.action.x, y - s.action.y) ? 'fire' : 'action' }); return; }
         const near = Math.hypot(x - s.stick.x, y - s.stick.y) < (art && art.steer ? 42 : 34);     // on the joystick it leans toward the finger. elsewhere it leans the way you drag
@@ -215,6 +232,7 @@ const Cabinet = (() => {
         p.imageSmoothingEnabled = false;
         it.run.draw(p);
         if (game.unfinished && it.run.playing && !it.run.playing()) hangTape(p, game.unfinished === true ? 119 : game.unfinished);
+        if (it.slot) Slot.draw(p, it.slot, art ? art.edge : '#c23b4e');
         g.drawImage(screen, s.sx, s.sy);
         for (const [cx, dx] of [[s.sx, 1], [s.sx + SW - 1, -1]]) for (const [cy, dy] of [[s.sy, 1], [s.sy + SH - 1, -1]]) {   // rounded glass
           [4, 2, 1, 1].forEach((n, j) => r('#000', dx > 0 ? cx : cx - n + 1, cy + j * dy, n, 1));
@@ -233,6 +251,7 @@ const Cabinet = (() => {
             if (!Input.touch && s.panel >= 64) Font.draw(g, word, x, y + s.r + 4, art ? art.ink : '#b9b6c0', 1, 0.5);
           }
         }
+        if (!free) purse(r, g, s);
         g.restore();
         const c = s.close;
         r('#f4f1e4', c.x, c.y, c.s, c.s); r('#101018', c.x + 1, c.y + 1, c.s - 2, c.s - 2);

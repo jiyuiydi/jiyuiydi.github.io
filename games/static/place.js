@@ -11,7 +11,8 @@
 //   solids          from Iso.solid
 //   things          { x, y, dir, label, act(place), top?, game? }  top: how high the label floats. used by facing dir from the tile in front
 //                   game: one of Games. seen from further back, it makes the player think (thoughts.js)
-//   exits           { x, y, dir, to, at: [x, y, dir], door? }  leaves when stepped into. door ones can be tapped above the ground
+//   exits           { x, y, dir, to, at: [x, y, dir], door?, unless? }  leaves when stepped into. door ones can be tapped above the ground
+//                   unless(): optional, what the player thinks instead of leaving, or nothing if they can go
 //   doors           { x, y, dir, inside }  on a building's wall. they open for the people in people.js
 //   indoors         true for a room, where the edge is a doorway instead of open country
 //   machines        what people can play here, see people.js
@@ -77,6 +78,7 @@ function Place(make, look = () => null) {
   function say(text) { message = { text, left: 1.5 + text.length * 0.06 }; }
   function shock(text) { say(text); shocked = 2.4; [[230, 120, 0.8], [180, 98, 0.95]].forEach(([from, to, s]) => Sound.tone(from, to, s, 0.03, 'sawtooth')); }
   function cheer(text) { say(text); proud = 1.6; [523, 659, 784].forEach((n, i) => Sound.tone(n, n, 0.2 + i * 0.12, 0.03)); }
+  const lying = () => Quarters.lying().filter(q => Places[q.place] === place);
   // GOAT talks like a computer in an old movie: green, and one letter at a time
   const TYPING = 14;                                 // letters a second
   function talk(text) { message = { text, goat: true, age: 0, left: 2.5 + text.length * (0.06 + 1 / TYPING) }; }
@@ -109,6 +111,8 @@ function Place(make, look = () => null) {
   function step(dir) {
     player.dir = dir;
     const exit = inFront(def.exits);
+    const stop = exit && exit.unless && exit.unless();
+    if (stop) { walking = false; say(stop); return; }
     if (exit) { walking = false; Engine.tune(() => { const news = def.left && def.left(exit.to); Places[exit.to].enter(...exit.at); if (news) Places[exit.to].say(news); }); return; }
     const x = player.x + Dir.dx[dir], y = player.y + Dir.dy[dir];
     if (!canStand(x, y)) { walking = false; return; }
@@ -146,6 +150,8 @@ function Place(make, look = () => null) {
     if (message && (message.left -= dt) <= 0) message = null;
     if (Input.direction()) { route = []; then = null; }
     if (t < 1) t += dt / TILE_TIME;
+    const quarter = t > 0.6 && lying().find(q => q.x === player.x && q.y === player.y);
+    if (quarter) { Quarters.find(quarter.id); proud = 1; say('YOU FOUND A QUARTER!'); }
     if (t >= 1) {
       const name = Input.direction(), dir = name ? Dir[name] : route.shift(), extra = t - 1;
       t = 1;
@@ -307,6 +313,7 @@ function Place(make, look = () => null) {
     const person = (px, py, paint, [nx, ny] = [px, py]) => ({ x0: nx - 0.3, y0: ny - 0.3, x1: nx + 0.3, y1: ny + 0.3, draw: to => { const [sx, sy] = at(px, py); to.globalAlpha = 1 - gone(px) * 0.999; paint(to, Math.round(sx), Math.round(sy)); to.globalAlpha = 1; } });
     Iso.paintInOrder(g, [
       ...def.solids, ...(def.moving ? def.moving(time) : []),
+      ...lying().map(q => ({ x0: q.x + 0.3, y0: q.y + 0.3, x1: q.x + 0.32, y1: q.y + 0.32, draw(to) { const [sx, sy] = at(q.x + 0.5, q.y + 0.5).map(Math.round); Quarters.ground(to, sx, sy, time); } })),
       ...doors.filter(d => People.usesDoor(place, d)).map(openDoor),
       ...People.inside(place).map(k => person(k.x, k.y, k.draw, k.near)),
       ...(leap ? [{ x0: goat.x + 0.2, y0: goat.y + 0.2, x1: goat.x + 0.8, y1: goat.y + 0.8, draw: drawLeap }] : Goat.met ? [person(gx, gy, (to, sx, sy) => Goat.draw(to, sx, sy, goat.hops, k, time))] : []),
@@ -319,7 +326,7 @@ function Place(make, look = () => null) {
     bubble = null;
     if (thought() && Engine.top() === place) drawThought(g, thought(), x, y, W);
     g.restore();
-    Pixels.draw(g); drawYear(g, W);
+    Quarters.draw(g); Pixels.draw(g); drawYear(g, W);
     if (message) drawMessage(g, W, H);
     bag = flying.length && !flying.some(f => f.t > 0.9) ? null : Inventory.icon(g, W - 28, 29);
     if (bag && !Input.touch && W > 300) Font.draw(g, 'I', W - 33, 37, '#f4f1e4', 1, 1);

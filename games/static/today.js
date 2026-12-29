@@ -5,6 +5,7 @@
 //   Today.world               everything that's true then, from history.js. only for looking at: it's made new after every change
 //   Today.did({ did, ... })   the player does something, this year. see DEEDS in history.js
 //   Today.deeds()             all of it, in the order of the years, later ones too. for the journal (journal.js)
+//   Today.reset(year)         a new game: nothing done yet, and it's that year (story.js)
 //   Today.watch(f)            f is called after every change
 // In a year before the player did something, it hasn't happened yet. Going forward again brings it back.
 // The year and the deeds are saved in the browser, where that's allowed. Nothing else about the world is: it follows from them.
@@ -13,7 +14,7 @@ const Today = (() => {
   const within = y => Math.max(FIRST, Math.min(LAST, Math.round(y))), read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
   let year = START, deeds = [], world = null;
 
-  const good = d => d && Object.keys(DEEDS).includes(d.did) && d.year >= FIRST && d.year <= LAST && (!['keep', 'score', 'guess'].includes(d.did) || typeof d.id === 'string') && (d.did !== 'score' || d.score > 0);
+  const good = d => d && Object.keys(DEEDS).includes(d.did) && d.year >= FIRST && d.year <= LAST && (!['keep', 'score', 'guess', 'quarter'].includes(d.did) || typeof d.id === 'string') && (d.did !== 'score' || d.score > 0);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ year, deeds })); } catch (e) { } };
   const saved = read(KEY);
   if (saved) {
@@ -46,6 +47,7 @@ const Today = (() => {
     set year(y) { y = within(y); if (y !== year) { year = y; change(); } },
     get world() { return world; },
     get grown() { return year - world.you.born >= 18; },
+    reset(y) { year = within(y); deeds = []; change(); },
     deeds: () => History.inOrder(deeds),
     watch: f => { watchers.push(f); },
   };
