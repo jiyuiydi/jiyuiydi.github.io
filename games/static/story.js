@@ -1,33 +1,44 @@
 'use strict';
-// The stories the game can open with. Each one is how a real person's life with video games began. The player picks one for a new game (title.js).
+// The stories the game can open with, one for each of the cast (cast.js). Each is how someone's life with video games began.
 //
-//   Stories[id] = { title, year, begin() }    title: short, like the name of a book. year: when it starts. begin: goes to where it starts
-//   Story.now()          is there a game to continue? its story's id, or null
-//   Story.title()        that story's title, or '' for a game from before there were stories
-//   Story.start(id)      a new game. everything from the one before is gone
-//   Story.go()           carries on with the one being played
-// Which one it is is saved in the browser, where that's allowed. The rest of a game is saved by whatever it belongs to, and each of those has a reset().
+//   Stories[id] = { title, year, begin() }    title: short, like the name of a book. year: when it starts, that of the first thing that happened in it. begin: goes to where it starts
+//   Story.start(id, look) from the beginning. their saved game is gone, and everyone else's stays. look: the colors picked for them (characters.js)
+//   Story.go(id)         carries on with theirs
+//   Story.year(id)       the year it is in their saved game, or null if there isn't one
+//   Story.card(title, lines)   a story has come to its end, or a chapter of it has. it goes on after a button
+// How each one meets GOAT: the arcade rat in the bedroom (places/home.js), the arcade savior upstairs from the arcade (places/loft.js), and GLN in the living room
+// (stories/gln.js).
 const bedroom = () => Places.bedroom.enter(4, 3, 1);
-// Neither is written yet, so for now both start the same way
+// CKH's isn't written yet, and opens like the arcade rat's
 const Stories = {
-  'retro-console': { title: 'PARENT SHARES THEIR RETRO CONSOLE', year: 1982, begin: bedroom },
-  'sold-separately': { title: 'PARENT DIDN\'T KNOW GAMES SOLD SEPARATELY', year: 1982, begin: bedroom },
+  rat: { title: 'ARCADE RAT', year: 1982, begin: bedroom },
+  kof: { title: 'ARCADE SAVIOR', year: 1982, begin: () => Places.loft.enter(4, 3, 1) },
+  ckh: { title: 'INHERIT A BROKEN LAST-GEN CONSOLE', year: 1989, begin: bedroom },
+  gln: { title: 'PARENT DIDN\'T KNOW GAMES SOLD SEPARATELY', year: 1986, begin: () => Places.home.enter(5, 2, 0) },
 };
 
 const Story = (() => {
-  const KEY = 'static.story', OLD = 'old', KEYS = ['story', 'history', 'pixels', 'thoughts', 'scores', 'goat', 'inventory'];
-  let id = null;
-  try {
-    const saved = localStorage.getItem(KEY);
-    if (Object.keys(Stories).includes(saved)) id = saved;
-    else if (KEYS.some(k => localStorage.getItem('static.' + k) !== null)) id = OLD;
-  } catch (e) { }
-  const go = () => (id === OLD ? bedroom : Stories[id].begin)();
-  function start(which) {
-    id = which;
-    Cabinet.drop(); Pixels.reset(); Thoughts.reset(); Scores.reset(); Today.reset(Stories[id].year);
-    try { localStorage.setItem(KEY, id); } catch (e) { }
-    go();
+  function play(id, fresh, look = null) {
+    Cabinet.drop(); Save.use(id, fresh);
+    if (fresh) { Save.write('look', look); Mannequin.dress(); Today.begin(Stories[id].year); }
+    Stories[id].begin();
   }
-  return { now: () => id, title: () => (Stories[id] ? Stories[id].title : ''), start, go };
+  function card(title, lines) {
+    let time = 0;
+    const done = () => { if (time > 1) { Engine.pop(); Sound.tone(500, 250, 0.1, 0.04); } }, W = 236, H = 40 + lines.length * 12 + 26;
+    [392, 523, 659, 784].forEach((n, i) => Sound.tone(n, n, 0.3 + i * 0.25, 0.03, 'triangle'));
+    Engine.push({
+      pixel: (w, h) => Math.max(1, Math.floor(Math.min(w / (W + 12), h / (H + 12)) * 4) / 4),
+      update(dt) { time += dt; if (['action', 'fire', 'cancel'].some(Input.hit)) done(); },
+      pointer(type) { if (type === 'down') done(); },
+      draw(g, w, h) {
+        const x = Math.floor((w - W) / 2), y = Math.floor((h - H) / 2), mid = x + W / 2, r = (c, a, b, n, m) => { g.fillStyle = c; g.fillRect(a, b, n, m); };
+        r('rgba(6,6,18,.85)', 0, 0, w, h); r('#ffcf5a', x - 1, y - 1, W + 2, H + 2); r('#101018', x, y, W, H);
+        Font.draw(g, title, mid, y + 16, '#ffcf5a', 1, 0.5); r('#5ff0e0', mid - 30, y + 27, 60, 1);
+        lines.forEach((line, n) => { if (time > 0.4 + n * 0.5) Font.draw(g, line, mid, y + 38 + n * 12, '#f4f1e4', 1, 0.5); });
+        if (time > 1) Font.draw(g, Input.touch ? 'TAP TO GO ON' : 'PRESS Z TO GO ON', mid, y + H - 13, '#8a8698', 1, 0.5);
+      },
+    });
+  }
+  return { card, start: (id, look) => play(id, true, look), go: id => play(id, false), year: id => (Save.has(id) ? Save.peek(id, 'history').year : null) };
 })();

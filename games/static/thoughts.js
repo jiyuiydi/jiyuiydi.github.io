@@ -9,12 +9,12 @@
 //   Pixels.draw(g)          the meter, or nothing while you have none
 //   Pixels.scale(w, h)      the size of art pixel the meter is drawn in, so that it and the ones flying to it match. rooms use it too
 // A game says what it's really about in its art.js: real is a title from real-games.js.
-// All of it is saved in the browser, where that's allowed. Wrong guesses too, so leaving doesn't give you your chances back.
+// All of it is saved (save.js). Wrong guesses too, so leaving doesn't give you your chances back.
 const Pixels = (() => {
-  const KEY = 'static.pixels';
   const COLORS = ['#ff5fa2', '#ffcf5a', '#5ff0e0', '#7a8cff'], AT = 8, DOWN = 24, BURST = 0.7, WAIT = 0.45, GAP = 0.035, FLY = 0.6;      // AT, DOWN: the meter's corner, under the quarters
   let have = 0, coming = 0;                          // coming: already yours and saved, but still in the air
-  try { const n = JSON.parse(localStorage.getItem(KEY)); if (Number.isFinite(n) && n > 0) have = Math.floor(n); } catch (e) { }
+  const load = () => { const n = Save.read('pixels'); have = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; coming = 0; };
+  load(); Save.watch(load);
   const spot = i => [i % 2 * 4, (i >> 1) % 2 * 4];   // where in the icon one of each color goes
   const icon = (g, x, y) => COLORS.forEach((c, i) => { const [a, b] = spot(i); g.fillStyle = c; g.fillRect(x + a, y + b, 3, 3); });
   const scale = (w, h) => Math.max(1, Math.round(Math.sqrt(w * h) / 340));
@@ -26,7 +26,7 @@ const Pixels = (() => {
   // Goes on top of whatever is open until the last one lands. Any button or tap lands them all at once.
   function earn(n, down = 0) {
     have += n; coming = n;
-    try { localStorage.setItem(KEY, JSON.stringify(have)); } catch (e) { }
+    Save.write('pixels', have);
     const bits = Array.from({ length: n }, (_, i) => ({ angle: i * 2.4, far: 18 + 44 * Math.sqrt((i * 7 % n + 0.5) / n), leaves: WAIT + i * GAP, done: false }));
     let time = 0;
     const finish = () => { coming = 0; Engine.pop(); };
@@ -52,23 +52,23 @@ const Pixels = (() => {
     Engine.push(shower);
   }
   return {
-    reset() { have = coming = 0; try { localStorage.removeItem(KEY); } catch (e) { } },
     count: () => have, earn, scale, icon,
     draw(g) { if (have > coming) meter(g); },
   };
 })();
 
 const Thoughts = (() => {
-  const KEY = 'static.thoughts', CHANCES = 2, REWARD = 20, W = 248, ROW = 11, SHOW = 10, LIST = 47;      // SHOW: rows at once. LIST: how far down they start
+  const CHANCES = 2, REWARD = 20, W = 248, ROW = 11, SHOW = 10, LIST = 47;      // SHOW: rows at once. LIST: how far down they start
   const PAPER = '#f4f1e4', INK = '#101018', BLUE = '#35509a', RED = '#c03a4a', GRAY = '#8a8698';
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   const plain = text => text.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), sorting = it => plain(it.title).replace(/^THE /, '');
   let mind = {};                                     // name -> { known: true } or { wrong: [titles] }
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    for (const [name, it] of Object.entries(saved || {})) if (it && typeof it === 'object') mind[name] = it.known === true ? { known: true } : { wrong: Array.isArray(it.wrong) ? it.wrong.filter(t => typeof t === 'string') : [] };
-  } catch (e) { mind = {}; }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mind)); } catch (e) { } };
+  function load() {
+    mind = {};
+    for (const [name, it] of Object.entries(Save.read('thoughts') || {})) if (it && typeof it === 'object') mind[name] = it.known === true ? { known: true } : { wrong: Array.isArray(it.wrong) ? it.wrong.filter(t => typeof t === 'string') : [] };
+  }
+  load(); Save.watch(load);
+  const save = () => Save.write('thoughts', mind);
   const known = name => !!(mind[name] && mind[name].known);
 
   function open(name) {
@@ -164,5 +164,5 @@ const Thoughts = (() => {
     };
     Engine.push(dialog);
   }
-  return { about: name => Games[name].title, open, known, reset() { mind = {}; save(); } };
+  return { about: name => Games[name].title, open, known };
 })();

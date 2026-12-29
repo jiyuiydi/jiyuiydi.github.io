@@ -40,7 +40,7 @@
       arrive(place) {
         const { rooms, you } = Today.world;
         if (!rooms.warehouse.length || you.knows.found) return;
-        Today.did({ did: 'found' }); place.cheer('THE GAMES! THEY ARE ALL HERE!');
+        Today.did({ did: 'found' }); place.cheer(Today.knew() || you.knows.asked ? 'THE GAMES! THEY ARE ALL HERE!' : 'WOW! A WHOLE ROOM OF GAMES!');
       },
     };
   }, () => Today.world.rooms.warehouse);

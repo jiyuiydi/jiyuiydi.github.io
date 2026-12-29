@@ -26,6 +26,10 @@ const RealGames = Object.entries({
     [1985, 'Super Mario Bros.'], [1986, 'The Legend of Zelda'], [1986, 'Metroid'], [1986, 'Castlevania'], [1986, 'Dragon Quest'],
     [1987, 'Final Fantasy'], [1987, 'Punch-Out!!'], [1987, 'Contra'], [1988, 'Mega Man 2'], [1988, 'Super Mario Bros. 3'],
   ],
+  'Sega Master System': [
+    [1986, 'Snail Maze'], [1986, 'Hang-On'], [1986, 'Safari Hunt'], [1986, 'Fantasy Zone'], [1986, 'Alex Kidd in Miracle World'],
+    [1987, 'Phantasy Star'], [1987, 'Out Run'], [1987, 'Zillion'], [1988, 'Shinobi'], [1988, 'Double Dragon'],
+  ],
   'Game Boy': [
     [1989, 'Tetris'], [1989, 'Super Mario Land'], [1989, 'The Final Fantasy Legend'], [1990, 'Dr. Mario'], [1991, 'Metroid II: Return of Samus'],
     [1992, "Kirby's Dream Land"], [1992, 'Super Mario Land 2: 6 Golden Coins'], [1993, "The Legend of Zelda: Link's Awakening"], [1994, 'Wario Land'], [1996, 'Pokémon Red and Green'],

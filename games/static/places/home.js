@@ -1,11 +1,17 @@
 'use strict';
-// Where the player lives: a living room, with the calendar that sets the year, and a bedroom, with a PC, a journal, and a shelf for mementos.
+// Where the player lives, in whichever house that is (cast.js). They're much the same inside, but someone's story can add to it, see AtHome: a living room, with the calendar that sets the year, and a bedroom, with a PC, a journal, and a shelf for mementos.
+// The place over the arcade shares some of the furniture: Furniture has what it needs (places/loft.js).
+//
+//   AtHome[id] = { facts(w), room(facts) }   what's different in the living room of that one of the cast. facts: plain data out of the world, for Place().
+//     room -> { solids, things, moving(time)?, arrive(place)?, tv: things in place of watching static, or null, wait?(): why everything else has to wait: the calendar, the bedroom, and going out }
+// Whoever isn't in it meets GOAT in the bedroom.
+const AtHome = {}, Furniture = {};
 (() => {
   const { at, flat, faceX, faceY, box, solid } = Iso;
   const WALL = 86, W = 11, D = 9, DOOR_X = 5, BED_Y = 4, CAL_X = 2;      // the living room, its front door, and the way to the bedroom
   const BW = 9, BD = 8;                              // the bedroom. you come in from the right
   const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); }, WOOD = { top: '#bc8450', x: '#6a4024', y: '#a06a3c' };
-  const say = text => place => place.say(text);
+  const say = text => place => place.say(text), missing = () => !Goat.met && 'I FEEL LIKE I\'M MISSING SOMETHING.', boxed = () => !Goat.met && !AtHome[Save.me];      // boxed: GOAT is still in the box on the desk
 
   function shell(g, w, d, paper, trim) {             // walls, and the edge of the floor
     faceY(g, 0, w, 0, 0, WALL, paper);
@@ -61,17 +67,17 @@
       },
     });
   }
-  const calendar = {
-    x0: CAL_X, y0: -1, x1: CAL_X + 1, y1: 0,
-    draw: g => faceY(g, CAL_X - 0.25, CAL_X + 1.25, 0, 34, 30, (p, w, h) => {
+  const calendarAt = X => ({
+    x0: X, y0: -1, x1: X + 1, y1: 0,
+    draw: g => faceY(g, X - 0.25, X + 1.25, 0, 34, 30, (p, w, h) => {
       r(p, '#8a8498', 0, 0, w, h); r(p, '#f8f4e8', 1, 1, w - 2, h - 2); r(p, '#c83a3a', 1, 1, w - 2, 7); r(p, '#ffffff', 5, 3, 1, 2); r(p, '#ffffff', w - 6, 3, 1, 2);
       Font.draw(p, '' + Today.year, w / 2, 11, '#23233a', 1, 0.5);
       for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) r(p, j === 2 && i === 3 ? '#c83a3a' : '#b8b4c4', 4 + i * 3, 18 + j * 3, 2, 2);
     }),
-  };
+  }), calendar = calendarAt(CAL_X);
 
   // ---- the living room ----
-  function livingGround(g) {
+  const livingGround = house => g => {
     for (let y = 0; y < D; y++) for (let n = 0; n < 2; n++) {
       flat(g, 0, y + n / 2, W, y + n / 2 + 0.5, 0, ['#a87448', '#9e6a40', '#b07c4e', '#a47044'][(y * 2 + n) * 3 % 4]);
       for (let x = (y * 5 + n * 3) % 4 + 1; x < W; x += 4) flat(g, x, y + n / 2, x + 0.06, y + n / 2 + 0.5, 0, '#7e5230');
@@ -82,13 +88,13 @@
       r(p, '#f4efe0', 0, h - 7, w, 7); r(p, '#c8c0a8', 0, h - 7, w, 1);
     }, '#6e564c');
     faceY(g, 7.75, 9.75, 0, 34, 36, outside);
-    faceX(g, 0, 1, 2.25, 44, 18, (p, w, h) => { r(p, '#8a5c34', 0, 0, w, h); r(p, '#a8d0e0', 2, 2, w - 4, h - 4); r(p, '#5fa653', 2, 11, w - 4, 5); r(p, '#ead9b0', 6, 7, 8, 6); r(p, '#a5483c', 5, 5, 10, 3); });      // this very house
+    faceX(g, 0, 1, 2.25, 44, 18, (p, w, h) => { r(p, '#8a5c34', 0, 0, w, h); r(p, '#a8d0e0', 2, 2, w - 4, h - 4); r(p, '#5fa653', 2, 11, w - 4, 5); r(p, house.wall, 6, 7, 8, 6); r(p, house.roof, 5, 5, 10, 3); });      // this very house
     faceX(g, 0, BED_Y + 0.5 - DOOR.w / 32, BED_Y + 0.5 + DOOR.w / 32, 0, DOOR.h, (p, w, h) => {                                      // a glimpse of the bedroom
       r(p, '#f4efe0', 0, 0, w, h); r(p, '#6a86b0', 2, 2, w - 4, h - 2); for (let i = 5; i < w - 2; i += 6) r(p, '#7c98c0', i, 2, 2, h - 2);
       r(p, 'rgba(16,16,40,.35)', 2, 2, w - 4, 5); r(p, 'rgba(16,16,40,.35)', w - 7, 2, 5, h - 2); for (let i = 2; i < w - 2; i++) r(p, '#4a5a8a', i, h - 5 - (i >> 2), 1, 5 + (i >> 2));
     });
     flat(g, DOOR_X, D - 1, DOOR_X + 1, D, 0, '#3f6f5a'); flat(g, DOOR_X + 0.1, D - 0.9, DOOR_X + 0.9, D - 0.1, 0, '#5a9078');         // doormat
-  }
+  };
   const tvs = [0, 1, 2].map(n => solid(5, 0, 2, 1, 48, g => {
     box(g, 5.05, 0.1, 6.95, 0.85, 0, 13, WOOD); faceY(g, 5.15, 6.85, 0.85, 2, 9, (p, w, h) => { r(p, '#4e2e1a', 0, 0, w, h); r(p, '#a06a3c', w / 2 - 1, 0, 2, h); r(p, '#d8504a', 3, 5, 6, 3); r(p, '#4a80c0', 16, 4, 7, 4); });
     box(g, 5.2, 0.15, 6.8, 0.8, 13, 35, { top: '#8a5a34', x: '#4e2e1a', y(p, w, h) {
@@ -114,15 +120,21 @@
     const [x, y] = at(2.2, 6.55, 18); r(g, '#4a80c0', x - 5, y - 4, 11, 3); r(g, '#4a80c0', x - 3, y - 1, 7, 2); r(g, '#f8f4e8', x - 4, y - 5, 9, 1); r(g, '#f0a030', x - 2, y - 5, 2, 1); r(g, '#f0a030', x + 2, y - 5, 2, 1);
   });
 
-  Places.home = Place({
-    w: W, d: D, pad: 1, back: '#17131c', still: true, indoors: true, ground: livingGround, left: to => (to === 'bedroom' ? '' : Cabinet.drop()),
-    solids: [tv, sofa, lamp, table], moving: () => [calendar],
+  Places.home = Place(({ me, house, facts }) => {
+    const own = facts ? AtHome[me].room(facts) : {}, busy = () => own.wait && own.wait();
+    return {
+    w: W, d: D, pad: 1, back: '#17131c', still: true, indoors: true, ground: livingGround(house), left: to => (to === 'bedroom' ? '' : Cabinet.drop()),
+    solids: [tv, sofa, lamp, table, ...(own.solids || [])], moving: time => [calendar, ...(own.moving ? own.moving(time) : [])], arrive: own.arrive,
     things: [
-      { x: CAL_X, y: -1, dir: 3, top: 84, label: 'CALENDAR', act: openCalendar },
-      ...[5, 6].map(x => ({ x, y: 0, dir: 3, label: 'WATCH', act: say('NOTHING ON BUT STATIC. YOU WATCH IT FOR A WHILE ANYWAY.') })),
+      { x: CAL_X, y: -1, dir: 3, top: 84, label: 'CALENDAR', act: place => { const why = busy(); if (why) place.say(why); else openCalendar(); } },
+      ...(own.things || []), ...(own.tv || [5, 6].map(x => ({ x, y: 0, dir: 3, label: 'WATCH', act: say('NOTHING ON BUT STATIC. YOU WATCH IT FOR A WHILE ANYWAY.') }))),
       ...[1, 2].map(x => ({ x, y: 6, label: 'EAT', act: say('CRUNCH. THE PRIZE AT THE BOTTOM OF THE BOX IS ALREADY GONE.') })),
     ],
-    exits: [{ x: DOOR_X, y: D, dir: 1, to: 'residential', at: [4, 3, 1] }, { x: -1, y: BED_Y, dir: 2, to: 'bedroom', at: [BW - 1, BED_Y, 2], door: true }],
+    exits: [{ x: DOOR_X, y: D, dir: 1, to: 'residential', at: [house.door, 3, 1], unless: () => busy() || missing() }, { x: -1, y: BED_Y, dir: 2, to: 'bedroom', at: [BW - 1, BED_Y, 2], door: true, unless: busy }],
+    };
+  }, () => {
+    const w = Today.world, { me } = w;
+    return { me, house: Houses[Cast[me].house || 0], facts: AtHome[me] ? AtHome[me].facts(w) : null };
   });
 
   // ---- the bedroom ----
@@ -140,13 +152,13 @@
     faceX(g, 0, 0.75, 2.75, 38, 34, outside);
     flat(g, BW - 1, BED_Y, BW, BED_Y + 1, 0, '#a87448');      // the living room's floor starts here
   }
-  const bed = solid(1, 0, 2, 3, 34, g => {
+  const bedIn = (cover, side, front) => solid(1, 0, 2, 3, 34, g => {
     box(g, 1.05, 0.05, 2.95, 0.25, 0, 32, WOOD); box(g, 1.1, 0.25, 2.9, 2.85, 0, 10, WOOD); box(g, 1.12, 0.27, 2.88, 2.8, 10, 16, { top: '#f4f1e4', x: '#c8c4d0', y: '#dcd8e0' });
     box(g, 1.35, 0.4, 2.65, 0.95, 16, 20, { top: '#ffffff', x: '#c8c4d0', y: '#e4e0e8' });
-    box(g, 1.08, 1.15, 2.92, 2.84, 9, 18, { top: '#c84a4a', x: '#8a2c34', y: '#a83a40' });
+    box(g, 1.08, 1.15, 2.92, 2.84, 9, 18, { top: cover, x: side, y: front });
     for (let y = 1.15; y < 2.8; y += 0.56) flat(g, 1.08, y, 2.92, y + 0.14, 18, '#f0c060'); flat(g, 1.08, 1.15, 2.92, 1.3, 18, '#f4f1e4');
     box(g, 1.05, 2.82, 2.95, 2.97, 0, 20, WOOD);
-  });
+  }), bed = bedIn('#c84a4a', '#8a2c34', '#a83a40');
   const night = solid(3, 0, 2, 1, 42, g => {         // the nightstand, with a clock and the journal
     box(g, 3.2, 0.1, 4.85, 0.8, 0, 17, WOOD); for (const x of [3.3, 4.1]) faceY(g, x, x + 0.65, 0.8, 9, 5, (p, w, h) => { r(p, '#bc8450', 0, 0, w, h); r(p, '#f0d070', w / 2 - 1, 2, 2, 1); });
     flat(g, 4, 0.18, 4.76, 0.72, 17, '#7a3040'); box(g, 4.04, 0.2, 4.72, 0.68, 17, 19, { top: '#f8f0dc', x: '#d8ccb0', y: '#e4d8bc' });      // open, with a pen and a red ribbon
@@ -166,11 +178,11 @@
   };
   const PC_X = 5, pc = Stations('bedroom', [{
     x: PC_X, y: 0, dir: 1, desk: mine, look: () => 'THIS IS YOUR PROJECT: YOUR VERY OWN GAME. SO FAR IT HAS A NAME, "UNTITLED." EARN PIXELS TO MAKE PROGRESS ON YOUR PROJECT.',
-    box: place => { if (Goat.met) place.say(mine.about); else place.meetGoat(PC_X + 1.55, 0.4, 24); },
+    box: place => { if (boxed()) place.meetGoat(PC_X + 1.55, 0.4, 24); else place.say(mine.about); },
   }]);
   // Something is in that box. Until GOAT is out, it gives two little jumps now and then
   const restless = time => {
-    const t = time % 3, up = Goat.met || t > 0.5 ? 0 : Math.round(Math.abs(Math.sin(t * Math.PI * 4)) * 3), a = PC_X + 1.25, b = PC_X + 1.875;
+    const t = time % 3, up = !boxed() || t > 0.5 ? 0 : Math.round(Math.abs(Math.sin(t * Math.PI * 4)) * 3), a = PC_X + 1.25, b = PC_X + 1.875;
     return up ? [{ x0: PC_X + 1, y0: 2, x1: PC_X + 2, y1: 2.01, draw: g => box(g, a, 0.25, b, 0.5, 22, 35 + up, { top: mine.spine, x: mine.spine, y: (p, w, h) => { r(p, '#a8a498', 0, 0, w, h); mine.box(p, w, 13); } }) }] : [];
   };
 
@@ -195,6 +207,7 @@
       ...[SHELF_Y, SHELF_Y + 1].map(y => ({ x: 0, y, dir: 2, label: 'SHELF', act: lookAtShelf })),
       ...[1, 2].map(x => ({ x, y: 2, label: 'SLEEP', top: 40, act: say('NOT TIRED. THERE ARE GAMES TO PLAY.') })),
     ],
-    exits: [{ x: BW, y: BED_Y, dir: 0, to: 'home', at: [0, BED_Y, 0], unless: () => !Goat.met && 'I FEEL LIKE I\'M MISSING SOMETHING.' }],
+    exits: [{ x: BW, y: BED_Y, dir: 0, to: 'home', at: [0, BED_Y, 0], unless: () => boxed() && missing() }],
   });
+  Object.assign(Furniture, { shell, outside, calendarAt, openCalendar, bedIn, night, shelf, lookAtShelf, SHELF_Y, mine, missing });
 })();

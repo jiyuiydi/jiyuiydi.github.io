@@ -7,6 +7,7 @@
 //   desk            a desk, see desk.js
 // and maybe
 //   game            one of Games. without it, look is what you find out instead: a function that returns text
+//   act             or, without a game, what happens instead of saying look: a function that gets the place
 //   box             what happens when you look at the box on a desk, in place of saying desk.about: a function that gets the place
 //   popular         how much it draws people in, see people.js
 // It gets: tile, the part you touch, machine, for people.js, and id, to tell it from another one with the same game.
@@ -15,12 +16,12 @@ function Stations(place, list) {
   for (const c of list) {
     c.live = [0, 1].map(n => (c.desk ? Desk.build(c.x, c.y, c.dir, c.desk, n) : Machine.build(c.x, c.y, c.dir, c.art, n)));      // two pictures, for blinking
     c.tile = c.dir ? { x: c.x, y: c.y + 1 } : { x: c.x + 1, y: c.y };
-    c.machine = { place, front: c.dir ? [c.x, c.y + 2] : [c.x + 2, c.y], dir: c.dir ? 3 : 2, popular: c.popular || (c.game ? 5 : 1) };
+    c.machine = { place, front: c.dir ? [c.x, c.y + 2] : [c.x + 2, c.y], dir: c.dir ? 3 : 2, game: c.game, popular: c.popular || (c.game ? 5 : 1) };
     c.id = place + ' ' + c.game;
   }
   const play = c => ({
     ...c.tile, game: c.game, top: c.desk ? 66 : 82, dir: c.machine.dir, get label() { return !c.game ? 'LOOK' : Cabinet.waiting(c.id) ? 'RESUME' : 'PLAY'; },
-    act: room => c.game ? Cabinet.open(c.game, People.crowd(c.machine), won => room.receive(won, c.x + 0.5 + (c.dir ? 0 : 0.6), c.y + 0.5 + (c.dir ? 0.6 : 0), 36), { at: c.id, free: !!c.desk, ...(c.desk && { art: Desk.closeup(c.desk) }) }) : room.say(c.look()),
+    act: room => c.game ? Cabinet.open(c.game, People.crowd(c.machine), won => room.receive(won, c.x + 0.5 + (c.dir ? 0 : 0.6), c.y + 0.5 + (c.dir ? 0.6 : 0), 36), { at: c.id, free: !!c.desk, ...(c.desk && { art: Desk.closeup(c.desk) }) }) : c.act ? c.act(room) : room.say(c.look()),
   });
   const box = c => ({ x: c.x + 1, y: c.y + 1, game: c.game, top: 52, dir: c.machine.dir, label: 'LOOK', act: room => (c.box ? c.box(room) : room.say(c.desk.about)) });      // on the near half of a desk
   const sparks = c => {                               // something worth cheering just happened on this one

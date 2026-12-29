@@ -9,7 +9,7 @@
 //   ground(g)       paints the floor once, along with anything that is always behind the player
 //   open(x, y)      can this tile be walked on? (solids are blocked already)
 //   solids          from Iso.solid
-//   things          { x, y, dir, label, act(place), top?, game? }  top: how high the label floats. used by facing dir from the tile in front
+//   things          { x, y, dir?, label, act(place), top?, game? }  top: how high the label floats. used by facing dir from the tile in front. no dir: from any side
 //                   game: one of Games. seen from further back, it makes the player think (thoughts.js)
 //   exits           { x, y, dir, to, at: [x, y, dir], door?, unless? }  leaves when stepped into. door ones can be tapped above the ground
 //                   unless(): optional, what the player thinks instead of leaving, or nothing if they can go
@@ -66,6 +66,7 @@ function Place(make, look = () => null) {
   function receive(ids, x, y, z) { ids.forEach((id, n) => flying.push({ id, from: [x, y, z], t: -0.35 - n * 0.6 })); }
   function fly(dt) {
     proud = Math.max(0, proud - dt); shocked = Math.max(0, shocked - dt);
+    if (message && message.goat) return;             // GOAT is talking, so they wait
     for (const f of flying) {
       const before = f.t;
       f.t += dt / 1.3;
@@ -200,10 +201,11 @@ function Place(make, look = () => null) {
     const target = def.things.find(touches) || def.exits.find(e => e.door ? touches(e) : e.x === gx && e.y === gy);
     message = null; then = null;
     if (!target) { route = findWay(gx, gy).way; return; }
-    const { way, exact } = findWay(target.x - Dir.dx[target.dir], target.y - Dir.dy[target.dir]);
+    const ways = (target.dir === undefined ? [0, 1, 2, 3] : [target.dir]).map(dir => ({ dir, ...findWay(target.x - Dir.dx[dir], target.y - Dir.dy[dir]) }));
+    const { way, exact, dir } = ways.sort((a, b) => b.exact - a.exact || a.way.length - b.way.length)[0];       // from the nearest side, if any will do
     route = way;
     if (!exact) return;
-    route.push(target.dir);
+    route.push(dir);
     if (target.act) then = () => target.act(place);
   }
 

@@ -36,9 +36,9 @@
     r('#f0d070', 18, 28, 2, 3);
   };
 
-  // A house facing the street, with its door on tile doorX. floors: how many
-  function house(x, y, w, d, doorX, floors, wall, side, roof, roofLine) {
-    const tall = 22 + floors * 54, rise = 38, mid = y + d / 2, front = y + d, trim = '#f4efe0';
+  // One of Houses (cast.js), facing the street
+  function house({ x, door: doorX, floors, wall, side, roof, line: roofLine }) {
+    const y = 0, w = 5, d = 3, tall = 22 + floors * 54, rise = 38, mid = y + d / 2, front = y + d, trim = '#f4efe0';
     return solid(x, y, w, d, tall + rise, g => {
       faceX(g, x + w, y, front, 0, tall, (p, pw, ph) => { p.fillStyle = side; p.fillRect(0, 0, pw, ph); for (let f = 0; f < floors; f++) pane(p, (pw >> 1) - 7, ph - 50 - f * 54, 14, 22, trim); });
       poly(g, [at(x + w, front, tall), at(x + w, y, tall), at(x + w, mid, tall + rise)], side);
@@ -56,6 +56,14 @@
       }
     });
   }
+  // Someone else's front door. door: the x of its tile
+  const knock = ({ initials }, door, id) => place => {
+    const age = Today.age(id);
+    if (!Today.around(id)) { place.say(age < 0 ? 'NOBODY ANSWERS.' : age < 1 ? '"SHH! THE BABY IS ASLEEP."' : '"SHH! ' + initials + ' IS TAKING A NAP."'); return; }
+    const who = People.behind(door), { console } = Today.world.cast[id].has;
+    if (console && Today.year < console + 3 && who.includes(initials)) { place.say('"IT IS ' + initials + '. THERE IS A SNAIL IN MY GAME MACHINE!"'); return; }
+    place.say(who.includes(initials) ? '"IT IS ' + initials + '. HOLD ON, I CAN\'T PAUSE THIS!"' : who.length ? '"' + initials + ' IS OUT. WE ARE JUST WATCHING TV."' : 'NOBODY ANSWERS. THE MAILBOX SAYS "' + initials + '."');
+  };
   const hedge = (x, y, w, d) => solid(x, y, w, d, 17, g => {
     box(g, x + 0.1, y + 0.1, x + w - 0.1, y + d - 0.1, 0, 17, { top: '#5fa653', x: '#2f6b3d', y: '#3f8247' });
     for (let n = 0; n < w * d * 9; n++) { const [sx, sy] = at(x + 0.2 + speck(x, n, 1) * (w - 0.4), y + 0.2 + speck(n, y, 2) * (d - 0.4), 17); g.fillStyle = n % 2 ? '#7cc06a' : '#4a8f4a'; g.fillRect(Math.round(sx), Math.round(sy), 2, 1); }
@@ -76,22 +84,23 @@
 
   // ---- residential street: homes on the north side, road along x ----
   {
-    const w = 31, d = 12, nothing = text => place => place.say(text);
-    const kind = (x, y) => y < 3 || y > 10 ? ['grass'] : y === 3 ? [x === 4 || x === 13 || x === 22 ? 'walk' : 'grass'] : y === 4 || y === 10 ? ['walk'] : ['road', y === 7 ? 'x' : ''];
-    Places.residential = Place({
-      w, d, pad: 24, back: GRASS, fade: { from: w - 2, to: w + 2 },
-      ground: groundOf(w, d, 24, kind),
-      solids: [
-        hedge(0, 0, 1, 11), tree(1, 1), house(2, 0, 5, 3, 4, 1, '#ead9b0', '#c2ab82', '#a5483c', '#873a34'),
-        tree(8, 0), tree(9, 2), house(11, 0, 5, 3, 13, 2, '#a9c4d6', '#7f9bb0', '#5b6485', '#474e6e'), tree(17, 0), tree(18, 2),
-        house(20, 0, 5, 3, 22, 1, '#d8b0a8', '#b08880', '#5f7a5a', '#4c6448'), tree(26, 0), tree(28, 2), hedge(0, 11, w, 1),
-      ],
-      things: [
-        ...[13, 22].map(x => ({ x, y: 2, dir: 3, label: 'KNOCK', act: nothing('NOBODY ANSWERS.') })),
-      ],
-      doors: [13, 22].map(x => ({ x, y: 2, dir: 3, inside: '#e0aa5a' })),
-      exits: [{ x: 4, y: 2, dir: 3, to: 'home', at: [5, 8, 3], door: true }, ...[4, 5, 6, 7, 8, 9, 10].map(y => ({ x: w, y, dir: 0, to: 'mainStreet', at: [2, y + 3, 0] }))],
-    });
+    const w = 31, d = 12;
+    const kind = (x, y) => y < 3 || y > 10 ? ['grass'] : y === 3 ? [Houses.some(h => h.door === x) ? 'walk' : 'grass'] : y === 4 || y === 10 ? ['walk'] : ['road', y === 7 ? 'x' : ''];
+    Places.residential = Place(me => {               // the player's own door opens. the others are knocked on
+      const others = Object.entries(Cast).filter(([id, { house }]) => id !== me && house !== null).map(([id, it]) => ({ ...it, id, x: Houses[it.house].door }));
+      return {
+        w, d, pad: 24, back: GRASS, fade: { from: w - 2, to: w + 2 },
+        ground: groundOf(w, d, 24, kind),
+        solids: [
+          hedge(0, 0, 1, 11), tree(1, 1), house(Houses[0]),
+          tree(8, 0), tree(9, 2), house(Houses[1]), tree(17, 0), tree(18, 2),
+          house(Houses[2]), tree(26, 0), tree(28, 2), hedge(0, 11, w, 1),
+        ],
+        things: others.map(it => ({ x: it.x, y: 2, dir: 3, label: 'KNOCK', act: knock(it, it.x, it.id) })),
+        doors: others.map(({ x }) => ({ x, y: 2, dir: 3, inside: '#e0aa5a' })),
+        exits: [...(Cast[me].house === null ? [] : [{ x: Houses[Cast[me].house].door, y: 2, dir: 3, to: 'home', at: [5, 8, 3], door: true }]), ...[4, 5, 6, 7, 8, 9, 10].map(y => ({ x: w, y, dir: 0, to: 'mainStreet', at: [2, y + 3, 0] }))],
+      };
+    }, () => Today.world.me);
   }
 
   // ---- main street: shops on the west side, road along y ----
@@ -115,13 +124,17 @@
       const lines = sign.split('/');               // | 1: the wall slopes at every other pixel, and this puts that between the dots of a letter
       lines.forEach((line, i) => Font.draw(p, line, Math.round((w - Font.width(line, 2)) / 2) | 1, lines.length > 1 ? 19 + i * 12 : 25, color, 2));
     };
+    const upstairs = (p, h, color) => {              // the door to the stairs, to the place over the arcade. on tile UPSTAIRS
+      door(p, 12, h, color); p.fillStyle = '#f0d070'; p.fillRect(14, h - 54, 20, 16); p.fillStyle = '#2c2430'; p.fillRect(15, h - 53, 18, 14); p.fillStyle = '#f0d070'; Font.draw(p, 'UP', 17, h - 51, '#f0d070', 2); for (const y of [51, 47]) p.fillRect(29, h - y, 2, 2);   // a square P: the round one looks like an F on this slope
+    };
     const arcadeSaying = sign => shop(14, 6, 128, '#3d3566', '#292447', (p, w, h) => {
       p.fillStyle = '#4a4180'; for (let j = 6; j < 58; j += 8) p.fillRect(0, j, w, 2);
       p.fillStyle = '#17132c'; p.fillRect(3, 16, w - 6, 28);
       p.fillStyle = '#ff5fa2'; p.fillRect(3, 16, w - 6, 2); p.fillRect(3, 42, w - 6, 2); p.fillRect(3, 16, 2, 28); p.fillRect(w - 5, 16, 2, 28);
       words(p, sign, w, '#5ff0e0');
       for (let i = 0; i < w; i += 8) { p.fillStyle = i % 16 ? '#5ff0e0' : '#ff5fa2'; p.fillRect(i, 57, 8, 6); p.fillRect(i + 1, 63, 6, 1); }
-      for (const [x, k] of [[5, 34], [73, 18]]) {
+      upstairs(p, h, '#6a5aa8');
+      for (const [x, k] of [[73, 18]]) {
         p.fillStyle = '#17132c'; p.fillRect(x, h - 54, k, 42); p.fillStyle = '#2a2550'; p.fillRect(x + 1, h - 53, k - 2, 40);
         p.fillStyle = '#4a4380'; for (let i = 0; i < 10; i++) p.fillRect(x + 3 + i, h - 38 - i, 3, 1);
       }
@@ -133,11 +146,11 @@
       for (let j = 8; j < h; j += 14) for (let i = j % 28 ? 4 : 14; i < w; i += 20) r('#f8c8dc', i, j, 6, 2);
       r('#ffffff', 2, 15, w - 4, 30); r('#7a5ad8', 3, 16, w - 6, 28); words(p, sign, w, '#ffe08a');
       for (let i = 0; i < w; i += 8) { r(i % 16 ? '#ffffff' : '#38b8b8', i, 56, 8, 9); r(i % 16 ? '#d8d4e0' : '#258a8a', i, 63, 8, 2); }      // an awning
-      for (const [x, k, shirt, skirt] of [[5, 34, '#ffcf5a', '#ff5fa2'], [73, 18, '#38b8b8', '#7a5ad8']]) {
+      for (const [x, k, shirt, skirt] of [[73, 18, '#38b8b8', '#7a5ad8']]) {
         r('#ffffff', x, h - 54, k, 42); r('#7fb4cf', x + 1, h - 53, k - 2, 40); r('#b9dcea', x + 1, h - 53, (k >> 1) - 1, 16);
         for (let m = x + 9; m < x + k; m += 16) { r('#e4ddd0', m - 2, h - 46, 4, 5); r(shirt, m - 5, h - 40, 10, 9); r(skirt, m - 3, h - 31, 6, 4); r(skirt, m - 5, h - 27, 10, 6); r('#e4ddd0', m - 2, h - 21, 1, 7); r('#e4ddd0', m + 1, h - 21, 1, 7); }
       }
-      door(p, 44, h, '#7a5ad8'); r('#b9dcea', 49, h - 51, 14, 20);
+      upstairs(p, h, '#c06a94'); door(p, 44, h, '#7a5ad8'); r('#b9dcea', 49, h - 51, 14, 20);
     });
     const FRONT = { 'clothing store': storeSaying }, fronts = {}, front = () => { const { use, sign } = Today.world.buildings.arcade; return fronts[use + sign] = fronts[use + sign] || (FRONT[use] || arcadeSaying)(sign); };
     const arcade = { ...front(), draw(g) { front().draw(g); } };      // it changes with the years
@@ -150,19 +163,21 @@
       pane(p, 12, h - 50, 20, 16, '#4a5058'); r('#a06a48', 36, 36, 2, 14); r('#a06a48', 100, 30, 1, 9);
       door(p, 44, h, '#5a6a7a');
     });
-    Places.mainStreet = Place({
+    const solids = [studio, arcade, warehouse, barricade(4, 0, 9, 1), barricade(4, d - 1, 9, 1), hedge(13, 0, 1, d)], stairs = Object.keys(Cast).find(id => Cast[id].house === null);
+    Places.mainStreet = Place(mine => ({             // mine: the player lives upstairs
       w, d, pad: 24, back: GRASS, fade: { from: 3, to: -6 },
       ground: groundOf(w, d, 24, kind),
       open: (x, y) => x >= 4 || x >= 2 && y >= 7 && y <= 13,      // the side road goes a little way back between the shops
-      solids: [studio, arcade, warehouse, barricade(4, 0, 9, 1), barricade(4, d - 1, 9, 1), hedge(13, 0, 1, d)],
-      things: [],
-      doors: [{ x: 3, y: 16, dir: 2, inside: '#1c1838' }, { x: 3, y: 3, dir: 2, inside: '#e8dcb4' }],
+      solids,
+      things: mine ? [] : [{ x: 3, y: UPSTAIRS, dir: 2, label: 'KNOCK', act: knock(Cast[stairs], 3, stairs) }],
+      doors: [{ x: 3, y: 16, dir: 2, inside: '#1c1838' }, { x: 3, y: 3, dir: 2, inside: '#e8dcb4' }, ...(mine ? [] : [{ x: 3, y: UPSTAIRS, dir: 2, inside: '#e0aa5a' }])],
       exits: [
+        ...(mine ? [{ x: 3, y: UPSTAIRS, dir: 2, to: 'loft', at: [6, 7, 3], door: true }] : []),
         { x: 3, y: 16, dir: 2, to: 'arcade', at: [14, 6, 2], door: true },
         { x: 3, y: 3, dir: 2, to: 'studio', at: [12, 5, 2], door: true },
         { x: 3, y: 25, dir: 2, to: 'warehouse', at: [16, 6, 2], door: true },
         ...[7, 8, 9, 10, 11, 12, 13].map(y => ({ x: 1, y, dir: 2, to: 'residential', at: [30, y - 3, 2] })),
       ],
-    });
+    }), () => Cast[Today.world.me].house === null);
   }
 })();

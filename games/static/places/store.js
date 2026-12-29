@@ -63,7 +63,9 @@ const ClothingStore = (() => {
       solids: [...racks, counter, ...dressed, { ...behind, x0: 0, y0: 8, x1: 1, y1: 11 }],
       things, exits: [exit],
       browse: [...spots.flatMap(s => (s[2] ? [[s[0], s[1] + 1, 3], [s[0] + 1, s[1] + 1, 3]] : [[s[0] + 1, s[1], 2], [s[0] + 1, s[1] + 1, 2]])), [11, 0, 3], [12, 0, 3], [2, 9, 2]],
-      arrive(place) { if (!Today.world.you.knows.gone) { Today.did({ did: 'gone' }); place.shock('THE ARCADE IS GONE! WHERE ARE ALL THE GAMES?'); } },
+      arrive(place) {                                // only a shock to someone old enough to have known the arcade
+        if (!Today.world.you.knows.gone && Today.knew()) { Today.did({ did: 'gone' }); place.shock('THE ARCADE IS GONE! WHERE ARE ALL THE GAMES?'); }
+      },
     };
   };
 })();

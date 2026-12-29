@@ -30,6 +30,7 @@
 // A cabinet takes a quarter per play, and a PC is free. The game calls pay(then) whenever a new play is about to begin, on either one, and begins it
 // in then(). That's right away on a PC. On a cabinet the coin slot comes up first (coin-slot.js), and until a quarter has gone in the game stands
 // still. It may never go in. Going on with a play after walking away is still the same one.
+// over() is optional: true when the game wants to be walked away from, right now.
 // Its high scores are in scores.js. leave() is optional, called when it's given up. It can return something to say about the score.
 // playing() is optional too: is there something to come back to?
 // keep(id, page) gives the player a memento (inventory.js). It is theirs at once, and flies over to them when they leave the cabinet.
@@ -204,7 +205,7 @@ const Cabinet = (() => {
           if (pad.hit.action || pad.hit.fire) Slot.press(slot);
           Slot.update(slot, dt);
           if (slot.done) { it.slot = null; if (slot.paid) slot.then(); }
-        } else it.run.update(dt, pad);
+        } else { it.run.update(dt, pad); if (it.run.over && it.run.over()) { leave(); return; } }
         audience.update(dt);
       },
       pointer(type, x, y, id, buttons) {

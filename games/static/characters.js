@@ -11,7 +11,6 @@ const Mannequin = (() => {
   const OAK = ['#96633a', '#cc965c', '#efc88f'], BIRCH = ['#b08a5a', '#e2c08a', '#f8e4b8'], CHERRY = ['#7a4028', '#a8623e', '#cf8a5e'], WALNUT = ['#4e3222', '#76503a', '#9c7050'];
   const JEANS = ['#263a66', '#3d5a94', '#6484bc'], KHAKI = ['#7d6a48', '#a8926a', '#cdb98e'], BLACK = ['#22222c', '#3a3a48', '#5a5a6c'], GREY = ['#55565e', '#7c7e88', '#a4a6b0'], OLIVE = ['#4a5030', '#6c7448', '#949c68'], BROWN = ['#4c3426', '#70503a', '#946e52'];
   const adult = (wood, pants, ...shirt) => ({ size: 1, thick: 1, swing: 1, wood, pants, shirt, sleeves: true, head: [39.5, 42.5, 3, 3.7] });
-  const player = adult(OAK, JEANS, '#8a2f2a', '#bc4a3c', '#e07a60');
   const adults = [
     adult(WALNUT, KHAKI, '#a8a498', '#d8d4c6', '#f6f3e8'), { ...adult(BIRCH, BLACK, '#2c5a50', '#44806f', '#70ac98'), sleeves: false },
     adult(CHERRY, GREY, '#33406a', '#4c5e92', '#7488bc'), { ...adult(OAK, OLIVE, '#94681e', '#c49236', '#e8bc64'), sleeves: false },
@@ -26,8 +25,32 @@ const Mannequin = (() => {
 
   // Another version of someone. Whatever isn't changed stays shared, such as their initials and badges, even when those change later
   const version = (look, changes) => Object.assign(Object.create(look), { cache: {}, runner: null }, changes);
-  const child = version(player, { ...kid(OAK, ...player.shirt), pants: JEANS, shorts: true, sleeves: false });
-  const you = () => (Today.grown ? player : child);          // the player, at the age they are this year
+  // The colors there are for the cast, by name. Each is [dark, middle, light]
+  const COLORS = {
+    skin: { BIRCH, MAPLE: ['#b07c54', '#e6b488', '#ffdab6'], OAK, CHERRY, WALNUT, EBONY: ['#2a1a14', '#4a3026', '#6e4a3a'] },
+    shirt: {
+      RED: ['#8a2f2a', '#bc4a3c', '#e07a60'], ORANGE: ['#b85424', '#f08040', '#ffc090'], YELLOW: ['#b8862e', '#f0b83c', '#ffe08a'], LIME: ['#5a7a1c', '#8cb42c', '#c4e070'],
+      GREEN: ['#2f7a4a', '#48b068', '#9ce0a0'], FOREST: ['#174a3c', '#24705a', '#4aa488'], TEAL: ['#1f7f86', '#38b8b8', '#98e8e0'], BLUE: ['#2f5fa8', '#4a8ae0', '#9cc8ff'], NAVY: ['#1c2750', '#2f3f78', '#5468a8'],
+      PURPLE: ['#5a2f8a', '#8450c0', '#b48ae8'], PINK: ['#b03a70', '#f060a0', '#ffa8cc'], WHITE: ['#b8b4c0', '#e8e4ec', '#ffffff'], CHARCOAL: ['#23232e', '#3e3e50', '#6a6a84'],
+    },
+    pants: { JEANS, KHAKI, BROWN, OLIVE, GRAY: GREY, BLACK, WHITE: ['#a8a498', '#d8d4c6', '#f6f3e8'] },
+  };
+  const paints = (id, picked) => {                           // picked: { skin, shirt, pants }, by name. whatever isn't there is as it is in their story
+    const of = kind => COLORS[kind][(picked || {})[kind]] || COLORS[kind][Cast[id].look[kind]];
+    return { wood: of('skin'), shirt: of('shirt'), pants: of('pants') };
+  };
+  // The cast (cast.js), each as a grown-up and as a child in the same colors
+  const cast = {};
+  for (const [id, { initials, look: { shorts } }] of Object.entries(Cast)) {
+    const { wood, shirt, pants } = paints(id), grown = { ...adult(wood, pants, ...shirt), id, initials };
+    cast[id] = { grown, child: version(grown, { ...kid(wood, ...shirt), pants, shorts, sleeves: false }) };
+  }
+  // The player wears what was picked for this saved game. The others are as they are in their stories
+  function dress() { for (const id in cast) for (const it of Object.values(cast[id])) Object.assign(it, paints(id, id === Save.me && Save.read('look')), { cache: {}, runner: null }); }
+  dress(); Save.watch(dress);
+  // Someone in other colors, at some age, to look at before they're picked
+  const model = (id, picked, age) => version(cast[id][age < Today.GROWN ? 'child' : 'grown'], { ...paints(id, picked), badges: [] });
+  const look = id => (Today.grown(id) ? cast[id].grown : cast[id].child), you = () => look(Save.me);      // at the age they are this year
   const running = look => look.runner || (look.runner = version(look, { run: true, swing: look.swing * 1.45 }));
 
   // phase: 0 to 1 through two steps, or 'stand', 'play0' to 'play2' (hands on the controls), 'cheer' (both arms up),
@@ -105,7 +128,7 @@ const Mannequin = (() => {
       r('#3a2415', i - 0.5, j - 0.5, 3, 3); r(color, i, j, 2, 2); r('#fff3b0', i, j, 1, 1);
     });
   }
-  return { draw, tense, player, you, running, adults, kids };      // player: who they are, for the scores. you(): how they look
+  return { draw, tense, COLORS, cast, dress, model, look, you, running, adults, kids };      // cast: who they are, for the scores. look(id), you(): how they look this year
 })();
 
 function shadow(g, x, y, r) {

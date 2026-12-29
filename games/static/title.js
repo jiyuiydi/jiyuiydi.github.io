@@ -5,7 +5,8 @@
 // Its pages:
 //   title     continue the saved game, if there is one, or start a new one
 //   stories   whose experience shall we play? each of Stories (story.js) is someone's
-//   sure      only if a new game would erase the saved one. nothing is erased before this
+//   look      the colors of their skin, shirt, and pants. they start as they are in the story
+//   sure      only if that story has been started: go on with it, or erase it and begin again. nothing is erased before this
 const Title = (() => {
   const W = 208, H = 160, SETW = 236, SETH = 214, ABOVE = 29, EACH = 3;     // the picture, the most room anything around it needs, how much of that is above it, and seconds per screen
   const LIGHT = '#f4f1e4', GOLD = '#ffcf5a', GRAY = '#8a86a8', CYAN = '#5ff0e0', PINK = '#ff5fa2';
@@ -99,21 +100,31 @@ const Title = (() => {
   function open() {
     let page = 'title', cursor = 0, chosen = null, time = 0, flick = 0.5, frame = -1, box = null, corner = null;       // flick: how much longer the channel is changing. box: where the picture is
     const first = Math.floor(Math.random() * SCREENS.length);
-    const saved = () => (Story.title() ? Story.title() + ', ' : '') + Today.year;
+    const saved = id => Stories[id].title + ', ' + Story.year(id), last = Save.last();
     const turn = (to, at = 0) => { page = to; cursor = at; flick = 0.25; Sound.hiss(0.2, 0.03); };
-    const begin = id => Engine.tune(() => Story.start(id));
+    const resume = id => Engine.tune(() => Story.go(id));
+    let picked = {}, model = null;                   // picked: the colors chosen so far, by name. model: who's wearing them
+    const age = id => Stories[id].year - Cast[id].born;
+    const wear = () => { model = Mannequin.model(chosen, picked, age(chosen)); };
+    const begin = () => { const { skin, shirt, pants } = Cast[chosen].look; picked = { skin, shirt, pants }; wear(); turn('look', 3); };
+    const color = (kind, y) => ({
+      text: kind.toUpperCase(), y, size: 1, kind, x: 78, w: W - 92,
+      by(n) { const names = Object.keys(Mannequin.COLORS[kind]); picked[kind] = names[(names.indexOf(picked[kind]) + n + names.length) % names.length]; wear(); Sound.tone(520, 700, 0.06, 0.03); },
+      pick() { this.by(1); },
+    });
     // What there is to choose on each page: { text, more, y, size, pick }
     const rows = () => ({
       title: () => {
-        const fresh = { text: 'NEW GAME', y: Story.now() ? 118 : 100, size: 2, pick: () => turn('stories') };
-        return Story.now() ? [{ text: 'CONTINUE', more: saved(), y: 88, size: 2, pick: () => Engine.tune(Story.go) }, fresh] : [fresh];
+        const fresh = { text: 'NEW GAME', y: last ? 118 : 100, size: 2, pick: () => turn('stories') };
+        return last ? [{ text: 'CONTINUE', more: saved(last), y: 88, size: 2, pick: () => resume(last) }, fresh] : [fresh];
       },
-      stories: () => Object.entries(Stories).map(([id, { title }], n) => ({ text: title, y: 54 + n * 14, size: 1, pick: () => { chosen = id; if (Story.now()) turn('sure'); else begin(id); } })),
-      sure: () => [{ text: 'KEEP MY SAVED GAME', y: 94, size: 1, pick: () => turn('title') }, { text: 'ERASE IT AND START NEW', y: 110, size: 1, pick: () => begin(chosen) }],
+      stories: () => Object.entries(Stories).map(([id, { title }], n) => ({ text: title, y: 50 + n * 12, size: 1, pick: () => { chosen = id; if (Save.has(id)) turn('sure'); else begin(); } })),
+      look: () => [color('skin', 48), color('shirt', 66), color('pants', 84), { text: 'START', y: 112, size: 2, x: 78, w: W - 92, pick: () => Engine.tune(() => Story.start(chosen, picked)) }],
+      sure: () => [{ text: 'CONTINUE THIS STORY', y: 94, size: 1, pick: () => resume(chosen) }, { text: 'ERASE IT AND START OVER', y: 110, size: 1, pick: begin }],
     })[page]();
-    const tall = it => it.size * 5 + 8 + (it.more ? 9 : 0);
-    const back = () => { if (page === 'sure') turn('stories'); else if (page === 'stories') turn('title', Story.now() ? 1 : 0); };
-    const pick = () => { Sound.tone(520, 1040, 0.12, 0.04); rows()[cursor].pick(); };
+    const tall = it => it.size * 5 + 8 + (it.more ? 9 : 0) + (it.by ? 2 : 0);
+    const back = () => { if (page === 'look' && Save.has(chosen)) turn('sure', 1); else if (page === 'sure' || page === 'look') turn('stories', Object.keys(Stories).indexOf(chosen)); else if (page === 'stories') turn('title', last ? 1 : 0); };
+    const pick = () => { const it = rows()[cursor]; if (!it.by) Sound.tone(520, 1040, 0.12, 0.04); it.pick(); };
     function on(n) { if (n !== cursor) Sound.tone(660, 660, 0.03, 0.02); cursor = n; }
 
     // Noise, gray and never the same twice. Less of it where there's something to read
@@ -140,12 +151,26 @@ const Title = (() => {
     }
     function choices(g) {
       rows().forEach((it, n) => {
-        const here = n === cursor, w = it.size === 2 ? Math.min(W - 12, Math.max(128, Font.width(it.more || '') + 12)) : W - 28, x = (W - w) / 2;
+        const here = n === cursor, w = it.w || it.size === 2 ? Math.min(W - 12, Math.max(128, Font.width(it.more || '') + 12)) : W - 28, x = it.x === undefined ? (W - w) / 2 : it.x;
         if (here) r(g, '#35509a', x, it.y - 4, w, tall(it)); else if (page === 'title') r(g, 'rgba(12,11,24,.93)', x, it.y - 4, w, tall(it));
-        Font.draw(g, it.text, W / 2, it.y, here ? '#ffffff' : '#b8b4d0', it.size, 0.5);
+        if (it.by) { swatch(g, it, here, x, w); return; }
+        Font.draw(g, it.text, x + w / 2, it.y, here ? '#ffffff' : '#b8b4d0', it.size, 0.5);
         if (it.more) Font.draw(g, it.more, W / 2, it.y + 13, here ? '#c8d4ff' : GRAY, 1, 0.5);
       });
     }
+    function swatch(g, { text, kind, y }, here, x, w) {      // which color it is, between two arrows
+      const [dark, mid, light] = Mannequin.COLORS[kind][picked[kind]], ink = here ? '#ffffff' : '#b8b4d0', at = x + 36, end = x + w - 9;
+      Font.draw(g, text, x + 5, y + 1, ink);
+      for (let i = 0; i < 4; i++) { r(g, ink, at + i, y + 3 - i, 1, i * 2 + 1); r(g, ink, end + 3 - i, y + 3 - i, 1, i * 2 + 1); }
+      r(g, '#05040c', at + 8, y - 2, 13, 11); r(g, mid, at + 9, y - 1, 11, 9); r(g, light, at + 9, y - 1, 11, 2); r(g, dark, at + 9, y + 6, 11, 2);
+      Font.draw(g, picked[kind], at + 26, y + 1, ink);
+    }
+    function person(g, id, mid) {                    // whose story it is, as they are when it starts
+      const { initials } = Cast[id], year = Story.year(id);
+      Mannequin.draw(g, shown[id] || (shown[id] = Mannequin.model(id, year && Save.peek(id, 'look'), age(id))), mid - 26, 152, Dir.down, 'stand');
+      Font.draw(g, initials, mid - 4, 125, LIGHT, 2); Font.draw(g, year ? 'SAVED IN ' + year : 'NOT STARTED YET', mid - 4, 141, year ? CYAN : GRAY);
+    }
+    const shown = {};
     function picture(g, x, y, w, h) {                // x, y, w, h: all of the glass. 0, 0 is the corner of the picture
       const mid = W / 2;
       fuzz(g, x, y, w, h);
@@ -158,10 +183,16 @@ const Title = (() => {
         if (page === 'stories') {
           Font.draw(g, 'WHOSE EXPERIENCE', mid, 14, GOLD, 2, 0.5); Font.draw(g, 'SHALL WE PLAY?', mid, 29, GOLD, 2, 0.5);
           choices(g);
-          Font.draw(g, 'SUBMIT YOUR OWN TO JIYUIYDI@GMAIL.COM', mid, 54 + rows().length * 14, '#6a6688', 1, 0.5);       // the last line of the menu, but not one to choose
+          Font.draw(g, 'SUBMIT YOUR OWN TO JIYUIYDI@GMAIL.COM', mid, 51 + rows().length * 12, '#6a6688', 1, 0.5);       // the last line of the menu, but not one to choose
+          person(g, Object.keys(Stories)[cursor], mid);
+        } else if (page === 'look') {
+          Font.draw(g, 'HOW WILL ' + Cast[chosen].initials + ' LOOK?', mid, 12, GOLD, 2, 0.5);
+          Mannequin.draw(g, model, 44, 126, calm.matches ? Dir.down : [1, 0, 3, 2][Math.floor(time / 1.2) % 4], 'stand', 0, 2);
+          choices(g);
+          Font.draw(g, Input.touch ? 'TAP THE ARROWS' : 'LEFT AND RIGHT TO CHANGE', mid, 146, GRAY, 1, 0.5);
         } else {
-          Font.draw(g, 'START OVER?', mid, 24, GOLD, 2, 0.5);
-          Font.draw(g, 'A NEW GAME ERASES THE ONE YOU SAVED:', mid, 50, LIGHT, 1, 0.5); Font.draw(g, saved(), mid, 64, CYAN, 1, 0.5);
+          Font.draw(g, 'YOU HAVE BEEN HERE', mid, 24, GOLD, 2, 0.5);
+          Font.draw(g, 'THIS STORY HAS A SAVED GAME:', mid, 50, LIGHT, 1, 0.5); Font.draw(g, saved(chosen), mid, 64, CYAN, 1, 0.5);
           choices(g);
         }
         corner = { x: W - 17, y: 4, w: 13, h: 13 };  // the way back, for a finger or a mouse
@@ -179,15 +210,19 @@ const Title = (() => {
         if (Input.hit('cancel')) { back(); return; }
         const list = rows(), by = Input.hit('up') ? -1 : Input.hit('down') ? 1 : 0;
         if (by) on((cursor + by + list.length) % list.length);
+        const way = Input.hit('left') ? -1 : Input.hit('right') ? 1 : 0;
+        if (way && list[cursor].by) list[cursor].by(way);
         if (Input.hit('action')) pick();
       },
       pointer(type, x, y) {
         if (!box || type === 'up') return;
         x -= box.x; y -= box.y;
         if (type === 'down' && page !== 'title' && corner && x >= corner.x - 4 && x < corner.x + 17 && y >= -4 && y < corner.y + 17) { back(); return; }
-        const n = rows().findIndex(it => x >= 20 && x < W - 20 && y >= it.y - 4 && y < it.y - 4 + tall(it));
+        const n = rows().findIndex(it => x >= (it.x || 20) && x < (it.x ? it.x + it.w : W - 20) && y >= it.y - 4 && y < it.y - 4 + tall(it));
         if (n < 0) return;
-        on(n); if (type === 'down') pick();
+        on(n);
+        const it = rows()[n];
+        if (type === 'down') { if (it.by) it.by(x < it.x + it.w / 2 + 16 ? -1 : 1); else pick(); }
       },
       draw(g, w, h) {
         const x = Math.floor((w - W) / 2), y = Math.floor((h - SETH) / 2) + ABOVE, on = SCREENS[(first + Math.floor(time / EACH)) % SCREENS.length];
