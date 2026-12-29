@@ -20,15 +20,15 @@
 //   over(g, time)   optional, drawn over everything, such as darkness
 // })
 const Places = {};
-const Today = { year: 1982 };                        // the story will move it along. for now it stays put
 const DOOR = { w: 24, h: 58 };                       // a doorway in pixels. a grown-up is 48 tall
 
 function Place(def) {
-  const TILE_TIME = 0.23;
+  const TILE_TIME = def.indoors ? 0.23 : 0.14;       // seconds a step takes. outdoors the player runs
   const { HALF_W, HALF_H, at } = Iso;
   const player = { x: 0, y: 0, px: 0, py: 0, dir: 1, steps: 0 }, goat = { x: 0, y: 0, px: 0, py: 0, hops: 0 };   // px, py: the tile being left
   let t = 1, walking = false, route = [], then = null, time = 0, message = null, camera = [0, 0], floor = null;
   let staring = { at: null, since: 0 }, bubble = null;       // at: the game straight ahead. bubble: where the thought is, to tap
+  let leap = null;                                   // GOAT on its way into the player's life: { from: [x, y, z], t }
   let flying = [], proud = 0, bag = null;            // mementos on their way to the player, how much longer to be happy about one, and where the bag is
 
   const blocked = new Set();
@@ -42,7 +42,7 @@ function Place(def) {
     Object.assign(player, { x, y, px: x, py: y, dir });
     const gx = x - Dir.dx[dir], gy = y - Dir.dy[dir], fits = canStand(gx, gy) || def.exits.some(e => e.x === gx && e.y === gy && !e.door);
     goat.x = goat.px = fits ? gx : x; goat.y = goat.py = fits ? gy : y;
-    t = 1; walking = false; route = []; then = null; message = null; staring = { at: null, since: 0 }; flying = []; proud = 0;
+    t = 1; walking = false; route = []; then = null; message = null; leap = null; staring = { at: null, since: 0 }; flying = []; proud = 0;
     Engine.set(place);
   }
   // Mementos fly from (x, y, z) up and over to the player, one after another
@@ -59,6 +59,34 @@ function Place(def) {
     flying = flying.filter(f => f.t < 1);
   }
   function say(text) { message = { text, left: 1.5 + text.length * 0.06 }; }
+  // GOAT talks like a computer in an old movie: green, and one letter at a time
+  const TYPING = 14;                                 // letters a second
+  function talk(text) { message = { text, goat: true, age: 0, left: 2.5 + text.length * (0.06 + 1 / TYPING) }; }
+  function type(dt) {
+    const before = Math.floor(message.age * TYPING), now = Math.floor((message.age += dt) * TYPING);
+    if (now !== before && now <= message.text.length && message.text[now - 1] !== ' ') Sound.tone(880, 880, 0.03, 0.02, 'square');
+  }
+
+  // GOAT leaps from (x, y, z), over to the floor beside the player, and stays for good
+  function meetGoat(x, y, z) {
+    if (Goat.met || leap) return;
+    const side = [1, 3, 2].map(n => (player.dir + n) % 4).find(n => canStand(player.x + Dir.dx[n], player.y + Dir.dy[n]));
+    goat.x = goat.px = player.x + (side === undefined ? 0 : Dir.dx[side]); goat.y = goat.py = player.y + (side === undefined ? 0 : Dir.dy[side]);
+    leap = { from: [x, y, z], t: 0 }; message = null;
+    Sound.hiss(0.35, 0.05); Sound.tone(200, 1100, 0.5, 0.05, 'triangle');
+  }
+  function leaping(dt) {
+    leap.t += dt / 1.2;
+    if (leap.t < 1) return;
+    leap = null; Goat.meet();
+    Sound.tone(180, 90, 0.12, 0.08); talk('I\'M COMING WITH YOU.');
+  }
+  function drawLeap(g) {
+    const k = Math.min(1, leap.t), [fx, fy, z] = leap.from, x = fx + (goat.x + 0.5 - fx) * k, y = fy + (goat.y + 0.5 - fy) * k, high = z * (1 - k) + Math.sin(k * Math.PI) * 46, [sx, sy] = at(x, y).map(Math.round), spins = k * 5;
+    Goat.draw(g, sx, sy, Math.floor(spins), k < 1 ? spins % 1 : 1, time, high);
+    const [bx, by] = at(fx, fy, z);                  // it leaves a little static behind
+    for (let n = 0; n < 34 * (1 - k); n++) { const v = 90 + Math.random() * 165 | 0, near = n % 2; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(Math.round((near ? bx : sx) + (Math.random() - 0.5) * 22), Math.round((near ? by - 4 : sy - high - 9) + (Math.random() - 0.5) * 22), 2, 1); }
+  }
 
   function step(dir) {
     player.dir = dir;
@@ -94,6 +122,8 @@ function Place(def) {
   function update(dt) {
     idle(dt); fly(dt);
     if (Input.hit('cancel')) { Engine.pause(); return; }
+    if (leap) { leaping(dt); return; }
+    if (message && message.goat) type(dt);
     if (Input.hit('bag') && Inventory.any()) { Inventory.open(); return; }
     if (message && (message.left -= dt) <= 0) message = null;
     if (Input.direction()) { route = []; then = null; }
@@ -137,7 +167,7 @@ function Place(def) {
   }
 
   function pointer(type, sx, sy, id, buttons) {
-    if (type !== 'down') return;
+    if (type !== 'down' || leap) return;
     if (thought() && (buttons === 2 || bubble && sx >= bubble.x && sx < bubble.x + bubble.w && sy >= bubble.y && sy < bubble.y + bubble.h)) { ponder(); return; }
     if (bag && sx >= bag.x && sx < bag.x + bag.w && sy >= bag.y && sy < bag.y + bag.h) { Inventory.open(); return; }
     sx -= camera[0]; sy -= camera[1];
@@ -192,7 +222,7 @@ function Place(def) {
   }
 
   function drawThought(g, game, x, y, W) {           // a little see-through bubble just over the player's head
-    const key = Input.touch ? 0 : 9, text = Thoughts.about(game), w = Font.width(text) + 6 + key, h = 9, [px, py] = at(x, y, 50).map(Math.round), k = Math.min(1, (staring.since - SOON) / 0.2);
+    const key = Input.touch ? 0 : 9, text = Thoughts.about(game), w = Font.width(text) + 6 + key, h = 9, [px, py] = at(x, y, Mannequin.you().size < 1 ? 39 : 50).map(Math.round), k = Math.min(1, (staring.since - SOON) / 0.2);
     const left = Math.max(3 - camera[0], Math.min(W - w - 3 - camera[0], px - 5)), top = py - h - 3;
     bubble = { x: left + camera[0] - 5, y: top + camera[1] - 8, w: w + 10, h: h + 16 };       // more than it looks, for fingers
     g.fillStyle = 'rgba(255,255,255,.65)';           // no two of these overlap, or it would show
@@ -207,9 +237,16 @@ function Place(def) {
   function drawMessage(g, W, H) {
     const lines = Font.wrap(message.text, Math.min(W - 32, 200)), w = Math.max(...lines.map(l => Font.width(l))) + 16, h = lines.length * 9 + 11;
     const x = Math.round((W - w) / 2), y = H - h - 14;
-    g.fillStyle = '#f4f1e4'; g.fillRect(x - 1, y - 1, w + 2, h + 2);
-    g.fillStyle = '#101018'; g.fillRect(x, y, w, h);
-    lines.forEach((l, i) => Font.draw(g, l, x + 8, y + 8 + i * 9, '#f4f1e4'));
+    g.fillStyle = message.goat ? '#48e060' : '#f4f1e4'; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle = message.goat ? '#06140a' : '#101018'; g.fillRect(x, y, w, h);
+    let left = message.goat ? Math.floor(message.age * TYPING) : Infinity;
+    lines.forEach((l, i) => {
+      if (left < 0) return;
+      const shown = l.slice(0, left), at = y + 8 + i * 9;
+      Font.draw(g, shown, x + 8, at, message.goat ? '#48e060' : '#f4f1e4');
+      if (message.goat && (left < l.length || i === lines.length - 1) && Math.floor(time * 4) % 2) g.fillRect(x + 9 + (shown ? Font.width(shown) + 1 : 0), at, 3, 5);      // the cursor
+      left -= l.length + 1;
+    });
   }
 
   function drawYear(g, W) {                          // across from the pixels, and the same height
@@ -253,12 +290,12 @@ function Place(def) {
       ...def.solids, ...(def.moving ? def.moving(time) : []),
       ...doors.filter(d => People.usesDoor(place, d)).map(openDoor),
       ...People.inside(place).map(k => person(k.x, k.y, k.draw, k.near)),
-      person(gx, gy, (to, sx, sy) => Goat.draw(to, sx, sy, goat.hops, k, time)),
-      person(x, y, (to, sx, sy) => Mannequin.draw(to, Mannequin.player, sx, sy, player.dir, walking ? (player.steps + k) / 2 : Engine.top() === place ? proud ? 'cheer' : 'stand' : 'play' + Math.floor(time * 7) % 3)),
+      ...(leap ? [{ x0: goat.x + 0.2, y0: goat.y + 0.2, x1: goat.x + 0.8, y1: goat.y + 0.8, draw: drawLeap }] : Goat.met ? [person(gx, gy, (to, sx, sy) => Goat.draw(to, sx, sy, goat.hops, k, time))] : []),
+      person(x, y, (to, sx, sy) => Mannequin.draw(to, walking && !def.indoors ? Mannequin.running(Mannequin.you()) : Mannequin.you(), sx, sy, player.dir, walking ? (player.steps + k) / (def.indoors ? 2 : 2.5) : Engine.top() === place ? proud ? 'cheer' : 'stand' : 'play' + Math.floor(time * 7) % 3)),
     ]);
     if (def.over) def.over(g, time, camera, W, H);
     drawFlying(g, x, y);
-    const thing = !walking && !message && !flying.length && Engine.top() === place && inFront(def.things);
+    const thing = !walking && !message && !leap && !flying.length && Engine.top() === place && inFront(def.things);
     if (thing) drawPrompt(g, thing);
     bubble = null;
     if (thought() && Engine.top() === place) drawThought(g, thought(), x, y, W);
@@ -270,7 +307,7 @@ function Place(def) {
   }
 
   const place = {
-    enter, say, receive, update, idle, pointer, draw, player, goat, canStand, findWay, doors,
+    enter, say, talk, receive, meetGoat, update, idle, pointer, draw, player, goat, canStand, findWay, doors,
     w: def.w, d: def.d, exits: def.exits, machines: def.machines || [], indoors: def.indoors,
     pixel: Pixels.scale,
   };

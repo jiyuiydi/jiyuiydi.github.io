@@ -19,10 +19,16 @@ const Mannequin = (() => {
   const kid = (wood, ...shirt) => ({ size: 0.68, thick: 1.15, swing: 1.3, wood, shirt, head: [41.5, 45.5, 5.2, 6] });
   const pants = [[JEANS], [BROWN, true], [KHAKI, true], [JEANS], [BLACK], [GREY, true], [JEANS, true], [OLIVE], [KHAKI], [JEANS, true]];
   const kids = [
-    kid(OAK, '#a83238', '#e0484c', '#ff8a80'), kid(WALNUT, '#b8862e', '#f0b83c', '#ffe08a'), kid(BIRCH, '#2f5fa8', '#4a8ae0', '#9cc8ff'), kid(CHERRY, '#2f7a4a', '#48b068', '#9ce0a0'),
+    kid(OAK, '#5a7a1c', '#8cb42c', '#c4e070'), kid(WALNUT, '#b8862e', '#f0b83c', '#ffe08a'), kid(BIRCH, '#2f5fa8', '#4a8ae0', '#9cc8ff'), kid(CHERRY, '#2f7a4a', '#48b068', '#9ce0a0'),
     kid(WALNUT, '#8a3a90', '#c45ac8', '#eca0ec'), kid(OAK, '#1f7f86', '#38b8b8', '#98e8e0'), kid(BIRCH, '#b85424', '#f08040', '#ffc090'), kid(CHERRY, '#b8b4c0', '#e8e4ec', '#ffffff'),
     kid(OAK, '#4a4a90', '#7070c8', '#b0b0f0'), kid(WALNUT, '#b03a70', '#f060a0', '#ffa8cc'),
   ].map((look, i) => ({ ...look, pants: pants[i][0], shorts: pants[i][1], initials: ['MAX', 'KAT', 'BEN', 'LEO', 'ZOE', 'GUS', 'TED', 'DOT', 'PIP', 'IVY'][i] }));
+
+  // Another version of someone. Whatever isn't changed stays shared, such as their initials and badges, even when those change later
+  const version = (look, changes) => Object.assign(Object.create(look), { cache: {}, runner: null }, changes);
+  const GROWN = 1990, child = version(player, { ...kid(OAK, ...player.shirt), pants: JEANS, shorts: true, sleeves: false });
+  const you = () => (Today.year < GROWN ? child : player);          // the player, at the age they are this year
+  const running = look => look.runner || (look.runner = version(look, { run: true, swing: look.swing * 1.45 }));
 
   // phase: 0 to 1 through two steps, or 'stand', 'play0' to 'play2' (hands on the controls), 'cheer' (both arms up),
   // 'groan' (both hands on the head), 'pump0' and 'pump1' (a fist in the air), 'yes0' and 'yes1' (a fist pulled down to the hip).
@@ -37,7 +43,8 @@ const Mannequin = (() => {
       const hip = [0, side * 2.8, 20], knee = limb(hip, 10, thigh), ankle = limb(knee, 9, thigh - bend);
       return { hip, knee, ankle, toe: [ankle[0] + 4, ankle[1], ankle[2] - 0.5 + (bend > 0.5 ? -1 : 0)] };
     });
-    const n = look.size, lift = 1.5 / n - Math.min(...legs.map(l => Math.min(l.ankle[2], l.toe[2]))), up = p => [p[0] * n, p[1] * n, (p[2] + lift) * n];
+    const n = look.size, run = look.run && moving, air = run ? 2.5 * Math.abs(Math.sin(a)) : 0, lift = air + 1.5 / n - Math.min(...legs.map(l => Math.min(l.ankle[2], l.toe[2])));
+    const up = p => [(p[0] + (run ? Math.max(0, p[2] - 20) * 0.2 : 0)) * n, p[1] * n, (p[2] + lift) * n];      // someone running leans into it, and leaves the ground
     const { shirt, pants, wood } = look, add = (from, to, r0, r1, color = wood) => parts.push({ from: up(from), to: up(to), r0: r0 * n * look.thick, r1: r1 * n * look.thick, color });
     for (const l of legs) { add(l.hip, l.knee, 2.7, 2.2, pants); add(l.knee, l.ankle, 2.2, look.shorts ? 1.5 : 1.8, look.shorts ? wood : pants); add(l.ankle, l.toe, 1.7, 1.4); }
     add([0, -1.5, 21], [0, 1.5, 21], 3, 3, pants);
@@ -51,7 +58,7 @@ const Mannequin = (() => {
       const s = a + (side > 0 ? 0 : Math.PI), swing = 0.55 * look.swing * Math.sin(s) * moving, shoulder = [0, side * 6, 32.5];
       const jab = phase === (side < 0 ? 'play1' : 'play2') ? 0.35 : 0;
       const alone = side === arm && ONE_ARM[phase], out = alone ? side * 3.5 : phase === 'groan' ? side * 4 : 0;             // held away from the body, to be seen past the head
-      const [upper, lower] = alone ? alone : phase === 'cheer' ? [2.6, 2.9] : phase === 'groan' ? [2, 3.9] : String(phase).startsWith('play') ? [0.8 - jab, 1.5 + jab] : [swing, swing + 0.15 + 0.35 * moving];
+      const [upper, lower] = alone ? alone : phase === 'cheer' ? [2.6, 2.9] : phase === 'groan' ? [2, 3.9] : String(phase).startsWith('play') ? [0.8 - jab, 1.5 + jab] : [swing, swing + 0.15 + (run ? 1.35 : 0.35 * moving)];
       const elbow = limb(shoulder, 8, upper, out), hand = limb(elbow, 7, lower, phase === 'groan' ? -out : out / 2);
       add(shoulder, elbow, 2, 1.6, shirt); add(elbow, hand, 1.7, 1.4, look.sleeves ? shirt : wood); add(hand, limb(hand, 1.5, lower + 0.15), 1.8, 1.4);
     });
@@ -97,7 +104,7 @@ const Mannequin = (() => {
       r('#3a2415', i - 0.5, j - 0.5, 3, 3); r(color, i, j, 2, 2); r('#fff3b0', i, j, 1, 1);
     });
   }
-  return { draw, player, adults, kids };
+  return { draw, player, you, running, adults, kids };      // player: who they are, for the scores. you(): how they look
 })();
 
 function shadow(g, x, y, r) {
@@ -114,7 +121,12 @@ function outlined(c, color) {                        // a copy with a one pixel 
 }
 
 // GOAT hops along behind. Each hop spins it into the next form. Standing still, it keeps the one it has.
+// It isn't there until the player meets it in the bedroom (places/home.js). That's saved in the browser, where that's allowed.
 const Goat = (() => {
+  const KEY = 'static.goat';
+  let met = false;
+  try { met = localStorage.getItem(KEY) === 'met'; } catch (e) { }
+  function meet() { met = true; try { localStorage.setItem(KEY, 'met'); } catch (e) { } }
   const SIZE = 18;
   const form = paint => {
     const c = makeCanvas(SIZE, SIZE), g = c.getContext('2d');
@@ -131,14 +143,14 @@ const Goat = (() => {
     form(r => { r('#8d8a94', 2, 2, 14, 12); r('#b9b6c0', 2, 2, 14, 1); r('#e8a53c', 4, 4, 10, 8); r('#5f5c68', 4, 14, 10, 2); for (let x = 5; x < 14; x += 2) r('#e8c860', x, 14, 1, 2); }),   // cartridge
     form(r => { round(r, '#c9d4e8', 9, 9, 8); r('#f2b8d8', 3, 4, 4, 2); r('#b8f0d0', 11, 12, 4, 2); r('#fff', 4, 13, 3, 1); r('#8fb8f0', 11, 3, 3, 2); round(r, '#7d88a8', 9, 13, 2); }),      // CD-ROM
   ];
-  function draw(g, x, y, hops, k, time) {
+  function draw(g, x, y, hops, k, time, high = 0) {  // high: off the ground, on top of the hop
     const spin = Math.max(0.15, Math.abs(Math.cos(k * Math.PI))), art = forms[(k < 0.5 ? hops + forms.length - 1 : hops) % forms.length];
-    const w = Math.round(SIZE * spin), up = Math.round(Math.sin(k * Math.PI) * 9), h = SIZE + (k < 1 ? 0 : Math.round(Math.sin(time * 3) * 0.6));
+    const w = Math.round(SIZE * spin), up = Math.round(Math.sin(k * Math.PI) * 9) + Math.round(high), h = SIZE + (k < 1 ? 0 : Math.round(Math.sin(time * 3) * 0.6));
     shadow(g, x, y, 6);
     for (let j = 0; j < h; j++) {                    // a soft body: every row sways a little on its own
       const sway = Math.round(Math.sin(time * 5 + j * 0.45) * 0.8);
       g.drawImage(art, 0, Math.floor(j * SIZE / h), SIZE, 1, x - (w >> 1) + sway, y - h - up + j + 1, w, 1);
     }
   }
-  return { draw };
+  return { draw, meet, get met() { return met; } };
 })();

@@ -87,11 +87,10 @@
         house(20, 0, 5, 3, 22, 1, '#d8b0a8', '#b08880', '#5f7a5a', '#4c6448'), tree(26, 0), tree(28, 2), hedge(0, 11, w, 1),
       ],
       things: [
-        { x: 4, y: 2, dir: 3, label: 'HOME', act: nothing('HOME. NOTHING TO DO IN THERE YET.') },
         ...[13, 22].map(x => ({ x, y: 2, dir: 3, label: 'KNOCK', act: nothing('NOBODY ANSWERS.') })),
       ],
       doors: [13, 22].map(x => ({ x, y: 2, dir: 3, inside: '#e0aa5a' })),
-      exits: [4, 5, 6, 7, 8, 9, 10].map(y => ({ x: w, y, dir: 0, to: 'mainStreet', at: [2, y + 3, 0] })),
+      exits: [{ x: 4, y: 2, dir: 3, to: 'home', at: [5, 8, 3], door: true }, ...[4, 5, 6, 7, 8, 9, 10].map(y => ({ x: w, y, dir: 0, to: 'mainStreet', at: [2, y + 3, 0] }))],
     });
   }
 
@@ -112,11 +111,12 @@
       for (const x of [6, 58]) pane(p, x, h - 48, 16, 26, '#efe6cf');
       door(p, 28, h, '#4f7f6a');
     });
-    const arcade = shop(14, 6, 128, '#3d3566', '#292447', (p, w, h) => {
+    const arcadeSaying = sign => shop(14, 6, 128, '#3d3566', '#292447', (p, w, h) => {
       p.fillStyle = '#4a4180'; for (let j = 6; j < 58; j += 8) p.fillRect(0, j, w, 2);
-      p.fillStyle = '#17132c'; p.fillRect(6, 16, w - 12, 28);
-      p.fillStyle = '#ff5fa2'; p.fillRect(6, 16, w - 12, 2); p.fillRect(6, 42, w - 12, 2); p.fillRect(6, 16, 2, 28); p.fillRect(w - 8, 16, 2, 28);
-      Font.draw(p, 'ARCADE', w / 2, 25, '#5ff0e0', 2, 0.5);
+      p.fillStyle = '#17132c'; p.fillRect(3, 16, w - 6, 28);
+      p.fillStyle = '#ff5fa2'; p.fillRect(3, 16, w - 6, 2); p.fillRect(3, 42, w - 6, 2); p.fillRect(3, 16, 2, 28); p.fillRect(w - 5, 16, 2, 28);
+      const lines = sign.split('/');               // | 1: the wall slopes at every other pixel, and this puts that between the dots of a letter
+      lines.forEach((line, i) => Font.draw(p, line, Math.round((w - Font.width(line, 2)) / 2) | 1, lines.length > 1 ? 19 + i * 12 : 25, '#5ff0e0', 2));
       for (let i = 0; i < w; i += 8) { p.fillStyle = i % 16 ? '#5ff0e0' : '#ff5fa2'; p.fillRect(i, 57, 8, 6); p.fillRect(i + 1, 63, 6, 1); }
       for (const [x, k] of [[5, 34], [73, 18]]) {
         p.fillStyle = '#17132c'; p.fillRect(x, h - 54, k, 42); p.fillStyle = '#2a2550'; p.fillRect(x + 1, h - 53, k - 2, 40);
@@ -125,6 +125,7 @@
       door(p, 44, h, '#ff5fa2');
       p.fillStyle = '#2a2550'; p.fillRect(49, h - 51, 14, 20);
     });
+    const saying = {}, arcade = { ...arcadeSaying(Today.sign()), draw(g) { const sign = Today.sign(); (saying[sign] = saying[sign] || arcadeSaying(sign)).draw(g); } };      // the words change with the year
     Places.mainStreet = Place({
       w, d, pad: 24, back: GRASS, fade: { from: 3, to: -6 },
       ground: groundOf(w, d, 24, kind),

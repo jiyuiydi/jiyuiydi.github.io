@@ -1,9 +1,9 @@
 'use strict';
-// What the player has kept. Mementos are for decorating the bedroom, once there is one.
+// What the player has kept. Mementos stand on the shelf in the bedroom, see places/home.js.
 //
 //   Mementos['its-id'] = { name, from, says, colors, picture }   what there is to find. picture is 8 x 8, a dot is clear, a letter is one of the colors
 //   Inventory.add(id, page)    keeps one. page: optional, anything worth remembering about this one. finding another adds its page to the first
-//   Inventory.any(), has(id), pages(id)
+//   Inventory.any(), all(), has(id), pages(id)    all: the ids, oldest first
 //   Inventory.icon(g, x, y)    the bag, as { x, y, w, h } to tap, or null while there's nothing in it
 //   Inventory.open()           look inside
 // It's saved in the browser, where that's allowed.
@@ -58,9 +58,9 @@ const Inventory = (() => {
           Font.draw(g, it.from, x + 50, top + 12, '#8a7c68');
           Font.draw(g, pages.length > 1 ? 'WRITTEN ' + pages.length + ' TIMES' : it.says, x + 50, top + 21, '#8a7c68');
         });
-        Font.draw(g, 'FOR YOUR BEDROOM, ONE DAY.', W / 2, y + h - 14, '#8a7c68', 1, 0.5);
+        Font.draw(g, 'THEY LOOK GOOD ON YOUR BEDROOM SHELF.', W / 2, y + h - 14, '#8a7c68', 1, 0.5);
       },
     });
   }
-  return { add, any: () => shown().length > 0, has: id => !!find(id), pages: id => (find(id) || { pages: [] }).pages, picture, icon, open, landed: () => { bump = performance.now(); } };
+  return { add, any: () => shown().length > 0, all: () => shown().map(k => k.id), has: id => !!find(id), pages: id => (find(id) || { pages: [] }).pages, picture, icon, open, landed: () => { bump = performance.now(); } };
 })();
