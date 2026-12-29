@@ -96,7 +96,7 @@
 
   // ---- main street: shops on the west side, road along y ----
   {
-    const w = 14, d = 22;
+    const w = 14, d = 31;
     const kind = (x, y) => x < 4 ? (y >= 8 && y <= 12 ? ['road', y === 10 ? 'x' : ''] : y === 7 || y === 13 ? ['walk'] : ['grass'])
       : x < 6 || x === 11 || x === 12 ? ['walk'] : x < 11 ? ['road', x === 8 ? 'y' : ''] : ['grass'];
 
@@ -111,12 +111,15 @@
       for (const x of [6, 58]) pane(p, x, h - 48, 16, 26, '#efe6cf');
       door(p, 28, h, '#4f7f6a');
     });
+    const words = (p, sign, w, color) => {
+      const lines = sign.split('/');               // | 1: the wall slopes at every other pixel, and this puts that between the dots of a letter
+      lines.forEach((line, i) => Font.draw(p, line, Math.round((w - Font.width(line, 2)) / 2) | 1, lines.length > 1 ? 19 + i * 12 : 25, color, 2));
+    };
     const arcadeSaying = sign => shop(14, 6, 128, '#3d3566', '#292447', (p, w, h) => {
       p.fillStyle = '#4a4180'; for (let j = 6; j < 58; j += 8) p.fillRect(0, j, w, 2);
       p.fillStyle = '#17132c'; p.fillRect(3, 16, w - 6, 28);
       p.fillStyle = '#ff5fa2'; p.fillRect(3, 16, w - 6, 2); p.fillRect(3, 42, w - 6, 2); p.fillRect(3, 16, 2, 28); p.fillRect(w - 5, 16, 2, 28);
-      const lines = sign.split('/');               // | 1: the wall slopes at every other pixel, and this puts that between the dots of a letter
-      lines.forEach((line, i) => Font.draw(p, line, Math.round((w - Font.width(line, 2)) / 2) | 1, lines.length > 1 ? 19 + i * 12 : 25, '#5ff0e0', 2));
+      words(p, sign, w, '#5ff0e0');
       for (let i = 0; i < w; i += 8) { p.fillStyle = i % 16 ? '#5ff0e0' : '#ff5fa2'; p.fillRect(i, 57, 8, 6); p.fillRect(i + 1, 63, 6, 1); }
       for (const [x, k] of [[5, 34], [73, 18]]) {
         p.fillStyle = '#17132c'; p.fillRect(x, h - 54, k, 42); p.fillStyle = '#2a2550'; p.fillRect(x + 1, h - 53, k - 2, 40);
@@ -125,17 +128,39 @@
       door(p, 44, h, '#ff5fa2');
       p.fillStyle = '#2a2550'; p.fillRect(49, h - 51, 14, 20);
     });
-    const saying = {}, arcade = { ...arcadeSaying(Today.sign()), draw(g) { const sign = Today.sign(); (saying[sign] = saying[sign] || arcadeSaying(sign)).draw(g); } };      // the words change with the year
+    const storeSaying = sign => shop(14, 6, 128, '#f0b0cc', '#b87898', (p, w, h) => {      // the same building in new clothes
+      const r = (c, x, y, k, j) => { p.fillStyle = c; p.fillRect(x, y, k, j); };
+      for (let j = 8; j < h; j += 14) for (let i = j % 28 ? 4 : 14; i < w; i += 20) r('#f8c8dc', i, j, 6, 2);
+      r('#ffffff', 2, 15, w - 4, 30); r('#7a5ad8', 3, 16, w - 6, 28); words(p, sign, w, '#ffe08a');
+      for (let i = 0; i < w; i += 8) { r(i % 16 ? '#ffffff' : '#38b8b8', i, 56, 8, 9); r(i % 16 ? '#d8d4e0' : '#258a8a', i, 63, 8, 2); }      // an awning
+      for (const [x, k, shirt, skirt] of [[5, 34, '#ffcf5a', '#ff5fa2'], [73, 18, '#38b8b8', '#7a5ad8']]) {
+        r('#ffffff', x, h - 54, k, 42); r('#7fb4cf', x + 1, h - 53, k - 2, 40); r('#b9dcea', x + 1, h - 53, (k >> 1) - 1, 16);
+        for (let m = x + 9; m < x + k; m += 16) { r('#e4ddd0', m - 2, h - 46, 4, 5); r(shirt, m - 5, h - 40, 10, 9); r(skirt, m - 3, h - 31, 6, 4); r(skirt, m - 5, h - 27, 10, 6); r('#e4ddd0', m - 2, h - 21, 1, 7); r('#e4ddd0', m + 1, h - 21, 1, 7); }
+      }
+      door(p, 44, h, '#7a5ad8'); r('#b9dcea', 49, h - 51, 14, 20);
+    });
+    const FRONT = { 'clothing store': storeSaying }, fronts = {}, front = () => { const { use, sign } = Today.world.buildings.arcade; return fronts[use + sign] = fronts[use + sign] || (FRONT[use] || arcadeSaying)(sign); };
+    const arcade = { ...front(), draw(g) { front().draw(g); } };      // it changes with the years
+    const warehouse = shop(22, 7, 104, '#8a98a4', '#5a6670', (p, w, h) => {
+      const r = (c, x, y, k, j) => { p.fillStyle = c; p.fillRect(x, y, k, j); };
+      for (let i = 0; i < w; i += 6) { r('#98a6b2', i, 0, 3, h); r('#74818c', i + 5, 0, 1, h); }
+      r('#3a4048', 6, 10, w - 12, 19); r('#d8b83a', 7, 11, w - 14, 17); Font.draw(p, 'WAREHOUSE', w / 2 | 1, 15, '#23262c', 2, 0.5);
+      r('#3a4048', 70, h - 62, 38, 62); for (let j = h - 60; j < h; j += 5) { r('#b8bcc4', 72, j, 34, 4); r('#8a9098', 72, j + 3, 34, 1); }                    // the big door, for trucks
+      for (let i = 0; i < 38; i++) r((i >> 2) % 2 ? '#d8b83a' : '#23262c', 70 + i, h - 66, 1, 4);
+      pane(p, 12, h - 50, 20, 16, '#4a5058'); r('#a06a48', 36, 36, 2, 14); r('#a06a48', 100, 30, 1, 9);
+      door(p, 44, h, '#5a6a7a');
+    });
     Places.mainStreet = Place({
       w, d, pad: 24, back: GRASS, fade: { from: 3, to: -6 },
       ground: groundOf(w, d, 24, kind),
       open: (x, y) => x >= 4 || x >= 2 && y >= 7 && y <= 13,      // the side road goes a little way back between the shops
-      solids: [studio, arcade, barricade(4, 0, 9, 1), barricade(4, 21, 9, 1), hedge(13, 0, 1, 22)],
+      solids: [studio, arcade, warehouse, barricade(4, 0, 9, 1), barricade(4, d - 1, 9, 1), hedge(13, 0, 1, d)],
       things: [],
       doors: [{ x: 3, y: 16, dir: 2, inside: '#1c1838' }, { x: 3, y: 3, dir: 2, inside: '#e8dcb4' }],
       exits: [
         { x: 3, y: 16, dir: 2, to: 'arcade', at: [14, 6, 2], door: true },
         { x: 3, y: 3, dir: 2, to: 'studio', at: [12, 5, 2], door: true },
+        { x: 3, y: 25, dir: 2, to: 'warehouse', at: [16, 6, 2], door: true },
         ...[7, 8, 9, 10, 11, 12, 13].map(y => ({ x: 1, y, dir: 2, to: 'residential', at: [30, y - 3, 2] })),
       ],
     });

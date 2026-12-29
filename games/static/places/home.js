@@ -1,5 +1,5 @@
 'use strict';
-// Where the player lives: a living room, with the calendar that sets the year, and a bedroom, with a PC and a shelf for mementos.
+// Where the player lives: a living room, with the calendar that sets the year, and a bedroom, with a PC, a journal, and a shelf for mementos.
 (() => {
   const { at, flat, faceX, faceY, box, solid } = Iso;
   const WALL = 86, W = 11, D = 9, DOOR_X = 5, BED_Y = 4, CAL_X = 2;      // the living room, its front door, and the way to the bedroom
@@ -56,7 +56,7 @@
           if (!down) r(g, '#a8a498', x + b.x, y + b.y + 2, b.w, b.h);
           r(g, can ? '#35509a' : '#c0bcc8', x + b.x, y + b.y + down, b.w, b.h); Font.draw(g, (b.by < 0 ? '-' : '+') + Math.abs(b.by), x + b.x + b.w / 2, y + b.y + 10 + down, '#ffffff', 1, 0.5);
         }
-        Font.draw(g, 'IN TOWN: ' + Today.sign().replace('/', ' '), mid, y + 82, '#c83a3a', 1, 0.5);
+        Font.draw(g, 'IN TOWN: ' + Today.world.buildings.arcade.sign.replace('/', ' '), mid, y + 82, '#c83a3a', 1, 0.5);
         Font.draw(g, Input.touch ? 'TAP OUTSIDE WHEN DONE' : 'ARROWS TO CHANGE, Z WHEN DONE', mid, y + 97, '#8a8698', 1, 0.5);
       },
     });
@@ -147,8 +147,11 @@
     for (let y = 1.15; y < 2.8; y += 0.56) flat(g, 1.08, y, 2.92, y + 0.14, 18, '#f0c060'); flat(g, 1.08, 1.15, 2.92, 1.3, 18, '#f4f1e4');
     box(g, 1.05, 2.82, 2.95, 2.97, 0, 20, WOOD);
   });
-  const night = solid(3, 0, 1, 1, 42, g => {         // the nightstand, with a clock
-    box(g, 3.2, 0.1, 3.9, 0.8, 0, 17, WOOD); faceY(g, 3.3, 3.8, 0.8, 9, 5, (p, w, h) => { r(p, '#bc8450', 0, 0, w, h); r(p, '#f0d070', w / 2 - 1, 2, 2, 1); });
+  const night = solid(3, 0, 2, 1, 42, g => {         // the nightstand, with a clock and the journal
+    box(g, 3.2, 0.1, 4.85, 0.8, 0, 17, WOOD); for (const x of [3.3, 4.1]) faceY(g, x, x + 0.65, 0.8, 9, 5, (p, w, h) => { r(p, '#bc8450', 0, 0, w, h); r(p, '#f0d070', w / 2 - 1, 2, 2, 1); });
+    flat(g, 4, 0.18, 4.76, 0.72, 17, '#7a3040'); box(g, 4.04, 0.2, 4.72, 0.68, 17, 19, { top: '#f8f0dc', x: '#d8ccb0', y: '#e4d8bc' });      // open, with a pen and a red ribbon
+    flat(g, 4.36, 0.2, 4.4, 0.68, 19, '#c8b898'); for (const x of [4.1, 4.46]) for (let j = 0; j < 3; j++) flat(g, x, 0.27 + j * 0.12, x + 0.2, 0.3 + j * 0.12, 19, '#8a84a0');
+    flat(g, 4.6, 0.2, 4.66, 0.8, 19, '#c83a3a');
     box(g, 3.3, 0.3, 3.85, 0.6, 17, 24, { top: '#5a5464', x: '#23202c', y(p, w, h) { r(p, '#3a3644', 0, 0, w, h); r(p, '#ff5040', 1, 3, 2, 2); r(p, '#ff5040', 4, 2, 1, 3); r(p, '#ff5040', 6, 2, 2, 3); } });
   });
   const mine = {                                     // the player's own game is going to be made on this one
@@ -188,6 +191,7 @@
     solids: [bed, night, ...pc.solids, shelf], moving: restless,
     things: [
       ...pc.things,
+      ...[3, 4].map(x => ({ x, y: 0, dir: 3, top: 44, label: 'JOURNAL', act: () => Journal.open() })),
       ...[SHELF_Y, SHELF_Y + 1].map(y => ({ x: 0, y, dir: 2, label: 'SHELF', act: lookAtShelf })),
       ...[1, 2].map(x => ({ x, y: 2, label: 'SLEEP', top: 40, act: say('NOT TIRED. THERE ARE GAMES TO PLAY.') })),
     ],

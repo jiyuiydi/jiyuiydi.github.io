@@ -1,32 +1,15 @@
 'use strict';
 // The arcade: a room of cabinets with room for a crowd around each, a master light switch, and a back room with two PCs.
 // Every cabinet is always on, and glows when the lights are off. The back room is on the far side of the back left wall.
+// Which machines are here, and whether it's an arcade at all, comes from history.js. When it's a clothing store, see store.js.
 (() => {
   const { at, flat, faceX, faceY, HALF_H } = Iso;
   const W = 15, D = 12, WALL = 86, EXIT_Y = 6, SWITCH_X = 14, BACK_Y = 1;      // BACK_Y: the way to the back room
   const BW = 12, BD = 10, DOOR_Y = 6;                // the back room, and where you come in
   let lights = false, steady = 0;                    // steady: when the tubes stop flickering
 
-  // See stations.js. There are two empty tiles between them, for the crowds.
-  // Those without a game yet do have high scores: scores is [id, badge color, the top one, whose it is if not the usual kid's]
-  const blank = Machine.blank, cabinets = [
-    { x: 3, y: 0, dir: 1, art: Games['start-crap'].art, game: 'start-crap' },
-    { x: 6, y: 0, dir: 1, art: Games['manga-man'].art, game: 'manga-man' },
-    { x: 9, y: 0, dir: 1, art: Games.vague.art, game: 'vague' },
-    { x: 12, y: 0, dir: 1, art: Games.breadline.art, game: 'breadline' },
-    { x: 0, y: 4, dir: 0, art: blank('#b85424', '#80381a', '#f08040', '#fff3c4', 1), scores: ['orange', '#f08040', 31900, 'ZOE'] },
-    { x: 0, y: 7, dir: 0, art: blank('#1f7f86', '#15585e', '#38a8b0', '#ff5fa2', 2), scores: ['teal', '#38c8b8', 127500, 'GUS'] },
-    { x: 0, y: 10, dir: 0, art: blank('#b8862e', '#80601f', '#e8b848', '#a83238', 0), scores: ['yellow', '#f0d048', 6640] },
-  ];
-  const desks = [{ x: 7, y: 0, dir: 1, game: 'vague' }, { x: 0, y: 4, dir: 0, game: 'start-crap' }];
-  for (const c of cabinets) {
-    if (!c.scores) continue;
-    const [id, color, top, champ] = c.scores;
-    Scores.register(id, { title: id, unit: 'POINTS', color, top, step: 10, champ });
-    c.look = () => (({ look, score }) => 'NOT READY FOR YOU YET. THE TOP SCORE IS ' + score + ', BY ' + look.initials + '.')(Scores.best(id));
-  }
-  for (const c of desks) c.desk = Games[c.game].art.desk;
-  const front = Stations('arcade', cabinets), back = Stations('backRoom', desks);
+  // Where the machines stand, see stations.js. There are two empty tiles between them, for the crowds
+  const CABINETS = [[3, 0, 1], [6, 0, 1], [9, 0, 1], [12, 0, 1], [0, 4, 0], [0, 7, 0], [0, 10, 0]].map(([x, y, dir]) => ({ x, y, dir })), DESKS = [{ x: 7, y: 0, dir: 1 }, { x: 0, y: 4, dir: 0 }];
 
   function ground(g) {
     for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) {
@@ -87,7 +70,8 @@
   const screen = ({ x, y, dir }) => [...(dir ? at(x + 0.6, y + 1.2, 34) : at(x + 1.2, y + 0.6, 34)), 32];
   const poster = ({ x, y, dir }) => [...(dir ? at(x + 1.3, y, 58) : at(x, y + 1.3, 58)), 34];
 
-  Places.arcade = Place({
+  const toStreet = { x: W, y: EXIT_Y, dir: 0, to: 'mainStreet', at: [4, 16, 0] };
+  const arcade = () => { const cabinets = Stock.in('arcade', CABINETS), front = Stations('arcade', cabinets); return {
     w: W, d: D, pad: 1, back: '#0c0b14', still: true, indoors: true, ground, left: to => to === 'backRoom' ? '' : Cabinet.drop(),
     over: dark([...cabinets.flatMap(c => [screen(c), floor(c)]), [...at(SWITCH_X + 0.5, 0, 34), 11], [...at(W - 0.5, EXIT_Y + 0.5), 34, 0.5], [...at(0, BACK_Y + 0.5, 34), 30, 1.3]]),
     solids: front.solids,
@@ -97,15 +81,11 @@
       ...front.things,
       { x: SWITCH_X, y: -1, dir: 3, label: 'LIGHTS', act: () => { lights = !lights; steady = performance.now() + 500; Sound.tone(900, 200, 0.05, 0.08); } },
     ],
-    exits: [{ x: W, y: EXIT_Y, dir: 0, to: 'mainStreet', at: [4, 16, 0] }, { x: -1, y: BACK_Y, dir: 2, to: 'backRoom', at: [BW - 1, DOOR_Y, 2], door: true }],
-  });
+    exits: [toStreet, { x: -1, y: BACK_Y, dir: 2, to: 'backRoom', at: [BW - 1, DOOR_Y, 2], door: true }],
+  }; };
+  Places.arcade = Place(({ use }) => (use === 'clothing store' ? ClothingStore(W, D, WALL, toStreet, EXIT_Y) : arcade()), () => ({ use: Today.world.buildings.arcade.use, machines: Today.world.rooms.arcade }));
 
   // ---- the back room: wood panels and an old carpet. You come in from the right, just as you left the arcade ----
-  const carton = (x, y, w, d, tall, tape) => Iso.solid(x, y, w, d, tall, g => {
-    const card = c => (p, pw, ph) => { p.fillStyle = c; p.fillRect(0, 0, pw, ph); p.fillStyle = tape; p.fillRect(pw / 2 - 1, 0, 3, ph >> 1); };
-    Iso.box(g, x + 0.1, y + 0.1, x + w - 0.1, y + d - 0.1, 0, tall, { top: '#c89a62', y: card('#a87a48'), x: card('#8a6238') });
-    flat(g, x + 0.1, y + d / 2 - 0.08, x + w - 0.1, y + d / 2 + 0.08, tall, tape);
-  });
   function backGround(g) {
     for (let x = 0; x < BW; x++) for (let y = 0; y < BD; y++) {
       flat(g, x, y, x + 1, y + 1, 0, (x + y) % 2 ? '#3c5a50' : '#42645a');
@@ -122,13 +102,13 @@
     faceY(g, 0, BW, BD, -8, 8, '#2c2028'); faceX(g, BW, 0, BD, -8, 8, '#221820');
     flat(g, BW - 1, DOOR_Y, BW, DOOR_Y + 1, 0, '#4b3f74'); flat(g, BW - 0.9, DOOR_Y + 0.1, BW - 0.1, DOOR_Y + 0.9, 0, '#6d5fae');      // the arcade's carpet starts here
   }
-  Places.backRoom = Place({
+  Places.backRoom = Place(() => { const desks = Stock.in('backRoom', [], DESKS), back = Stations('backRoom', desks); return {
     w: BW, d: BD, pad: 1, back: '#0c0b14', still: true, indoors: true, ground: backGround,
     over: dark([...desks.flatMap(c => [screen(c), floor(c), poster(c)]), [...at(BW - 0.5, DOOR_Y + 0.5), 34, 0.5]]),
-    solids: [...back.solids, carton(0, 0, 2, 1, 26, '#e0c890'), carton(0, 1, 1, 1, 18, '#d8d0b8')],
+    solids: [...back.solids, Iso.carton(0, 0, 2, 1, 26, '#e0c890'), Iso.carton(0, 1, 1, 1, 18, '#d8d0b8')],
     moving: back.sparks,
     machines: back.machines,
     things: back.things,
     exits: [{ x: BW, y: DOOR_Y, dir: 0, to: 'arcade', at: [0, BACK_Y, 0] }],
-  });
+  }; }, () => Today.world.rooms.backRoom);
 })();

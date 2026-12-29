@@ -6,6 +6,8 @@
 // What they look for in a place (see place.js): exits, doors, and machines
 //   machines: [{ place, front: [x, y], dir, popular }]   place is its name. front is the tile you play from, dir is the way you face there
 //
+// When the year changes, everyone starts over somewhere else: who knows what they did in between.
+//
 // Three things can happen at a machine, each with a power from 0 to 1. Whoever plays it makes them happen, and so does the player's own game.
 //   victory   something to cheer about. Everyone near hears of the same one, so a crowd cheers together, but each may miss it, and
 //             each has their own calm: how much it takes to move them. Buzz is what a machine has built up lately. It fades, and
@@ -20,7 +22,7 @@ const People = (() => {
   const PARENT = { residential: 'mainStreet', studio: 'mainStreet', arcade: 'mainStreet', backRoom: 'arcade' };      // how the places hang together, from the main street out
   const FUN = ['arcade', 'backRoom'], WORK = ['studio'], rooms = who => (who.working ? WORK : FUN);               // where the machines are. only adults go to WORK
   const machinesIn = names => names.flatMap(name => Places[name].machines);
-  let here = null, clock = 0, call = null;                 // here: the place the player is in
+  let here = null, clock = 0, call = null, year = null;    // here: the place the player is in. year: the one they're living in
 
   const isPlayer = (name, x, y) => Places[name] === here && here.player.x === x && here.player.y === y;
   const taken = (me, x, y) => isPlayer(me.place, x, y) || everyone.some(p => p !== me && p.place === me.place && p.x === x && p.y === y);
@@ -228,6 +230,16 @@ const People = (() => {
     }
   }
 
+  function* browse(who) {                            // the arcade's gone, so have a look at what's there instead
+    yield* travel(who, 'arcade');
+    for (let n = Math.floor(rand(1, 4)); n > 0; n--) {
+      const free = Places.arcade.browse.filter(([x, y]) => !taken(who, x, y));
+      if (!free.length) return;
+      const [x, y, dir] = pick(free);
+      if (yield* go(who, x, y)) { who.dir = dir; yield* stay(who, rand(2, 7)); }
+    }
+  }
+
   // Drop everything and come. Whatever step was under way gets finished first.
   function* come(who) {
     who.working = WORK.includes(call.machine.place);
@@ -265,16 +277,19 @@ const People = (() => {
     while (true) {
       who.lure = null; who.working = false;
       who.pace = !who.adult && Math.random() < 0.75 ? RUN : WALK;
+      const fun = machinesIn(FUN).length, out = fun ? arcade : browse, often = fun ? (who.adult ? 0.4 : 0.5) : who.adult ? 0.4 : 0.15;
       const heard = who.place === 'mainStreet' ? Math.min(0.4, noise() * 0.12) : 0;
-      if (!FUN.includes(who.place) && Math.random() < (who.adult ? 0.4 : 0.5) + heard) yield* arcade(who);
+      if (!FUN.includes(who.place) && Math.random() < often + heard) yield* out(who);
       else yield* who.adult ? work(who) : Math.random() < 0.35 ? goHome(who) : runAround(who);
       yield;
     }
   }
 
-  function arrive() {                                // where everyone is when the game starts
+  function arrive() {                                // where everyone is when the game starts, and in every new year
+    everyone.length = 0; call = null; year = Today.year;
     const homes = Places.residential.doors.map(door => ({ place: 'residential', door }));
-    const add = (look, home, adult, [place, x, y, first]) => {
+    const closed = !machinesIn(FUN).length, add = (look, home, adult, [place, x, y, first]) => {
+      if (closed && first === arcade) { if (place === 'arcade') [place, x, y] = ['mainStreet', 12, 4 + everyone.length]; first = adult ? work : runAround; }
       const who = { look, home, adult, place, x, y, px: x, py: y, k: 1, dir: 1, steps: 0, mode: 'stand', pace: WALK, keen: 0, tense: 0, nerve: 0.5 + 0.8 * (everyone.length * 5 % 14) / 13, calm: adult ? rand(0.32, 0.6) : rand(0.12, 0.36) };
       who.life = life(who, first);
       everyone.push(who);
@@ -285,7 +300,7 @@ const People = (() => {
   }
   function update(place) {
     here = place;
-    if (!everyone.length) arrive();
+    if (year !== Today.year) arrive();
     clock += STEP;
     if (call) everyone.forEach(answer);
     for (const who of everyone) { who.life.next(); fret(who); }

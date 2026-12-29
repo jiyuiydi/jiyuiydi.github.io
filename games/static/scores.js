@@ -9,27 +9,23 @@
 //   Scores.draw(g, id, time)      just the table, on a 256 x 224 screen
 //   Scores.best(id)               the top one, { score, look }. the name is look.initials
 //   Scores.words(result)          the news about it, for someone who left without seeing the table
+//   Scores.title(id), Scores.rank(id, score)    what the game is called, and what place a score of yours would have among everyone else's
 // Whoever holds the top score of a machine wears its badge (look.badges, see characters.js).
 // Your initials live in one place, Mannequin.player.initials, and everything reads them from there. You're asked for them
-// once, the first time you see yourself on a table. Until then you're YOU. They are saved here with your scores, in the browser,
-// where that's allowed. To change them: Scores.rename('ABC').
+// once, the first time you see yourself on a table. Until then you're YOU. They are saved here, in the browser, where
+// that's allowed. To change them: Scores.rename('ABC'). Your scores are among the things you've done (today.js), so each one counts from its year on.
 const Scores = (() => {
   const KEY = 'static.scores', ROWS = 8, W = 256, H = 224, ACE = 'DOT';
   // How good everyone is. One kid is far ahead, two are good, and most are easy enough to beat
   const SKILL = { DOT: 0.92, ZOE: 0.6, GUS: 0.5, MAX: 0.27, KAT: 0.13, BEN: 0.2, LEO: 0.16, TED: 0.1, PIP: 0.34, IVY: 0.23, RAY: 0.12, SAL: 0.18, NED: 0.08, FLO: 0.15 };
   const games = {}, people = [...Mannequin.kids, ...Mannequin.adults];
   const player = Mannequin.player, named = look => look.initials || 'YOU';
-  let mine = {};                                     // id -> { score }, your best so far. one row each, like everyone else
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) || {}, old = Object.values(saved.mine || {}).flat().some(e => e && e.name);
     if (/^[A-Z]{3}$/.test(saved.initials) && !(old && saved.initials === 'AAA')) player.initials = saved.initials;      // old saves had AAA before anyone was asked
-    for (const [id, was] of Object.entries(saved.mine || {})) {
-      const score = Math.max(0, ...[was].flat().map(e => e && e.score).filter(Number.isFinite));
-      if (score) mine[id] = { score };
-    }
-  } catch (e) { mine = {}; }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ initials: player.initials, mine })); } catch (e) { } };
-  const rename = initials => { player.initials = initials; save(); };
+  } catch (e) { }
+  const mine = id => Today.world.you.scores[id];     // your best so far, as { score }. one row, like everyone else
+  const rename = initials => { player.initials = initials; try { localStorage.setItem(KEY, JSON.stringify({ initials })); } catch (e) { } };
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 
   function luck(text) {                              // 0 to 1, always the same for the same words
@@ -43,7 +39,7 @@ const Scores = (() => {
     games[id] = { ...game, theirs: people.map(look => ({ look, score: look.initials === champ ? top : round(top * Math.min(0.95, SKILL[look.initials] * (0.85 + 0.3 * luck(id + look.initials)))) })) };
     award();
   }
-  const table = id => [...games[id].theirs, ...(mine[id] ? [{ entry: mine[id], look: player, score: mine[id].score }] : [])]
+  const table = id => [...games[id].theirs, ...(mine(id) ? [{ entry: mine(id), look: player, score: mine(id).score }] : [])]
     .sort((a, b) => b.score - a.score || !!a.entry - !!b.entry).slice(0, ROWS);      // to pass someone you have to beat them
   const best = id => table(id)[0];
   function award() {
@@ -51,10 +47,10 @@ const Scores = (() => {
     for (const [id, { color }] of Object.entries(games)) best(id).look.badges.push(color);
   }
   function submit(id, score) {
-    const from = mine[id] ? mine[id].score : 0;
+    const from = mine(id) ? mine(id).score : 0;
     if (score <= from) return { id, score, entry: null };
-    const entry = mine[id] = { score };
-    save(); award();
+    Today.did({ did: 'score', id, score });
+    const entry = mine(id);
     return { id, score, from, entry: table(id).some(row => row.entry === entry) ? entry : null };
   }
   const place = ({ id, entry }) => table(id).findIndex(row => row.entry === entry) + 1;
@@ -140,12 +136,13 @@ const Scores = (() => {
         if (!rise) draw(g, id, time, spot, typed);
         else { heading(g, id); rise.draw(g, climbing() ? '#5ff0e0' : time % 0.5 < 0.3 ? '#ffffff' : '#5ff0e0', climbing() ? -1 : spot, typed); }
         if (climbing()) return;
-        const best = mine[id], line = spot >= 0 ? 'YOUR INITIALS: STICK, THEN BUTTON' : result.entry ? 'PRESS THE BUTTON'
+        const best = mine(id), line = spot >= 0 ? 'YOUR INITIALS: STICK, THEN BUTTON' : result.entry ? 'PRESS THE BUTTON'
           : 'YOU GOT ' + result.score + '. ' + (best && best.score >= result.score && table(id).some(it => it.entry === best) ? 'YOUR BEST IS ' + best.score + '.' : 'THE LAST ONE HERE GOT ' + table(id)[ROWS - 1].score + '.');
         if (spot >= 0 || !result.entry || time % 1 < 0.65) Font.draw(g, line, W / 2, 204, '#8a84b8', 1, 0.5);
       },
     };
     return page;
   }
-  return { register, submit, screen, draw, best, words, rename };
+  Today.watch(award);
+  return { register, submit, screen, draw, best, words, rename, title: id => (games[id] ? games[id].title : id), rank: (id, score) => 1 + (games[id] ? games[id].theirs.filter(t => t.score >= score).length : 0) };
 })();

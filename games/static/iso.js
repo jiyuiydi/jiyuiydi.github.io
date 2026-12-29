@@ -51,6 +51,14 @@ const Iso = (() => {
     return { x0: x, y0: y, x1: x + w, y1: y + d, draw: to => to.drawImage(art, left, top) };
   }
 
+  function carton(x, y, w, d, tall, tape, z = 0) {   // a cardboard box, taped shut. z: on top of something else
+    return solid(x, y, w, d, tall + z, g => {
+      const card = c => (p, pw, ph) => { p.fillStyle = c; p.fillRect(0, 0, pw, ph); p.fillStyle = tape; p.fillRect(pw / 2 - 1, 0, 3, ph >> 1); };
+      box(g, x + 0.1, y + 0.1, x + w - 0.1, y + d - 0.1, z, z + tall, { top: '#c89a62', y: card('#a87a48'), x: card('#8a6238') });
+      flat(g, x + 0.1, y + d / 2 - 0.08, x + w - 0.1, y + d / 2 + 0.08, z + tall, tape);
+    });
+  }
+
   // Draws things back to front. Each has a footprint x0, y0, x1, y1.
   function paintInOrder(g, items) {
     const behind = (a, b) => (a.x1 <= b.x0 || a.y1 <= b.y0) && !(b.x1 <= a.x0 || b.y1 <= a.y0);
@@ -63,7 +71,7 @@ const Iso = (() => {
     };
     items.forEach(visit);
   }
-  return { HALF_W, HALF_H, at, ground, poly, flat, faceX, faceY, box, solid, paintInOrder };
+  return { HALF_W, HALF_H, at, ground, poly, flat, faceX, faceY, box, solid, carton, paintInOrder };
 })();
 
 // Directions, clockwise on screen. The arrow keys turn a little clockwise too: right walks down-right.

@@ -78,6 +78,7 @@ const Thoughts = (() => {
     function reveal(how) {                           // how: right, wrong, or up, for giving up
       mind[name] = { known: true }; save(); page = how; time = 0;
       if (how !== 'right') { Sound.tone(300, 150, 0.4, 0.04); return; }
+      Today.did({ did: 'guess', id: name });
       [523, 659, 784, 1047].forEach((n, i) => Sound.tone(n, n, 0.2 + i * 0.12, 0.03));
       Pixels.earn(REWARD, 29 * dialog.px);           // out of where it says how many
     }

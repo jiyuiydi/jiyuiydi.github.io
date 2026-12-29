@@ -6,25 +6,15 @@
 //   Inventory.any(), all(), has(id), pages(id)    all: the ids, oldest first
 //   Inventory.icon(g, x, y)    the bag, as { x, y, w, h } to tap, or null while there's nothing in it
 //   Inventory.open()           look inside
-// It's saved in the browser, where that's allowed.
+// What's been found by this year comes from today.js, which saves it.
 const Mementos = {};
 
 const Inventory = (() => {
-  const KEY = 'static.inventory';
-  let kept = [], bump = 0;                           // kept: [{ id, pages }]. bump: when something last went in
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    if (Array.isArray(saved)) kept = saved.filter(k => k && typeof k.id === 'string').map(k => ({ id: k.id, pages: Array.isArray(k.pages) ? k.pages : [] }));
-  } catch (e) { }
-  const find = id => kept.find(k => k.id === id), shown = () => kept.filter(k => Mementos[k.id]);
+  let bump = 0;                                      // when something last went in
+  const kept = () => Today.world.you.kept, find = id => kept().find(k => k.id === id), shown = () => kept().filter(k => Mementos[k.id]);
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
 
-  function add(id, page) {
-    let it = find(id);
-    if (!it) kept.push(it = { id, pages: [] });
-    if (page !== undefined) it.pages.push(page);
-    try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch (e) { }
-  }
+  const add = (id, page) => Today.did({ did: 'keep', id, page });
   function picture(g, id, x, y, size = 1) {
     const it = Mementos[id];
     it.picture.split('/').forEach((line, j) => { for (let i = 0; i < 8; i++) if (line[i] !== '.') r(g, it.colors[line[i]], x + i * size, y + j * size, size, size); });

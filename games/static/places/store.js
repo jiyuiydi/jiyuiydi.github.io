@@ -1,0 +1,69 @@
+'use strict';
+// The clothing store that moves into the arcade's building when the arcade closes: ClothingStore(w, d, wall, exit, exitY) is what Place() needs to show it.
+// It has the same walls and door, with racks where the cabinets were. Someone at the counter knows where they went.
+const ClothingStore = (() => {
+  const { at, flat, faceX, faceY, box, solid } = Iso;
+  const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); }, say = text => place => place.say(text);
+  const LOUD = ['#ff5fa2', '#38b8b8', '#ffcf5a', '#7a5ad8', '#f08040', '#48b068', '#e8e4ec'];      // it is the 1980s
+  // Two of those wooden figures that stores have. In this town nobody can tell the difference
+  const figure = (base, shirt, pants) => Object.assign(Object.create(base), { cache: {}, badges: [], wood: ['#b8b0a4', '#e4ddd0', '#ffffff'], shirt, pants });
+  const [tall, other] = [figure(Mannequin.adults[0], ['#a83270', '#f060a0', '#ffa8cc'], ['#1f7f86', '#38b8b8', '#98e8e0']), figure(Mannequin.adults[1], ['#b8862e', '#f0b83c', '#ffe08a'], ['#4a3a90', '#7a5ad8', '#b0a0f0'])];
+  const clerk = Object.assign(Object.create(Mannequin.adults[2]), { cache: {}, badges: [], shirt: ['#5a3a80', '#8a5ab8', '#b890e0'], pants: ['#22222c', '#3a3a48', '#5a5a6c'] });
+  const standing = (x, y, look, dir, pose, lift = 0) => ({ x0: x + 0.2, y0: y + 0.2, x1: x + 0.8, y1: y + 0.8, draw: g => { const [sx, sy] = at(x + 0.5, y + 0.5).map(Math.round); Mannequin.draw(g, look, sx, sy, dir, pose, lift); } });
+
+  // A rail of clothes, two tiles long: dir 1 runs along x, 0 along y
+  const rack = (x, y, dir, first) => solid(x, y, dir ? 2 : 1, dir ? 1 : 2, 44, g => {
+    const along = (a, b, z, h, paint) => dir ? faceY(g, x + a, x + b, y + 0.62, z, h, paint) : faceX(g, x + 0.62, y + a, y + b, z, h, paint), end = dir ? x + 1.86 : y + 1.86;
+    const post = a => (dir ? box(g, x + a, y + 0.46, x + a + 0.07, y + 0.54, 0, 36, { top: '#e8ecf4', x: '#8a90a0', y: '#b8bcc8' }) : box(g, x + 0.46, y + a, x + 0.54, y + a + 0.07, 0, 36, { top: '#e8ecf4', x: '#b8bcc8', y: '#8a90a0' }));
+    post(0.08);
+    if (dir) box(g, x + 0.2, y + 0.38, end - 0.06, y + 0.62, 9, 34, { top: '#d8d4e0', x: '#5a5470', y: '#8a84a0' }); else box(g, x + 0.38, y + 0.2, x + 0.62, end - 0.06, 9, 34, { top: '#d8d4e0', x: '#8a84a0', y: '#5a5470' });
+    along(0.2, 1.8, 6, 28, (p, w, h) => { for (let i = 0; i < w; i += 3) { const n = (i / 3 * 3 + first) % LOUD.length, long = h - (i * 5 % 9); r(p, LOUD[n], i, 0, 3, long); r(p, 'rgba(20,10,50,.35)', i + 2, 0, 1, long); r(p, 'rgba(255,255,255,.4)', i, 0, 1, 2); } });
+    post(1.86);
+  });
+  const counter = solid(1, 8, 1, 3, 40, g => {
+    box(g, 1.1, 8.05, 1.9, 10.95, 0, 20, { top: '#f4e8f0', x: '#d890b8', y: '#b86a94' });
+    box(g, 1.25, 8.4, 1.75, 9, 20, 31, { top: '#c8c4d0', y: '#7a7688', x(p, w, h) { r(p, '#a8a4b4', 0, 0, w, h); r(p, '#48e060', 2, 2, w - 4, 3); for (let j = 6; j < h - 1; j += 2) for (let i = 2; i < w - 2; i += 2) r(p, '#f4f1e4', i, j, 1, 1); } });      // the cash register
+    flat(g, 1.3, 9.7, 1.7, 10.4, 20, '#ffffff'); flat(g, 1.38, 9.8, 1.62, 10.1, 20, '#ff5fa2');
+  });
+
+  return (W, D, WALL, exit, EXIT_Y) => {
+    function ground(g) {
+      for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) flat(g, x, y, x + 1, y + 1, 0, (x + y) % 2 ? '#f0e4ec' : '#d8c4d4');
+      const paper = (p, w, h) => {
+        r(p, '#f4b8d0', 0, 0, w, h); for (let i = 0; i < w; i += 18) for (let j = 8 + i % 4 * 3; j < h - 8; j += 22) { r(p, '#5ac8c8', i + 3, j, 6, 2); r(p, '#ffe08a', i + 11, j + 9, 3, 3); r(p, '#9a7ae0', i + 4, j + 14, 1, 4); r(p, '#9a7ae0', i + 5, j + 13, 1, 1); }
+        r(p, '#38b8b8', 0, 0, w, 4); r(p, '#ffffff', 0, h - 6, w, 6); r(p, '#d8c4d4', 0, h - 6, w, 1);
+      };
+      faceY(g, 0, W, 0, 0, WALL, paper);
+      faceX(g, 0, 0, D, 0, WALL, (p, w, h) => { paper(p, w, h); r(p, 'rgba(60,20,90,.14)', 0, 0, w, h); });
+      flat(g, -0.25, -0.25, W, 0, WALL, '#8a4a78'); flat(g, -0.25, -0.25, 0, D, WALL, '#8a4a78');
+      faceY(g, 0, W, D, -8, 8, '#8a4a78'); faceX(g, W, 0, D, -8, 8, '#6a3860');
+      faceY(g, 10.5, 13, 0, 6, 58, (p, w, h) => {                      // the mirror
+        r(p, '#ffffff', 0, 0, w, h); r(p, '#a8d4e4', 2, 2, w - 4, h - 4); for (let i = 0; i < h; i++) { r(p, '#c8e8f4', Math.max(2, Math.min(w - 9, 24 - (i >> 1))), Math.max(2, Math.min(h - 3, i)), 7, 1); }
+      });
+      faceX(g, 0, 1, 4.5, 50, 24, (p, w, h) => { r(p, '#7a5ad8', 0, 0, w, h); r(p, '#ffffff', 1, 1, w - 2, h - 2); r(p, '#ff5fa2', 2, 2, w - 4, h - 4); Font.draw(p, 'BIG', w / 2, 5, '#ffffff', 1, 0.5); Font.draw(p, 'SHOULDERS', w / 2, 13, '#ffe08a', 1, 0.5); });
+      flat(g, W - 1, EXIT_Y, W, EXIT_Y + 1, 0, '#8a4a78'); flat(g, W - 0.9, EXIT_Y + 0.1, W - 0.1, EXIT_Y + 0.9, 0, '#c878a8');
+    }
+    const spots = [[3, 3, 1, 0], [6, 3, 1, 2], [4, 7, 1, 4], [8, 7, 1, 1], [11, 4, 0, 3]], racks = spots.map(s => rack(...s));
+    const tiles = s => (s[2] ? [[s[0], s[1]], [s[0] + 1, s[1]]] : [[s[0], s[1]], [s[0], s[1] + 1]]);
+    const WORDS = ['IT HAS SHOULDER PADS. YOUR SHOULDERS ARE FINE WITHOUT.', 'LEG WARMERS. FOR LEGS, SO FAR.', 'THIS SHIRT IS SO BRIGHT IT COULD LIGHT THE ARCADE. IF THERE WAS ONE.', 'STONE WASHED JEANS. WHO WASHES STONES?', 'NOT ONE POCKET IS BIG ENOUGH FOR GOAT.'];
+    const things = [
+      ...spots.flatMap((s, n) => tiles(s).map(([x, y]) => ({ x, y, top: 54, label: 'LOOK', act: say(WORDS[n]) }))),
+      ...[8, 9, 10].map(y => ({ x: 1, y, dir: 2, top: 60, label: 'ASK', act(place) {
+        Today.did({ did: 'asked' });
+        place.say(Today.world.you.knows.found ? '"YOU FOUND THE GAMES? I MISS THEM TOO. DON\'T TELL MY BOSS."' : '"THE GAMES? A TRUCK TOOK THEM ALL. TRY THE WAREHOUSE, JUST DOWN THE STREET."');
+      } })),
+      ...[11, 12].map(x => ({ x, y: -1, dir: 3, label: 'MIRROR', act: say('LOOKING GOOD.') })),
+      ...[[2, 1], [9, 1]].map(([x, y]) => ({ x, y, label: 'LOOK', act: say('A WOODEN FIGURE IN NEW CLOTHES. YOU WAIT FOR IT TO SAY HELLO, JUST IN CASE.') })),
+    ];
+    const stands = [[2, 1], [9, 1]].map(([x, y]) => ({ ...solid(x, y, 1, 1, 8, g => box(g, x + 0.12, y + 0.12, x + 0.88, y + 0.88, 0, 5, { top: '#ffffff', x: '#b89ab0', y: '#d8c0d0' })) }));
+    const dressed = [[2, 1, tall, 1, 'yes0'], [9, 1, other, 1, 'pump0']].map(([x, y, look, dir, pose], n) => { const it = standing(x, y, look, dir, pose, 5); return { ...stands[n], draw(g) { stands[n].draw(g); it.draw(g); } }; });
+    const behind = standing(0, 9, clerk, 0, 'stand');
+    return {
+      w: W, d: D, pad: 1, back: '#1a1018', still: true, indoors: true, ground,
+      solids: [...racks, counter, ...dressed, { ...behind, x0: 0, y0: 8, x1: 1, y1: 11 }],
+      things, exits: [exit],
+      browse: [...spots.flatMap(s => (s[2] ? [[s[0], s[1] + 1, 3], [s[0] + 1, s[1] + 1, 3]] : [[s[0] + 1, s[1], 2], [s[0] + 1, s[1] + 1, 2]])), [11, 0, 3], [12, 0, 3], [2, 9, 2]],
+      arrive(place) { if (!Today.world.you.knows.gone) { Today.did({ did: 'gone' }); place.shock('THE ARCADE IS GONE! WHERE ARE ALL THE GAMES?'); } },
+    };
+  };
+})();

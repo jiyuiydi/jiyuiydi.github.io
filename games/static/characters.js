@@ -26,8 +26,8 @@ const Mannequin = (() => {
 
   // Another version of someone. Whatever isn't changed stays shared, such as their initials and badges, even when those change later
   const version = (look, changes) => Object.assign(Object.create(look), { cache: {}, runner: null }, changes);
-  const GROWN = 1990, child = version(player, { ...kid(OAK, ...player.shirt), pants: JEANS, shorts: true, sleeves: false });
-  const you = () => (Today.year < GROWN ? child : player);          // the player, at the age they are this year
+  const child = version(player, { ...kid(OAK, ...player.shirt), pants: JEANS, shorts: true, sleeves: false });
+  const you = () => (Today.grown ? player : child);          // the player, at the age they are this year
   const running = look => look.runner || (look.runner = version(look, { run: true, swing: look.swing * 1.45 }));
 
   // phase: 0 to 1 through two steps, or 'stand', 'play0' to 'play2' (hands on the controls), 'cheer' (both arms up),
@@ -122,12 +122,8 @@ function outlined(c, color) {                        // a copy with a one pixel 
 }
 
 // GOAT hops along behind. Each hop spins it into the next form. Standing still, it keeps the one it has.
-// It isn't there until the player meets it in the bedroom (places/home.js). That's saved in the browser, where that's allowed.
+// It isn't there until the player meets it in the bedroom (places/home.js). Before the year that happened, it isn't there either.
 const Goat = (() => {
-  const KEY = 'static.goat';
-  let met = false;
-  try { met = localStorage.getItem(KEY) === 'met'; } catch (e) { }
-  function meet() { met = true; try { localStorage.setItem(KEY, 'met'); } catch (e) { } }
   const SIZE = 18;
   const form = paint => {
     const c = makeCanvas(SIZE, SIZE), g = c.getContext('2d');
@@ -153,5 +149,5 @@ const Goat = (() => {
       g.drawImage(art, 0, Math.floor(j * SIZE / h), SIZE, 1, x - (w >> 1) + sway, y - h - up + j + 1, w, 1);
     }
   }
-  return { draw, meet, get met() { return met; } };
+  return { draw, meet: () => Today.did({ did: 'goat' }), get met() { return Today.world.you.goat; } };
 })();

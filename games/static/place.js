@@ -15,25 +15,40 @@
 //   doors           { x, y, dir, inside }  on a building's wall. they open for the people in people.js
 //   indoors         true for a room, where the edge is a doorway instead of open country
 //   machines        what people can play here, see people.js
+//   browse          tiles to stand and look at something, for the people in people.js, as [x, y, dir]
 //   moving()        optional, more items to draw in depth order each frame
 //   left(to)        optional, called as the player goes to another place. it can return something to say there
 //   over(g, time)   optional, drawn over everything, such as darkness
+//   arrive(place)   optional, called when the player has just come in. place.shock(text) and place.cheer(text) say something with feeling
 // })
+// Or, for a place that changes over the years, Place(facts => ({ all that }), () => facts). The facts are plain data out of Today.world. When they're
+// different, the place is made again from the new ones. So it always fits the year, and nothing in it has to ask which year that is.
 const Places = {};
 const DOOR = { w: 24, h: 58 };                       // a doorway in pixels. a grown-up is 48 tall
 
-function Place(def) {
+function Place(make, look = () => null) {
+  let def, blocked, doors, version;                  // version: what this place is like now. see settle()
+  const versions = new Map();                        // the ones made so far, by their facts
+  settle();
   const TILE_TIME = def.indoors ? 0.23 : 0.14;       // seconds a step takes. outdoors the player runs
   const { HALF_W, HALF_H, at } = Iso;
   const player = { x: 0, y: 0, px: 0, py: 0, dir: 1, steps: 0 }, goat = { x: 0, y: 0, px: 0, py: 0, hops: 0 };   // px, py: the tile being left
-  let t = 1, walking = false, route = [], then = null, time = 0, message = null, camera = [0, 0], floor = null;
+  let t = 1, walking = false, route = [], then = null, time = 0, message = null, camera = [0, 0];
   let staring = { at: null, since: 0 }, bubble = null;       // at: the game straight ahead. bubble: where the thought is, to tap
   let leap = null;                                   // GOAT on its way into the player's life: { from: [x, y, z], t }
   let flying = [], proud = 0, bag = null;            // mementos on their way to the player, how much longer to be happy about one, and where the bag is
+  let shocked = 0;                                   // how much longer to stand there with both hands on your head
 
-  const blocked = new Set();
-  for (const s of def.solids) for (let x = s.x0; x < s.x1; x++) for (let y = s.y0; y < s.y1; y++) blocked.add(x + ',' + y);
-  const doors = def.doors || [];
+  function settle() {
+    const facts = look(), key = JSON.stringify(facts);
+    if (!versions.has(key)) {
+      const v = { def: typeof make === 'function' ? make(facts) : make, blocked: new Set(), floor: null };
+      for (const s of v.def.solids) for (let x = s.x0; x < s.x1; x++) for (let y = s.y0; y < s.y1; y++) v.blocked.add(x + ',' + y);
+      versions.set(key, v);
+    }
+    version = versions.get(key); ({ def, blocked } = version); doors = def.doors || [];
+  }
+  if (typeof make === 'function') Today.watch(settle);
   const canStand = (x, y) => x >= 0 && y >= 0 && x < def.w && y < def.d && !blocked.has(x + ',' + y) && (!def.open || def.open(x, y));
   const inFront = list => list.find(i => i.x === player.x + Dir.dx[player.dir] && i.y === player.y + Dir.dy[player.dir]
     && (i.dir === undefined || i.dir === player.dir));
@@ -42,13 +57,14 @@ function Place(def) {
     Object.assign(player, { x, y, px: x, py: y, dir });
     const gx = x - Dir.dx[dir], gy = y - Dir.dy[dir], fits = canStand(gx, gy) || def.exits.some(e => e.x === gx && e.y === gy && !e.door);
     goat.x = goat.px = fits ? gx : x; goat.y = goat.py = fits ? gy : y;
-    t = 1; walking = false; route = []; then = null; message = null; leap = null; staring = { at: null, since: 0 }; flying = []; proud = 0;
+    t = 1; walking = false; route = []; then = null; message = null; leap = null; staring = { at: null, since: 0 }; flying = []; proud = shocked = 0;
     Engine.set(place);
+    if (def.arrive) def.arrive(place);
   }
   // Mementos fly from (x, y, z) up and over to the player, one after another
   function receive(ids, x, y, z) { ids.forEach((id, n) => flying.push({ id, from: [x, y, z], t: -0.35 - n * 0.6 })); }
   function fly(dt) {
-    proud = Math.max(0, proud - dt);
+    proud = Math.max(0, proud - dt); shocked = Math.max(0, shocked - dt);
     for (const f of flying) {
       const before = f.t;
       f.t += dt / 1.3;
@@ -59,6 +75,8 @@ function Place(def) {
     flying = flying.filter(f => f.t < 1);
   }
   function say(text) { message = { text, left: 1.5 + text.length * 0.06 }; }
+  function shock(text) { say(text); shocked = 2.4; [[230, 120, 0.8], [180, 98, 0.95]].forEach(([from, to, s]) => Sound.tone(from, to, s, 0.03, 'sawtooth')); }
+  function cheer(text) { say(text); proud = 1.6; [523, 659, 784].forEach((n, i) => Sound.tone(n, n, 0.2 + i * 0.12, 0.03)); }
   // GOAT talks like a computer in an old movie: green, and one letter at a time
   const TYPING = 14;                                 // letters a second
   function talk(text) { message = { text, goat: true, age: 0, left: 2.5 + text.length * (0.06 + 1 / TYPING) }; }
@@ -186,7 +204,7 @@ function Place(def) {
   // How far gone the world is here, from 0 to 1
   const gone = x => def.fade ? Math.min(1, Math.max(0, (x - def.fade.from) / (def.fade.to - def.fade.from))) : 0;
   const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], still = matchMedia('(prefers-reduced-motion: reduce)');
-  function dissolve(g) {
+  function dissolve(g, floor) {
     const { width: w, height: h } = floor.art, art = g.getImageData(0, 0, w, h), d = art.data;
     for (let j = 0, i = 0; j < h; j++) for (let n = 0; n < w; n++, i += 4) {
       const k = gone(Iso.ground(n + floor.x, j + floor.y)[0]);
@@ -206,11 +224,11 @@ function Place(def) {
 
   function paintFloor() {
     const p = def.pad, w = (def.w + def.d + 4 * p) * HALF_W, h = (def.w + def.d + 4 * p) * HALF_H + 120;
-    floor = { art: makeCanvas(w, h), x: -(def.d + 2 * p) * HALF_W, y: -2 * p * HALF_H - 110 };
+    const floor = version.floor = { art: makeCanvas(w, h), x: -(def.d + 2 * p) * HALF_W, y: -2 * p * HALF_H - 110 };
     const g = floor.art.getContext('2d');
     g.translate(-floor.x, -floor.y);
     def.ground(g);
-    if (def.fade) dissolve(g);
+    if (def.fade) dissolve(g, floor);
   }
 
   function drawPrompt(g, thing) {
@@ -273,7 +291,8 @@ function Place(def) {
   }
 
   function draw(g, W, H) {
-    if (!floor) paintFloor();
+    if (!version.floor) paintFloor();
+    const { floor } = version;
     const k = Math.min(1, t), mix = (a, b) => a + (b - a) * k + 0.5;
     const x = mix(player.px, player.x), y = mix(player.py, player.y), gx = mix(goat.px, goat.x), gy = mix(goat.py, goat.y);
     const [cx, cy] = def.still ? at(def.w / 2, def.d / 2, 24) : at(x, y, 16);
@@ -291,7 +310,7 @@ function Place(def) {
       ...doors.filter(d => People.usesDoor(place, d)).map(openDoor),
       ...People.inside(place).map(k => person(k.x, k.y, k.draw, k.near)),
       ...(leap ? [{ x0: goat.x + 0.2, y0: goat.y + 0.2, x1: goat.x + 0.8, y1: goat.y + 0.8, draw: drawLeap }] : Goat.met ? [person(gx, gy, (to, sx, sy) => Goat.draw(to, sx, sy, goat.hops, k, time))] : []),
-      person(x, y, (to, sx, sy) => Mannequin.draw(to, walking && !def.indoors ? Mannequin.running(Mannequin.you()) : Mannequin.you(), sx, sy, player.dir, walking ? (player.steps + k) / (def.indoors ? 2 : 2.5) : Engine.top() === place ? proud ? 'cheer' : 'stand' : 'play' + Math.floor(time * 7) % 3)),
+      person(x, y, (to, sx, sy) => Mannequin.draw(to, walking && !def.indoors ? Mannequin.running(Mannequin.you()) : Mannequin.you(), sx, sy, player.dir, walking ? (player.steps + k) / (def.indoors ? 2 : 2.5) : Engine.top() === place ? shocked ? 'dismay' : proud ? 'cheer' : 'stand' : 'play' + Math.floor(time * 7) % 3)),
     ]);
     if (def.over) def.over(g, time, camera, W, H);
     drawFlying(g, x, y);
@@ -307,8 +326,9 @@ function Place(def) {
   }
 
   const place = {
-    enter, say, talk, receive, meetGoat, update, idle, pointer, draw, player, goat, canStand, findWay, doors,
-    w: def.w, d: def.d, exits: def.exits, machines: def.machines || [], indoors: def.indoors,
+    enter, say, shock, cheer, talk, receive, meetGoat, update, idle, pointer, draw, player, goat, canStand, findWay,
+    get w() { return def.w; }, get d() { return def.d; }, get exits() { return def.exits; }, get doors() { return doors; }, get machines() { return def.machines || []; },
+    get browse() { return def.browse || []; }, get indoors() { return def.indoors; },
     pixel: Pixels.scale,
   };
   return place;

@@ -1,0 +1,89 @@
+'use strict';
+// Everything that changes in town over the years, as the changes themselves. What the town is like in any year is never written down: it's found by
+// starting from nothing and making every change up to then, in order. What the player did goes in among them, by the year they did it (today.js).
+//
+//   History.at(year, deeds)   -> the world in that year. see blank() for what's in it
+//   History.problems(deeds)   -> changes that couldn't happen, as text, such as moving something that isn't there. dev-assets/check-history.js looks for them
+// To add to history, add to CHANGES. The rules:
+//   - A thing keeps its id wherever it goes. Move it. Don't take it away in one place and make another like it somewhere else.
+//   - A change only says what's different from then on, never what it looks like. Places paint themselves from the facts (place.js), and don't ask what year it is.
+//   - Whatever happens gradually is worked out from a year: how old someone is from when they were born, and how dusty a thing is from when it was moved.
+const History = (() => {
+  const FIRST = 1970, LAST = 2030;
+  const ROOM = { arcade: 7, backRoom: 2, warehouse: 9 };       // how many machines fit in each
+
+  // ---- the kinds of change. each is a function that changes the world w, or throws why it can't ----
+  const take = (w, id, from) => { const list = w.rooms[from], n = list.indexOf(id); if (n < 0) throw id + ' is not in ' + from; list.splice(n, 1); };
+  const put = (w, id, to) => { if (w.rooms[to].length >= ROOM[to]) throw 'no room for ' + id + ' in ' + to; w.rooms[to].push(id); w.things[id] = { since: w.year }; };
+  const arrive = (ids, to) => w => { for (const id of ids) { if (w.things[id]) throw id + ' is here already'; put(w, id, to); } };
+  const move = (ids, from, to) => w => { for (const id of ids) { take(w, id, from); put(w, id, to); } };
+  const building = (w, name) => { if (!w.buildings[name]) throw 'there is no ' + name; return w.buildings[name]; };
+  const build = (name, use, sign) => w => { if (w.buildings[name]) throw name + ' is built already'; w.buildings[name] = { use, sign }; };
+  const rename = (name, sign) => w => { building(w, name).sign = sign; };                    // a / in a sign starts a new line
+  const become = (name, use, sign) => w => { if (building(w, name).use === use) throw name + ' is a ' + use + ' already'; Object.assign(w.buildings[name], { use, sign }); };
+
+  // The machines, by their ids in stock.js. For now they're all here from the start, whatever year their real games are from
+  const CABINETS = ['start-crap', 'manga-man', 'vague', 'breadline', 'orange', 'teal', 'yellow'], PCS = ['vague-pc', 'start-crap-pc'];
+
+  const CHANGES = [
+    [1970, 'pinball and other machines, from before video games', build('arcade', 'arcade', 'PENNY/ARCADE'), arrive(CABINETS, 'arcade'), arrive(PCS, 'backRoom')],
+    [1971, 'Computer Space, the first arcade video game that was sold', rename('arcade', 'VIDEO/ARCADE')],
+    [1980, 'Pac-Man. everyone knows what an arcade is now', rename('arcade', 'ARCADE')],
+    [1984, 'after the crash of 1983', move(CABINETS, 'arcade', 'warehouse'), move(PCS, 'backRoom', 'warehouse'), become('arcade', 'clothing store', 'CLOTHING/STORE')],
+    [1991, 'the player has bought the machines, and opens again. Street Fighter II brings the crowds back', become('arcade', 'arcade', 'SUPER/ARCADE'), move(CABINETS, 'warehouse', 'arcade'), move(PCS, 'warehouse', 'backRoom')],
+    [1994, 'the first ones open', rename('arcade', 'INTERNET/CAFE')],
+    [1999, 'StarCraft and Counter-Strike, on a row of PCs', rename('arcade', 'LAN/CENTER')],
+    [2008, 'everyone has fast internet at home', rename('arcade', 'FOR/RENT')],
+    [2010, 'the old cabinets come back, all you can play. Galloping Ghost opens near Chicago', rename('arcade', 'RETRO/ARCADE')],
+    [2017, 'headsets are too expensive for most homes', rename('arcade', 'VR/ARCADE')],
+    [2020, 'the pandemic', rename('arcade', 'CLOSED')],
+    [2022, 'old PCs, consoles, cabinets, and homebrew, all there to be played. the MADE in Oakland reopens', rename('arcade', 'GAME/ARCHIVE')],
+    [2030, 'the end, for now', rename('arcade', 'MAUSOLEUM')],
+  ];
+
+  // ---- what the player can do: { did, year, ... }. those in ONCE only happen the first time ----
+  const DEEDS = {
+    goat: w => { w.you.goat = true; },                         // met GOAT
+    keep(w, { id, page }) {                                    // found a memento, or another page for one
+      let it = w.you.kept.find(k => k.id === id);
+      if (!it) w.you.kept.push(it = { id, pages: [] });
+      if (page !== undefined) it.pages.push(page);
+    },
+    score(w, deed) { const best = w.you.scores[deed.id]; if (!best || deed.score > best.score) w.you.scores[deed.id] = deed; },
+    guess() { },                                               // knew what a game was really about. that stays in the player's head, whatever year it is
+    gone: w => { w.you.knows.gone = true; },                   // walked in, and the arcade was a clothing store
+    asked: w => { w.you.knows.asked = true; },                 // heard where the machines went
+    found: w => { w.you.knows.found = true; },                 // and there they were
+  };
+  const ONCE = ['goat', 'guess', 'gone', 'asked', 'found'];
+
+  const blank = () => ({
+    year: FIRST,
+    buildings: {},                                             // name -> { use, sign }
+    rooms: { arcade: [], backRoom: [], warehouse: [] },        // the ids of the machines in each, in the order they came in
+    things: {},                                                // id -> { since }, the year it was put where it is
+    you: { born: 1972, goat: false, kept: [], scores: {}, knows: {} },      // kept: [{ id, pages }]. scores: id -> the deed that was your best
+  });
+  const inOrder = deeds => deeds.slice().sort((a, b) => a.year - b.year);      // those from the same year stay in the order they were done
+
+  function replay(year, deeds, problems) {
+    const w = blank(), mine = inOrder(deeds);
+    const attempt = (what, change) => { try { change(w); } catch (e) { problems.push(w.year + ', ' + what + ': ' + (e.message || e)); } };
+    let next = 0;
+    for (w.year = FIRST; w.year <= year; w.year++) {
+      for (const [at, why, ...changes] of CHANGES) if (at === w.year) changes.forEach(c => attempt(why, c));
+      for (; next < mine.length && mine[next].year <= w.year; next++) { const deed = mine[next]; attempt(deed.did, w => DEEDS[deed.did](w, deed)); }      // the town goes first
+    }
+    w.year = year;
+    return w;
+  }
+  return {
+    FIRST, LAST, DEEDS, ONCE, inOrder,
+    at: (year, deeds = []) => replay(year, deeds, []),
+    problems(deeds = []) {
+      const list = CHANGES.filter(([at], n) => at < FIRST || at > LAST || n && at < CHANGES[n - 1][0]).map(([at, why]) => at + ', ' + why + ': is out of order');
+      replay(LAST, deeds, list);
+      return list;
+    },
+  };
+})();
