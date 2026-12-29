@@ -2,13 +2,13 @@
 // Breadline: what you see and hear, and shaping the dough. The rules are in run.js.
 // Each push of the joystick adds a lump beside the last one. With the last lump used, the stick slides the loaf along instead.
 Games.breadline.start = crowd => {
-  const W = 256, H = 224, C = 16, { WIDE, TALL, HANDS } = Breadline, LEFT = 56, FLOOR = 216, OVEN = FLOOR - TALL * C, REPEAT = 0.17, LONG = 180;      // LONG: how many seconds in, being nearly out of room is worth calling everyone over for
+  const W = 256, H = 224, C = 16, { WIDE, TALL, HANDS } = Breadline, LEFT = 56, FLOOR = 216, OVEN = FLOOR - TALL * C, REPEAT = 0.17, LONG = 180;      // LONG: how many seconds in, being nearly out of room is worth calling people over for
   const NIGHT = '#232a44', DUSK = '#2b3452', INK = '#1a1626', CREAM = '#fff0cc', GOLD = '#ffcf5a', DIM = '#8a90b4';
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
   const { person, bread } = Breadline.draw;                  // people.js
   let run = null, page = 'title', time = 0, since = 0;       // since: how long this page has been up
   let dough = [], ready = false, held = 0, rest = false, way = [0, 0];     // rest: holding the stick does nothing until it's pushed again
-  let steps = [], t = 0, rows = [], effects = [], shake = 0, tight = false, called = false, shown = 0;    // tight: nearly out of room. called: everyone is here to see how it ends
+  let steps = [], t = 0, rows = [], effects = [], shake = 0, tight = false, shown = 0;    // tight: nearly out of room
   let result = null, told = false, scores = null;
 
   const turn = to => { page = to; since = 0; };
@@ -16,7 +16,7 @@ Games.breadline.start = crowd => {
   const across = x => LEFT + x * C, up = y => FLOOR - (y + 1) * C;       // where a square of the board is. row TALL is the lowest of the hands
   function begin() {
     run = Breadline.run(Math.floor(Math.random() * 2 ** 31)); rows = run.rows.map(row => ({ ...row, full: row.full.slice() }));
-    steps = []; effects = []; result = null; told = false; tight = called = false; shown = 0; fresh(4); rest = true;
+    steps = []; effects = []; result = null; told = false; tight = false; shown = 0; fresh(4); rest = true;
     Sound.tone(330, 660, 0.2); turn('play');
   }
   function fresh(x) { dough = [[x, 1]]; ready = false; rest = true; }
@@ -74,7 +74,7 @@ Games.breadline.start = crowd => {
       const at = rows.findIndex(row => step.ids.includes(row.id)), n = step.ids.length;
       shown += step.fed; step.ids.forEach((_, i) => Sound.tone(520 * (1 + (step.chain - n + i) * 0.25), 1040 * (1 + (step.chain - n + i) * 0.25), 0.25));
       effect(1, (g, k) => Font.draw(g, step.chain > 1 ? step.chain + ' LINES! +' + step.fed : '+' + step.fed, across(WIDE / 2), up(at) + 3 - k * 14, step.chain > 1 ? GOLD : '#ffffff', 2, 0.5));
-      crowd.moment(Math.min(1, 0.35 ** ((4 - step.chain) / 3)));       // each line in one turn is worth 1.4 times the last: 0.35, 0.5, 0.7, 1
+      crowd.victory(Math.min(1, 0.35 ** ((4 - step.chain) / 3)));       // each line in one turn is worth 1.4 times the last: 0.35, 0.5, 0.7, 1
     }
     if (step.kind === 'crumble') {                           // rows drop into the space first, and then the loose bread does
       const gone = steps.was || { rows: [], ids: [] }, left = gone.rows.map((row, i) => [row, i]).filter(([row]) => !gone.ids.includes(row.id)).map(([, i]) => i);
@@ -94,14 +94,13 @@ Games.breadline.start = crowd => {
     if (steps.length) { enter(); return; }
     rows = run.rows.map(row => ({ ...row, full: row.full.slice() }));
     if (run.over) { close(); return; }
-    if (full()) { tight = true; if (!called && since > LONG) { called = true; crowd.gather(true); } }
-    else if (tight) { tight = false; if (called) crowd.gather(false); called = false; crowd.moment(0.6); }       // phew
+    if (full()) tight = true;
+    else if (tight) { tight = false; crowd.victory(0.6); }       // phew
     fresh(4);
   }
   const full = () => rows.length >= TALL - 1;
   function close() {
-    if (called) crowd.gather(false);
-    crowd.groan(Math.min(1, 0.4 + run.loaves * 0.01));
+    crowd.loss(Math.min(1, 0.4 + run.loaves * 0.01));
     result = Scores.submit('breadline', run.fed); told = false; turn('closed');
   }
 
@@ -219,7 +218,9 @@ Games.breadline.start = crowd => {
     if (come > 0) { const k = Math.min(1, Math.max(0, (since - 4.7) / 0.6)), px = W + 10 + (x + 34 - W - 10) * come - 12; bread(g, px - k * 10, 173, [], 1); }
     if (since > 5.6) press(g, 'HIGH SCORES', 208);
   }
-  const seen = () => since > 5.6, next = () => { scores = Scores.screen('breadline', result); told = true; turn('scores'); };
+  // Out of room soon? Early on that only worries whoever is watching. The longer it has gone so well, the more there is to lose
+  const worry = () => (page !== 'play' || !tight ? 0 : since < LONG ? 0.3 : Math.min(1, 0.6 + (since - LONG) / 600));
+  const seen = () => since > 5.6, next = () => { scores = Scores.screen('breadline', result, crowd); told = true; turn('scores'); };
 
   return {
     update(dt, pad) {
@@ -230,13 +231,14 @@ Games.breadline.start = crowd => {
       if (page === 'closed') { if (pad.hit.action) { if (seen()) next(); else if (since > 0.8) since = 5.6; } return; }
       if (page === 'scores') { scores.update(dt, pad); if (scores.done) turn('title'); return; }
       if (steps.length) animate(dt); else shape(dt, pad);
+      crowd.tension(worry());
     },
     tap() { if (page === 'title') begin(); else if (page === 'closed') { if (seen()) next(); else if (since > 0.8) since = 5.6; } else if (page === 'scores') scores.tap(); },
     draw(g) {
       if (page === 'title') { if (since % 14 < 8) title(g); else Scores.draw(g, 'breadline', time); } else if (page === 'closed') closed(g); else if (page === 'scores') scores.draw(g); else play(g);
     },
     leave() {                                                // giving up still counts
-      if (page === 'play') { if (called) crowd.gather(false); return run.fed ? Scores.words(Scores.submit('breadline', run.fed)) : ''; }
+      if (page === 'play') { return run.fed ? Scores.words(Scores.submit('breadline', run.fed)) : ''; }
       return result && !told ? Scores.words(result) : '';
     },
     playing: () => page !== 'title',

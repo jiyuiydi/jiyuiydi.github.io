@@ -4,7 +4,8 @@
 //   Scores.register(id, { title, unit, color, top, step, champ })   top: the best score, held by champ. everyone else's follows from how good they are.
 //                                 step: scores are multiples of it. color: of the badge its champion wears
 //   Scores.submit(id, score)      -> { id, score, from, entry }. from: your best until now. entry is null if this didn't beat it, or didn't make the table
-//   Scores.screen(id, result)     a page for a game to show: { update(dt, pad), draw(g), tap(), done }. if there's an entry it climbs the table
+//   Scores.screen(id, result, crowd)   a page for a game to show: { update(dt, pad), draw(g), tap(), done }. if there's an entry it climbs the table,
+//                                 and the crowd (cabinet.js) cheers at every place it gains, the higher the louder
 //   Scores.draw(g, id, time)      just the table, on a 256 x 224 screen
 //   Scores.best(id)               the top one, { score, look }. the name is look.initials
 //   Scores.words(result)          the news about it, for someone who left without seeing the table
@@ -83,11 +84,12 @@ const Scores = (() => {
   }
 
   // Your score counting up from your old best, or 0, and trading places with everyone it passes. Each one takes as long as the next
-  function climb({ id, score, from }) {
+  function climb({ id, score, from }, crowd) {
+    const cheer = place => crowd.victory(0.35 + 0.65 * (ROWS - place) / (ROWS - 1));      // from a small victory for the last place to the largest for first
     const WAIT = 0.7, EACH = 0.42, { step = 1 } = games[id], others = [...games[id].theirs].sort((a, b) => b.score - a.score).slice(0, ROWS);
     const stops = [from, ...others.map(o => o.score).filter(n => n >= from && n < score).reverse(), score], last = stops.length - 1;
     const at = others.map((o, n) => n + (o.score < from ? 1 : 0));   // where each row is now, sliding to where it should be
-    let time = 0, value = from, mine = others.filter(o => o.score >= from).length, passed = ROWS - mine;
+    let time = 0, value = from, mine = others.filter(o => o.score >= from).length, passed = ROWS - mine, alone = !mine;      // alone: first already, with nobody left to pass. beating that is still a new top score
     const slide = (now, to, dt) => now + Math.sign(to - now) * Math.min(Math.abs(to - now), dt * 5);
     return {
       get done() { return time >= WAIT + last * EACH + 0.3; },
@@ -97,7 +99,8 @@ const Scores = (() => {
         const k = Math.min(last, Math.max(0, (time - WAIT) / EACH)), i = Math.min(last - 1, Math.floor(k));
         value = k >= last ? score : stops[i] + (stops[i + 1] - stops[i]) * (k - i);
         const ahead = others.filter(o => o.score >= value).length;
-        if (ROWS - ahead > passed) { passed = ROWS - ahead; Sound.tone(300 + passed * 80, 400 + passed * 100, 0.12); }
+        if (ROWS - ahead > passed) { passed = ROWS - ahead; Sound.tone(300 + passed * 80, 400 + passed * 100, 0.12); cheer(ahead + 1); }
+        else if (alone && k >= last) { alone = false; cheer(1); }
         others.forEach((o, n) => { at[n] = slide(at[n], n + (o.score < value ? 1 : 0), dt); });
         mine = slide(mine, ahead, dt);
       },
@@ -110,9 +113,9 @@ const Scores = (() => {
     };
   }
 
-  function screen(id, result) {
+  function screen(id, result, crowd) {
     let time = 0, typed = 'AAA', spot = !player.initials && table(id).some(it => it.entry) ? 0 : -1, held = 0;
-    const rise = result.entry && climb(result), climbing = () => rise && !rise.done, land = () => { time = 0.5; Sound.tone(520, 1560, 0.4); };
+    const rise = result.entry && climb(result, crowd), climbing = () => rise && !rise.done, land = () => { time = 0.5; Sound.tone(520, 1560, 0.4); };
     const A = 65, letter = to => { const n = [...typed]; n[spot] = String.fromCharCode(A + (n[spot].charCodeAt(0) - A + to + 26) % 26); typed = n.join(''); Sound.tone(600, 600, 0.03, 0.03); };
     const page = {
       done: false,

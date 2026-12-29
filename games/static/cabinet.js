@@ -7,6 +7,8 @@
 //     real,                               the title of the real game it's thinking of, from real-games.js
 //     parts: ['rules.js', ...],           the rest of its scripts, in order, from games/its-name/. the last one sets Games['its-name'].start
 //     space,                              an object they put everything in. they declare no other global names, because they may run again
+//     unfinished,                         optional: true while it's still being made, to tape WORK IN PROGRESS across its title. or how far down
+//                                         the screen to tape it, if the usual 119 covers something. it needs playing(), below. delete it when done
 //     ready(),                            optional: is everything unpacked? the screen shows static until then
 //   }
 // and its Scores.register(), and any Mementos it can give. When the player leaves the arcade or the studio, whatever the parts put in the space is
@@ -17,10 +19,11 @@
 // It can also have art, for its cabinet in the room (machine.js), in art.desk for a desk with a PC (desk.js), and in art.closeup for here:
 //   { edge, ink, sign(g, x, y, w, h), bezel(g, x, y, w, h), panel(g, x, y, w, h) }   ink is for words on the panel
 //   controls(g, s, pad, words), steer(dx, dy, s)   optional, for something other than a joystick and buttons. see desk.js
-// It tells the crowd about its big moments:
-//   crowd.moment(power)   something to cheer about: around 0.35 is a small victory, 0.6 a medium one, 1 a large one
-//   crowd.gather(on)      come and watch this! until it's over
-//   crowd.groan(power)    oh no! for a loss. 0 to 1, how much of a shame it was
+// It tells the crowd what's going on, in three ways, each with a power from 0 to 1:
+//   crowd.victory(power)  something to cheer about: around 0.35 is a small one, 0.6 a medium one, 1 a large one
+//   crowd.loss(power)     oh no! how much of a shame it was
+//   crowd.tension(power)  how will this end? it lasts until it's told 0, and can be told a new power at any time. hands go up to mouths, farther the
+//                         higher it is, and people come to see: only a few from nearby at 0.3, some from out in the street at 0.6, and everyone at 1
 // The same game can be on more than one machine. Each has its own turn going.
 // Walking away only stops the clock: the game is kept as it was, and carries on when the player comes back. It's given up when they
 // leave the building, see drop(). It's never saved.
@@ -35,11 +38,26 @@ const Cabinet = (() => {
   // Every game gets the same cabinet. There is always room for the audience: BESIDE on each side, or OVER the top in a tall window
   const SW = 256, SH = 224, WIDE = 296, BESIDE = 42, OVER = 60;
 
+  // Caution tape, for the title of a game that isn't finished. It's painted flat, then hung on a slope a column at a time
+  const TAPE = 27, SLOPE = 9, caution = makeCanvas(SW, TAPE);
+  {
+    const g = caution.getContext('2d'), r = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    r('#f0c030', 0, 0, SW, TAPE); r('#ffe070', 0, 5, SW, 1); r('#c8961c', 0, TAPE - 6, SW, 1);
+    for (let x = 0; x < SW; x++) for (let j = 0; j < 5; j++) if ((x + j) % 12 < 6) { r('#1c1c1a', x, j, 1, 1); r('#1c1c1a', x, TAPE - 5 + j, 1, 1); }
+    Font.draw(g, 'WORK IN PROGRESS', SW / 2, 9, '#1c1c1a', 2, 0.5);
+    for (const [x, k] of [[21, 1], [38, -1], [214, 1], [236, -1]]) for (let j = 0; j < TAPE; j++) { const i = x + k * (j >> 2); r('rgba(255,255,255,.45)', i, j, 1, 1); r('rgba(80,50,0,.35)', i + 1, j, 1, 1); }      // creases
+  }
+  function hangTape(g, y) {
+    const drop = x => Math.round(y - (x - SW / 2) / SLOPE + Math.sin(x / SW * Math.PI) * 3);      // it sags a little
+    g.fillStyle = 'rgba(0,0,0,.35)'; for (let x = 0; x < SW; x++) g.fillRect(x, drop(x) + 3, 1, TAPE);
+    for (let x = 0; x < SW; x++) g.drawImage(caution, x, 0, 1, TAPE, x, drop(x), 1, TAPE);
+  }
+
   const kept = new Map();                            // machine -> the game someone walked away from there, or is playing
   function begin(name, crowd, at) {
-    const it = { won: [], calling: false }, game = Games[name];
+    const it = { won: [], tension: 0 }, game = Games[name];
     const keep = (id, page) => { Inventory.add(id, page); if (!it.won.includes(id)) it.won.push(id); };
-    const start = () => game.start({ ...crowd, gather(on) { it.calling = on; crowd.gather(on); } }, keep);
+    const start = () => game.start({ ...crowd, tension(power) { it.tension = power; crowd.tension(power); } }, keep);
     it.run = game.start && (!game.ready || game.ready()) ? start() : tuning(name, () => { if (kept.get(at) === it) it.run = start(); });
     kept.set(at, it);
     return it;
@@ -94,9 +112,9 @@ const Cabinet = (() => {
   }
   addEventListener('pagehide', e => { if (!e.persisted) drop(); });      // closing the page counts too
 
-  // crowd: those two, and watchers() for audience.js. left(ids): called on the way out, with any mementos won
+  // crowd: those three, and watchers() for audience.js. left(ids): called on the way out, with any mementos won
   // at: which machine this is, for when a game is on more than one. art: in place of the game's own art.closeup
-  function open(name, crowd = { moment() { }, gather() { }, groan() { }, watchers: () => [] }, left = () => { }, { at = name, art = (Games[name].art || {}).closeup } = {}) {
+  function open(name, crowd = { victory() { }, loss() { }, tension() { }, watchers: () => [] }, left = () => { }, { at = name, art = (Games[name].art || {}).closeup } = {}) {
     const it = kept.get(at) || begin(name, crowd, at), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
     const pad = { x: 0, y: 0, action: true, fire: true, hit: {} };   // the buttons start held, so the press that opened this doesn't count
     let spot = null, shown = 0, shell = null;
@@ -127,8 +145,8 @@ const Cabinet = (() => {
       else { r('#34304e', s.left + 4, s.py, s.wide - 8, H); r('#4b466c', s.left + 4, s.py, s.wide - 8, 2); }
       return c;
     }
-    if (it.calling) crowd.gather(true);              // everyone back, it's still on
-    function leave() { crowd.gather(false); Sound.tone(300, 120, 0.12, 0.04); Engine.pop(); left(it.won.splice(0)); }
+    if (it.tension) crowd.tension(it.tension);              // everyone back, it's still on
+    function leave() { crowd.tension(0); Sound.tone(300, 120, 0.12, 0.04); Engine.pop(); left(it.won.splice(0)); }
 
     function readPad() {
       let x = 0, y = 0, action = false, fire = false;
@@ -196,6 +214,7 @@ const Cabinet = (() => {
         const p = screen.getContext('2d');
         p.imageSmoothingEnabled = false;
         it.run.draw(p);
+        if (game.unfinished && it.run.playing && !it.run.playing()) hangTape(p, game.unfinished === true ? 119 : game.unfinished);
         g.drawImage(screen, s.sx, s.sy);
         for (const [cx, dx] of [[s.sx, 1], [s.sx + SW - 1, -1]]) for (const [cy, dy] of [[s.sy, 1], [s.sy + SH - 1, -1]]) {   // rounded glass
           [4, 2, 1, 1].forEach((n, j) => r('#000', dx > 0 ? cx : cx - n + 1, cy + j * dy, n, 1));

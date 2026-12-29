@@ -31,12 +31,13 @@ const Mannequin = (() => {
   const running = look => look.runner || (look.runner = version(look, { run: true, swing: look.swing * 1.45 }));
 
   // phase: 0 to 1 through two steps, or 'stand', 'play0' to 'play2' (hands on the controls), 'cheer' (both arms up),
-  // 'groan' (both hands on the head), 'pump0' and 'pump1' (a fist in the air), 'yes0' and 'yes1' (a fist pulled down to the hip).
+  // 'dismay' (both hands on the head), 'tense1' to 'tense8' (hands on the way up to cover the mouth, see tense()), 'pump0' and 'pump1' (a fist in the air), 'yes0' and 'yes1' (a fist pulled down to the hip).
   // Points are [forward, side, up] in pixels.
   const ONE_ARM = { pump0: [1.8, 2.9], pump1: [2.75, 3.1], yes0: [1.1, 2.7], yes1: [-0.7, 1.7] };     // angles from hanging straight down
   // arm: which one does those, 1 or -1.
+  const TENSE = 8, tense = k => { const n = Math.round(Math.min(1, k) * TENSE); return n > 0 ? 'tense' + n : 'stand'; };      // k: how tense, 0 to 1
   function pose(look, phase, arm) {
-    const moving = typeof phase === 'number' ? 1 : 0, a = moving * phase * Math.PI * 2 || 0, parts = [];
+    const moving = typeof phase === 'number' ? 1 : 0, a = moving * phase * Math.PI * 2 || 0, parts = [], fret = String(phase).startsWith('tense') ? phase.slice(5) / TENSE : 0, chin = look.head[3] > 5 ? [1.7, 3.5] : [1.5, 3.8];      // chin: how the arms bend to reach the mouth
     const limb = (from, length, angle, out = 0) => [from[0] + Math.sin(angle) * length, from[1] + out, from[2] - Math.cos(angle) * length];
     const legs = [-1, 1].map(side => {
       const s = a + (side > 0 ? Math.PI : 0), thigh = 0.6 * look.swing * Math.sin(s) * moving, bend = moving * (0.12 + 0.95 * Math.max(0, Math.cos(s)));
@@ -44,7 +45,7 @@ const Mannequin = (() => {
       return { hip, knee, ankle, toe: [ankle[0] + 4, ankle[1], ankle[2] - 0.5 + (bend > 0.5 ? -1 : 0)] };
     });
     const n = look.size, run = look.run && moving, air = run ? 2.5 * Math.abs(Math.sin(a)) : 0, lift = air + 1.5 / n - Math.min(...legs.map(l => Math.min(l.ankle[2], l.toe[2])));
-    const up = p => [(p[0] + (run ? Math.max(0, p[2] - 20) * 0.2 : 0)) * n, p[1] * n, (p[2] + lift) * n];      // someone running leans into it, and leaves the ground
+    const up = p => [(p[0] + (run ? Math.max(0, p[2] - 20) * 0.2 : Math.max(0, p[2] - 20) * 0.1 * fret)) * n, p[1] * n, (p[2] + lift) * n];      // someone running leans into it, and leaves the ground
     const { shirt, pants, wood } = look, add = (from, to, r0, r1, color = wood) => parts.push({ from: up(from), to: up(to), r0: r0 * n * look.thick, r1: r1 * n * look.thick, color });
     for (const l of legs) { add(l.hip, l.knee, 2.7, 2.2, pants); add(l.knee, l.ankle, 2.2, look.shorts ? 1.5 : 1.8, look.shorts ? wood : pants); add(l.ankle, l.toe, 1.7, 1.4); }
     add([0, -1.5, 21], [0, 1.5, 21], 3, 3, pants);
@@ -57,9 +58,9 @@ const Mannequin = (() => {
     [-1, 1].forEach(side => {
       const s = a + (side > 0 ? 0 : Math.PI), swing = 0.55 * look.swing * Math.sin(s) * moving, shoulder = [0, side * 6, 32.5];
       const jab = phase === (side < 0 ? 'play1' : 'play2') ? 0.35 : 0;
-      const alone = side === arm && ONE_ARM[phase], out = alone ? side * 3.5 : phase === 'groan' ? side * 4 : 0;             // held away from the body, to be seen past the head
-      const [upper, lower] = alone ? alone : phase === 'cheer' ? [2.6, 2.9] : phase === 'groan' ? [2, 3.9] : String(phase).startsWith('play') ? [0.8 - jab, 1.5 + jab] : [swing, swing + 0.15 + (run ? 1.35 : 0.35 * moving)];
-      const elbow = limb(shoulder, 8, upper, out), hand = limb(elbow, 7, lower, phase === 'groan' ? -out : out / 2);
+      const alone = side === arm && ONE_ARM[phase], out = alone ? side * 3.5 : phase === 'dismay' ? side * 4 : side * fret;             // held away from the body, to be seen past the head
+      const [upper, lower] = alone ? alone : phase === 'cheer' ? [2.6, 2.9] : phase === 'dismay' ? [2, 3.9] : fret ? [chin[0] * fret, 0.15 + (chin[1] - 0.15) * fret] : String(phase).startsWith('play') ? [0.8 - jab, 1.5 + jab] : [swing, swing + 0.15 + (run ? 1.35 : 0.35 * moving)];
+      const elbow = limb(shoulder, 8, upper, out), hand = limb(elbow, 7, lower, phase === 'dismay' ? -out : fret ? side * -5 * fret : out / 2);
       add(shoulder, elbow, 2, 1.6, shirt); add(elbow, hand, 1.7, 1.4, look.sleeves ? shirt : wood); add(hand, limb(hand, 1.5, lower + 0.15), 1.8, 1.4);
     });
     return parts;
@@ -104,7 +105,7 @@ const Mannequin = (() => {
       r('#3a2415', i - 0.5, j - 0.5, 3, 3); r(color, i, j, 2, 2); r('#fff3b0', i, j, 1, 1);
     });
   }
-  return { draw, player, you, running, adults, kids };      // player: who they are, for the scores. you(): how they look
+  return { draw, tense, player, you, running, adults, kids };      // player: who they are, for the scores. you(): how they look
 })();
 
 function shadow(g, x, y, r) {

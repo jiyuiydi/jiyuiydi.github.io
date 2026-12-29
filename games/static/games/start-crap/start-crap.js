@@ -50,7 +50,7 @@ Games['start-crap'].start = crowd => {
       if (what === 'throw') Sound.tone(300, 520, 0.12, 0.03);
       if (what === 'hit') { Sound.tone(130, 60, 0.14, 0.09); for (let i = 0; i < 7; i++) bits.push({ x, y: y - 9, dx: Math.cos(i * 0.9) * 50, dy: Math.sin(i * 0.9) * 30 - 20, t: 0, c: i % 2 ? '#d8c8a0' : '#8a7a5a' }); }
       if (what === 'scratch') { Sound.tone(900, 400, 0.05, 0.04); bits.push({ x: x + (Math.random() - 0.5) * 8, y: y - 10 + (Math.random() - 0.5) * 6, claw: true, t: 0 }); }
-      if (what === 'out') { crowd.moment(0.35); Sound.tone(420, 90, 0.4, 0.06); if (unit === chosen) chosen = unit.heir || null; }
+      if (what === 'out') { crowd.victory(0.35); Sound.tone(420, 90, 0.4, 0.06); if (unit === chosen) chosen = unit.heir || null; }
     }
   }
 
@@ -123,7 +123,7 @@ Games['start-crap'].start = crowd => {
       if (page === 'over') { if (pad.hit.action && since > 1) turn('title'); return; }
       if (pad.hit.action) choose(arrow.x, arrow.y);
       if (pad.hit.fire) send(arrow.x, arrow.y);
-      if (!war.standing('compy') || !war.standing('quarterback')) { crowd.moment(0.6); turn('over'); }
+      if (!war.standing('compy') || !war.standing('quarterback')) { crowd.victory(0.6); turn('over'); }
     },
     point(x, y) {                                  // the mouse: the arrow jumps there. on the little map, so do you
       if (page !== 'play') return true;

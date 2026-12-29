@@ -2,7 +2,7 @@
 // Manga Man: the select screen, and which emotions he has taken in so far. The levels run on stage.js.
 // He is a blank page sent to conquer his emotions. Each one he beats, he gains.
 Games['manga-man'].start = crowd => {
-  const W = 256, H = 224, { felt, reached } = Games['manga-man'], { INK, PAPER, Hero } = Manga, LEVELS = { ANGER: Manga.Anger }, SHAME = 25;      // a loss is only worth a groan if he lasted this many seconds
+  const W = 256, H = 224, { felt, reached } = Games['manga-man'], { INK, PAPER, Hero } = Manga, LEVELS = { ANGER: Manga.Anger }, SHAME = 25;      // a loss is only worth the crowd's while if he lasted this many seconds
   const EMOTIONS = ['ANGER', null, null, null, null, null, null, null];   // null: not chosen yet
   let screen = null, points = 0;                // points: in the level being played
 
@@ -71,7 +71,7 @@ Games['manga-man'].start = crowd => {
     function watch() {
       const s = stage.state, alive = new Map(s.foes.filter(f => !(f.gone > 0)).map(f => [f.id, f])), boss = s.foes.find(f => f.kind === 'boss');
       const now = { alive, check: s.check, phase: s.phase, boss: boss ? boss.hp : 0, fight: s.locked && s.phase === 'play' }, feat = stage.feat();
-      if (now.fight !== !!(was && was.fight)) crowd.gather(now.fight);          // the boss is on! everyone come and see
+      crowd.tension(now.fight ? 0.55 + 0.45 * (1 - Math.min(boss ? boss.hp / 6 : 1, s.hero.hp / 10)) : 0);      // the boss is on! and the closer either one is to losing, the worse it gets
       if (was && was.phase === 'play') {
         let power = 0;
         for (const [id, f] of was.alive) if (!alive.has(id)) {
@@ -84,10 +84,10 @@ Games['manga-man'].start = crowd => {
         if (feat >= 0 && !counted.has(feat)) { counted.add(feat); points += FEAT; }
         if (s.phase === 'won') { power = thrill.win; points += WIN + Math.max(0, CLOCK - Math.floor(played) * 10); }
         if (s.phase === 'lost') {                  // back to the checkpoint, and so are the points
-          if (lasted >= SHAME) crowd.groan(was.fight ? 0.9 : 0.6);
+          if (lasted >= SHAME) crowd.loss(was.fight ? 0.9 : 0.6);
           lasted = 0; points = safe; counted = new Set(banked);
         }
-        if (power && s.phase !== 'lost') crowd.moment(power);
+        if (power && s.phase !== 'lost') crowd.victory(power);
       }
       was = now;
     }
@@ -98,7 +98,7 @@ Games['manga-man'].start = crowd => {
         lasted += dt; played += dt;
         watch();
         reached[def.name] = stage.check;
-        if (stage.result === 'won') { felt[def.name] = true; reached[def.name] = 0; const page = Scores.screen('manga-man', Scores.submit('manga-man', points)); points = 0; screen = { ...page, update(dt, pad) { page.update(dt, pad); if (page.done) screen = select(); } }; }
+        if (stage.result === 'won') { felt[def.name] = true; reached[def.name] = 0; const page = Scores.screen('manga-man', Scores.submit('manga-man', points), crowd); points = 0; screen = { ...page, update(dt, pad) { page.update(dt, pad); if (page.done) screen = select(); } }; }
       },
       draw(g) { stage.draw(g); Font.draw(g, '' + points, W / 2, 7, INK, 1, 0.5); },
     };

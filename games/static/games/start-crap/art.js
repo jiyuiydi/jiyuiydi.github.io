@@ -5,6 +5,7 @@ const StartCrap = {};
 Games['start-crap'] = {
   title: 'START CRAP', real: 'StarCraft', buttons: { fire: 'GO', action: 'SELECT' },
   parts: ['sprites.js', 'map.js', 'war.js', 'start-crap.js'], space: StartCrap, ready: () => StartCrap.map.ready,
+  unfinished: true,
 };
 Games['start-crap'].art = (() => {
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }, GREENS = ['#17300f', '#274a18', '#3d6a20', '#5c8a2a', '#86ab38'];

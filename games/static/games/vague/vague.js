@@ -12,7 +12,7 @@ Games.vague.start = (crowd, keep = () => { }) => {
   let effects = [], shown = new Map(), shake = 0, threw = 0;     // threw: how much longer to show that a * is gone
 
   let result = null, told = false, scores = null;            // of the run that just ended. told: whether the table has been seen
-  const next = () => { scores = Scores.screen('vague', result); told = true; turn('scores'); };
+  const next = () => { scores = Scores.screen('vague', result, crowd); told = true; turn('scores'); };
   const turn = to => { page = to; since = 0; };
   function begin() {
     run = Vague.run(Math.floor(Math.random() * 2 ** 31)); effects = []; shown = new Map(); rest = true; menu = 0; reveal = null;
@@ -28,9 +28,9 @@ Games.vague.start = (crowd, keep = () => { }) => {
     met() { rest = true; },
     hurt(e) { rest = true; shake = 0.2; rise('-' + e.hit, e, '#ff6a5a'); Sound.tone(180, 70, 0.18, 0.06); },
     strike(e) { const [x, y] = over(e); effect(0.12, g => { for (const [i, j] of [[0, 0], [6, 0], [0, 6], [6, 6]]) r(g, '#ffffff', x + i, y + j, 2, 2); }); Sound.tone(320, 160, 0.06); },
-    beaten(e) { if (e.pay) rise('+' + e.pay, e, GOLD); Sound.tone(520, 1040, 0.16); crowd.moment(e.thing.gold > 2 ? 0.6 : 0.35); },
+    beaten(e) { if (e.pay) rise('+' + e.pay, e, GOLD); Sound.tone(520, 1040, 0.16); crowd.victory(e.thing.gold > 2 ? 0.6 : 0.35); },
     gold(e) { rise('+' + e.worth, e, GOLD); Sound.tone(880, 1320, 0.09, 0.04); },
-    floor() { rest = true; shown = new Map(); effects = []; Sound.tone(440, 110, 0.35); crowd.moment(0.35); },
+    floor() { rest = true; shown = new Map(); effects = []; Sound.tone(440, 110, 0.35); crowd.victory(0.35); },
     cry(e) { rise('WAAAH!', e, '#7ad0ff'); shake = 0.3; Sound.tone(700, 1100, 0.35, 0.05); },
     shout(e) { rest = true; rise('SIT DOWN!', e, '#ffffff'); Sound.tone(260, 200, 0.25, 0.06); },
     glow() { Sound.tone(300, 420, 0.15, 0.03); },
@@ -39,16 +39,16 @@ Games.vague.start = (crowd, keep = () => { }) => {
       effect(0.18, (g, t) => { const k = t / 0.18, x = x0 + (x1 - x0) * k + 1, y = y0 + (y1 - y0) * k + 1; r(g, '#a8703a', x, y, 6, 6); r(g, '#f0c070', x + 1, y + 1, 4, 4); });
       Sound.tone(900, 300, 0.12);
     },
-    object(e) { rest = true; rise('OBJECTION!', e, '#ffffff'); Sound.tone(500, 380, 0.25, 0.06); crowd.moment(0.35); },
+    object(e) { rest = true; rise('OBJECTION!', e, '#ffffff'); Sound.tone(500, 380, 0.25, 0.06); crowd.victory(0.35); },
     stride(e) { const [x, y] = over(e); effect(0.2, g => { r(g, '#ffffff', x - 3, y + 2, 2, 1); r(g, '#ffffff', x - 4, y + 5, 3, 1); }); Sound.tone(700, 900, 0.05, 0.03); },
     nope(e) { rest = true; Sound.tone(160, 120, 0.15, 0.05); },
-    past(e) { rest = true; const [x, y] = over(e); if (e.what === 'WALL') { shake = 0.4; Sound.hiss(0.6, 0.06); effect(0.5, g => noise(g, x - 8, y - 8, 24, 24, 4, 0.5)); } else Sound.tone(300, 900, 0.35); crowd.moment(0.6); },
+    past(e) { rest = true; const [x, y] = over(e); if (e.what === 'WALL') { shake = 0.4; Sound.hiss(0.6, 0.06); effect(0.5, g => noise(g, x - 8, y - 8, 24, 24, 4, 0.5)); } else Sound.tone(300, 900, 0.35); crowd.victory(0.6); },
     block(e) { rise('BOING', e, '#ffffff'); Sound.tone(500, 700, 0.1); },
     paid(e) { rise('-' + e.cost, e, GOLD); Sound.tone(880, 440, 0.15, 0.04); },
     got() { rest = true; Sound.tone(440, 880, 0.15); },
     ate(e) { rise('+' + e.much, e, '#ff8a8a'); Sound.tone(500, 750, 0.15); },
     drank(e) { rest = true; const [x, y] = over(e), color = Vague.colors[e.color]; effect(0.5, (g, t) => { for (let n = 0; n < 8; n++) r(g, color, x + 3 + Math.cos(n * 0.785) * t * 40, y + 3 + Math.sin(n * 0.785) * t * 40, 2, 2); }); Sound.tone(300, 900, 0.3); },
-    burp() { shake = 0.5; Sound.tone(120, 60, 0.6, 0.07); crowd.moment(0.35); },
+    burp() { shake = 0.5; Sound.tone(120, 60, 0.6, 0.07); crowd.victory(0.35); },
     throw(e) {
       threw = 0.5;
       const [x0, y0] = over(e), [x1, y1] = over(e.to);
@@ -57,24 +57,31 @@ Games.vague.start = (crowd, keep = () => { }) => {
     },
     lit() { threw = 0.5; Sound.hiss(0.5, 0.04); },
     boom(e) {
-      const [x, y] = over(e); shake = 0.5; Sound.hiss(0.7, 0.08); Sound.tone(110, 40, 0.5, 0.08); crowd.moment(0.35);
+      const [x, y] = over(e); shake = 0.5; Sound.hiss(0.7, 0.08); Sound.tone(110, 40, 0.5, 0.08); crowd.victory(0.35);
       effect(0.45, (g, t) => { for (let n = 0; n < 26; n++) { const a = n * 2.4, d = (6 + n % 5 * 4) * Math.min(1, t * 6), s = t < 0.25 ? 4 : 2; r(g, ['#ffffff', '#ffe04a', '#ff9a2a', '#ff5a2a'][n % 4], x + 4 + Math.cos(a) * d - s / 2, y + 4 + Math.sin(a) * d - s / 2, s, s); } });
     },
     muddle(e) { rest = true; const [x, y] = over(e); effect(0.6, g => noise(g, x - 8, y - 8, 24, 24, 4, 0.6)); Sound.tone(600, 200, 0.4, 0.05); },
-    forgot() { effect(0.9, (g, t) => noise(g, 0, TOP, W, 192, 8, 0.8 * (1 - t / 0.9))); Sound.hiss(0.9, 0.05); crowd.moment(0.6); },
+    forgot() { effect(0.9, (g, t) => noise(g, 0, TOP, W, 192, 8, 0.8 * (1 - t / 0.9))); Sound.hiss(0.9, 0.05); crowd.victory(0.6); },
     poof(e) { const [x, y] = over(e); effect(0.3, g => noise(g, x, y, S, S, 2, 0.6)); Sound.tone(700, 300, 0.12); },
     pinch(e) { rest = true; rise('SO BIG!', e, '#ffffff'); Sound.tone(500, 800, 0.2); },
     honk(e) { rest = true; rise('HONK!', e, '#ffffff'); Sound.tone(330, 260, 0.2, 0.06); },
-    thing() { rest = true; shake = 0.8; Sound.hiss(1.2, 0.06); Sound.tone(220, 1320, 0.6, 0.06); crowd.moment(0.6); crowd.gather(true); },
-    won() { keep('vague-manual', Object.fromEntries(Object.entries(run.wrote).map(([ch, it]) => [ch, it.name]))); crowd.moment(1); Sound.tone(440, 1760, 0.5); },
+    thing() { rest = true; shake = 0.8; Sound.hiss(1.2, 0.06); Sound.tone(220, 1320, 0.6, 0.06); crowd.victory(0.6); },
+    won() { keep('vague-manual', Object.fromEntries(Object.entries(run.wrote).map(([ch, it]) => [ch, it.name]))); crowd.victory(1); Sound.tone(440, 1760, 0.5); },
   };
   function react() {
     for (const e of run.events) if (happened[e.kind]) happened[e.kind](e);
     run.events.length = 0;
     if (run.over) {
-      if (run.over === 'lost') { Sound.tone(300, 60, 0.7, 0.06); crowd.groan(run.escape ? 1 : 0.4 + run.floor * 0.1); } crowd.gather(false);
+      if (run.over === 'lost') { Sound.tone(300, 60, 0.7, 0.06); crowd.loss(run.escape ? 1 : 0.4 + run.floor * 0.1); }
       result = Scores.submit('vague', run.gold); told = false; turn(run.over === 'won' ? 'manual' : 'tale');
     }
+  }
+
+  // How close this is to going wrong. In the escape, it's how near the static is, or how few hearts are left, whichever is worse
+  function worry() {
+    if (page !== 'play' || run.over) return 0;
+    if (run.escape) return 0.6 + 0.4 * Math.min(1, Math.max(0, 1 - run.hearts / run.most, 1 - (run.escape.front - run.escape.deep[run.hero.y][run.hero.x]) / 8));
+    return run.hearts < 4 ? 0.6 - run.hearts * 0.1 : 0;
   }
 
   // ---- the joystick ----
@@ -186,7 +193,9 @@ Games.vague.start = (crowd, keep = () => { }) => {
     g.restore();
     run.lines.forEach((line, n) => Font.draw(g, line, 4, 2 + n * 7, n === run.lines.length - 1 ? GREEN : MID));
     r(g, DARK, 0, 209, W, 1);
-    for (let n = 0; n < run.most; n++) {
+    // Health is only a number, like in the old games, until you've decided what food is. After that it's hearts, even if you forget again
+    if (!run.wrote.A) Font.draw(g, 'HITS: ' + run.hearts + '/' + run.most, 5, 214, run.hearts < 4 && time % 0.5 < 0.25 ? '#ffffff' : GREEN);
+    else for (let n = 0; n < run.most; n++) {
       const x = 5 + n * 9, c = n < run.hearts ? (run.hearts < 4 && time % 0.5 < 0.25 ? '#ffffff' : '#ff5a5a') : DARK;
       r(g, c, x, 213, 3, 3); r(g, c, x + 4, 213, 3, 3); r(g, c, x, 215, 7, 2); r(g, c, x + 1, 217, 5, 1); r(g, c, x + 2, 218, 3, 1); r(g, c, x + 3, 219, 1, 1);
     }
@@ -274,6 +283,7 @@ Games.vague.start = (crowd, keep = () => { }) => {
       time += dt; since += dt; shake = Math.max(0, shake - dt); threw = Math.max(0, threw - dt);
       for (const e of effects) e.t += dt;
       effects = effects.filter(e => e.t < e.life);
+      crowd.tension(worry());
       if (page === 'title') { if (pad.hit.action) begin(); return; }
       if (page === 'manual') { if (pad.hit.action && read()) turn('tale'); return; }
       if (page === 'tale') { if (pad.hit.action && since > 0.8) next(); return; }
