@@ -218,7 +218,6 @@ Vague.helps = {
   ],
 };
 // The Thing of Great Importance. It is only ever an M on the screen, and it is always this
-Vague.manual = { name: 'MANUAL', gold: 0, does: 'SO THAT IS WHERE IT WENT.', colors: { b: '#4a8af0', d: '#2a58a8', w: '#ffffff', y: '#ffd23a' }, pictures: ['.bbbbbb./dybbbybw/dyybyybw/dybybybw/dybbbybw/dybbbybw/dbbbbbbw/.dwwwwww'] };
 Vague.obstacles = Vague.helps.R.map(it => it.past);
 Vague.every = { ...Vague.letters, ...Vague.tools, ...Vague.items, ...Vague.helps, ...Vague.selves };       // the Thing isn't in it, since there's no choosing that one
 Vague.called = letter => (/[AEFHILMNORSX@]/.test(letter) ? 'AN ' : 'A ') + letter;      // as it's said out loud
@@ -235,4 +234,3 @@ Vague.potions = {
 Vague.colors = { RED: '#ff5a5a', BLUE: '#5a9aff', ORANGE: '#ff9a2a', PINK: '#ff8ad0', PURPLE: '#b06af0' };
 
 // Yours to keep if you get out. Its page is what you said each letter was
-Mementos['vague-manual'] = { name: 'THE MANUAL', from: 'FROM VAGUE', says: 'IT IS IN YOUR HANDWRITING.', colors: Vague.manual.colors, picture: Vague.manual.pictures[0] };

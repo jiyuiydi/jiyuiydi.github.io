@@ -8,8 +8,8 @@
 //   C  charger: speed lines, then he runs. he breaks cracked blocks
 //   s k c  the same, but they come back, because the way on needs them. s always shouts to the right
 //   D  a doodle that turns up from nowhere with health      B  the boss
-const MangaAnger = (() => {
-  const { rect, disc, line, vein } = Ink;
+Manga.Anger = (() => {
+  const { INK, PAPER, RED, Ink } = Manga, { rect, disc, line, vein } = Ink;
 
   function foes(api) {
     const { T, H, arena, add, kill, mark, hurt, tile, solidAt, boxHits, overlap, random } = api;

@@ -15,7 +15,7 @@
 //   indoors         true for a room, where the edge is a doorway instead of open country
 //   machines        what people can play here, see people.js
 //   moving()        optional, more items to draw in depth order each frame
-//   left()          optional, called as the player goes somewhere else. it can return something to say there
+//   left(to)        optional, called as the player goes to another place. it can return something to say there
 //   over(g, time)   optional, drawn over everything, such as darkness
 // })
 const Places = {};
@@ -60,7 +60,7 @@ function Place(def) {
   function step(dir) {
     player.dir = dir;
     const exit = inFront(def.exits);
-    if (exit) { walking = false; Engine.tune(() => { const news = def.left && def.left(); Places[exit.to].enter(...exit.at); if (news) Places[exit.to].say(news); }); return; }
+    if (exit) { walking = false; Engine.tune(() => { const news = def.left && def.left(exit.to); Places[exit.to].enter(...exit.at); if (news) Places[exit.to].say(news); }); return; }
     const x = player.x + Dir.dx[dir], y = player.y + Dir.dy[dir];
     if (!canStand(x, y)) { walking = false; return; }
     Object.assign(goat, { px: goat.x, py: goat.y, x: player.x, y: player.y, hops: goat.hops + 1 });

@@ -4,7 +4,7 @@
 //
 // A life is a generator: every yield is one update (a 60th of a second), so what someone does reads top to bottom.
 // What they look for in a place (see place.js): exits, doors, and machines
-//   machines: [{ front: [x, y], dir, popular }]   front is the tile you play from, dir is the way you face there
+//   machines: [{ place, front: [x, y], dir, popular }]   place is its name. front is the tile you play from, dir is the way you face there
 //
 // Excitement starts at a machine: moment(machine, power) with power from 0 to 1. Whoever plays it makes them happen,
 // and so does the player's own game. Everyone near hears of the same moment, so a crowd cheers together, but each
@@ -14,6 +14,8 @@
 const People = (() => {
   const STEP = 1 / 60, RUN = 0.15, WALK = 0.25, HURRY = 0.19, FAR = 8;     // FAR: how many tiles they go on past an open edge, until the static has hidden them
   const everyone = [], rand = (a, b) => a + Math.random() * (b - a), pick = list => list[Math.floor(Math.random() * list.length)];
+  const LINE = ['residential', 'mainStreet', 'arcade', 'backRoom'], ROOMS = ['arcade', 'backRoom'];      // each leads to the next. ROOMS have the machines
+  const machines = () => ROOMS.flatMap(name => Places[name].machines);
   let here = null, clock = 0, call = null;                 // here: the place the player is in
 
   const isPlayer = (name, x, y) => Places[name] === here && here.player.x === x && here.player.y === y;
@@ -77,7 +79,7 @@ const People = (() => {
   }
   function* travel(who, to) {
     while (who.place !== to) {
-      const next = who.place === 'mainStreet' ? to : 'mainStreet', exit = pick(Places[who.place].exits.filter(e => e.to === next));
+      const from = LINE.indexOf(who.place), next = LINE[from + Math.sign(LINE.indexOf(to) - from)], exit = pick(Places[who.place].exits.filter(e => e.to === next));
       yield* go(who, ...before(exit));
       yield* leave(who, exit);
     }
@@ -113,18 +115,18 @@ const People = (() => {
   }
 
   // ---- excitement ----
-  const noise = () => Places.arcade.machines.reduce((sum, m) => sum + (m.buzz || 0), 0);
+  const noise = () => machines().reduce((sum, m) => sum + (m.buzz || 0), 0);
   const player = m => everyone.find(p => p.machine === m && p.spot === 0 && p.mode === 'play');
 
   function moment(m, power) {
     m.buzz = (m.buzz || 0) + power * power * 1.5;
     m.spark = { at: clock, power };
-    for (const who of everyone) if (who.place === 'arcade' && !who.passing) notice(who, m, power);
+    for (const who of everyone) if (who.place === m.place && !who.passing) notice(who, m, power);
   }
   // Oh no! Hands go to heads all around, and a big one ends in giggles
   function groan(m, power) {
     for (const who of everyone) {
-      if (who.place !== 'arcade' || who.passing || who.mode === 'walk') continue;
+      if (who.place !== m.place || who.passing || who.mode === 'walk') continue;
       const own = who.machine === m && who.spot === 0, near = who.machine === m;
       if (Math.random() > (own ? 1 : near ? 0.7 + 0.3 * power : who.mode === 'play' ? 0 : 0.25 * power)) continue;
       const at = clock + (own ? 0 : rand(0.05, 0.4));
@@ -158,33 +160,33 @@ const People = (() => {
     if (Math.random() < 0.07) { if (m.run.heat > 0.6) groan(m, m.run.heat * 0.6); m.run.heat = 0; } else m.run.heat = Math.min(1, m.run.heat + rand(0, 0.22));
   }
 
-  // ---- the arcade ----
+  // ---- the arcade, and its back room ----
   // Where to stand at a machine, as [how far to the side, how far back]. The first is for playing. Straight behind stays clear.
   const SPOTS = [[0, 0], [1, 0], [-1, 0], [1, 1], [-1, 1], [2, 1], [-2, 1], [1, 2], [-1, 2], [0, 2], [2, 2], [-2, 2], [1, 3], [-1, 3], [0, 3], [3, 2], [-3, 2]];
   const BACK = [10, 11, 12, 13, 14, 15, 16], KIDS_FIRST = [1, 2, 3, 4, 5, 6, 7, 8, 9, ...BACK], ADULTS_FIRST = [3, 4, 7, 8, 5, 6, 9, ...BACK, 1, 2];    // adults can see over the kids
   function spot(m, n) {
     const back = (m.dir + 2) % 4, side = (m.dir + 1) % 4, [over, out] = SPOTS[n];
-    return { x: m.front[0] + Dir.dx[side] * over + Dir.dx[back] * out, y: m.front[1] + Dir.dy[side] * over + Dir.dy[back] * out, dir: out || !over ? m.dir : (side + (over > 0 ? 2 : 0)) % 4 };
+    return { place: m.place, x: m.front[0] + Dir.dx[side] * over + Dir.dx[back] * out, y: m.front[1] + Dir.dy[side] * over + Dir.dy[back] * out, dir: out || !over ? m.dir : (side + (over > 0 ? 2 : 0)) % 4 };
   }
-  const claimed = (x, y) => isPlayer('arcade', x, y) || everyone.some(p => p.claim && p.claim.x === x && p.claim.y === y);
-  const canPlay = m => !claimed(...m.front);
+  const claimed = (place, x, y) => isPlayer(place, x, y) || everyone.some(p => p.claim && p.claim.place === place && p.claim.x === x && p.claim.y === y);
+  const canPlay = m => !claimed(m.place, ...m.front);
   const freeSpot = (who, m) => canPlay(m) ? 0 : (who.adult ? ADULTS_FIRST : KIDS_FIRST).find(n => {
     const { x, y } = spot(m, n);
-    return Places.arcade.canStand(x, y) && !claimed(x, y) && !Places.arcade.machines.some(o => o.front[0] === x && o.front[1] === y);
+    return Places[m.place].canStand(x, y) && !claimed(m.place, x, y) && !Places[m.place].machines.some(o => o.front[0] === x && o.front[1] === y);
   });
   const claim = (who, m, n) => { who.machine = m; who.spot = n; who.claim = m && spot(m, n); if (!m || !n) who.watching = null; };
 
   function choose(who) {                             // somewhere loud or well liked
-    const open = Places.arcade.machines.filter(m => freeSpot(who, m) !== undefined), lure = who.lure;
+    const open = machines().filter(m => freeSpot(who, m) !== undefined), lure = who.lure;
     who.lure = null;
     if (call && open.includes(call.machine)) return call.machine;
     if (open.includes(lure)) return lure;
-    const pull = m => m.popular * ((isPlayer('arcade', ...m.front) ? 1 : 0.3) + 1.5 * (m.buzz || 0));      // the player is always worth a look
+    const pull = m => m.popular * ((isPlayer(m.place, ...m.front) ? 1 : 0.3) + 1.5 * (m.buzz || 0));      // the player is always worth a look
     let n = rand(0, open.reduce((sum, m) => sum + pull(m), 0));
     return open.find(m => (n -= pull(m)) < 0) || open[0];
   }
   function* arcade(who) {
-    yield* travel(who, 'arcade');
+    if (!ROOMS.includes(who.place)) yield* travel(who, 'arcade');
     for (let turns = who.adult ? 1 : Math.floor(rand(1, 4)); turns > 0; turns--) {
       const m = choose(who);
       if (!m) break;
@@ -192,8 +194,9 @@ const People = (() => {
       claim(who, m, freeSpot(who, m));
       who.keen = 0;
       for (let left = rand(8, 18); (left > 0 || called()) && !lured();) {
+        if (who.place !== m.place) yield* travel(who, m.place);
         const n = who.spot, s = who.claim, start = clock;
-        let kept = yield* go(who, s.x, s.y, () => lured() || n === 0 && isPlayer('arcade', s.x, s.y));
+        let kept = yield* go(who, s.x, s.y, () => lured() || n === 0 && isPlayer(m.place, s.x, s.y));
         if (kept) {
           who.dir = s.dir;
           who.watching = n ? m : null;
@@ -242,7 +245,7 @@ const People = (() => {
       who.lure = null;
       who.pace = !who.adult && Math.random() < 0.75 ? RUN : WALK;
       const heard = who.place === 'mainStreet' ? Math.min(0.4, noise() * 0.12) : 0;
-      if (who.place !== 'arcade' && Math.random() < (who.adult ? 0.4 : 0.5) + heard) yield* arcade(who);
+      if (!ROOMS.includes(who.place) && Math.random() < (who.adult ? 0.4 : 0.5) + heard) yield* arcade(who);
       else yield* who.adult || Math.random() < 0.35 ? goHome(who) : runAround(who);
       yield;
     }
@@ -265,7 +268,7 @@ const People = (() => {
     clock += STEP;
     if (call) everyone.forEach(answer);
     for (const who of everyone) who.life.next();
-    Places.arcade.machines.forEach(playing);
+    machines().forEach(playing);
   }
 
   // ---- for place.js ----

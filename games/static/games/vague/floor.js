@@ -4,8 +4,6 @@
 // Rogue's way: a 3 x 3 grid of cells, each with one room or just a bend in the corridor. Cells are joined one at a
 // time until all are, so every room can be reached. A room stays clear of its cell's right and bottom edge, which
 // leaves space there for corridors to turn.
-const Vague = {};
-
 // A repeatable random number maker: roll(n) is a whole number from 0 to n - 1
 Vague.dice = seed => {
   let s = seed | 0;

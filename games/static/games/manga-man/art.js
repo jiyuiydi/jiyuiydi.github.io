@@ -1,6 +1,44 @@
 'use strict';
-// What is painted on Manga Man's cabinet: a page of his own manga, with Anger looming over him.
+// Manga Man, as much of it as the arcade needs. The game itself is in the parts, and loads when it's played (see cabinet.js).
+const Manga = { INK: '#101018', PAPER: '#f4f1e4', RED: '#e0483c' };
+Games['manga-man'] = {
+  title: 'MANGA MAN', buttons: { fire: 'SHOOT', action: 'JUMP' },
+  felt: {}, reached: {},                             // kept until the page is closed: emotions gained, and the checkpoint in each level
+  parts: ['stage.js', 'anger.js', 'anger-map.js', 'manga-man.js'], space: Manga,
+};
+Scores.register('manga-man', { title: 'MANGA MAN', unit: 'POINTS', color: '#e0483c', top: 11600, step: 100 });
+
+// The hero is a blank page: ink hair, no face, no color. felt.anger gives him a frown and a red suit.
+Manga.Hero = (() => {
+  const { INK, PAPER, RED } = Manga;
+  const cache = {};
+  function art(pose, felt) {
+    const key = pose + (felt.anger ? 'a' : '');
+    if (cache[key]) return cache[key];
+    const c = makeCanvas(24, 24), g = c.getContext('2d'), r = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x + 4, y + 2, w, h); };
+    const suit = felt.anger ? RED : '#fff', shooting = pose.endsWith('!'), step = pose.replace('!', '');
+    r('#fff', 5, 4, 8, 6);                                            // the empty face
+    r(suit, 5, 10, 7, 5);
+    if (step === 'jump') { r(suit, 3, 14, 4, 3); r(suit, 10, 14, 3, 5); } else {
+      const [a, b] = { stand: [0, 0], run0: [2, -2], run1: [1, 0], run2: [-2, 2], run3: [0, 1] }[step];
+      r(suit, 5 + a, 15, 3, 5); r(suit, 9 + b, 15, 3, 5);
+    }
+    if (shooting) { r(suit, 11, 9, 5, 4); r('#fff', 16, 9, 2, 4); } else r(suit, 3, 11, 2, 4);
+    const out = outlined(c, INK), o = out.getContext('2d'), k = (x, y, w, h) => { o.fillStyle = INK; o.fillRect(x + 4, y + 2, w, h); };
+    k(4, 1, 9, 4); k(2, 2, 3, 2); k(0, 4, 5, 2); k(3, 6, 3, 2); k(6, 0, 3, 1); k(11, 0, 2, 1); k(5, 13, 7, 1);
+    if (felt.anger) { k(7, 6, 2, 1); k(9, 7, 1, 1); k(12, 6, 1, 1); k(8, 8, 1, 1); k(11, 7, 1, 2); }
+    return cache[key] = out;
+  }
+  // x, y: the middle of his feet
+  return { draw(g, x, y, face, pose, felt, k = 1) {
+    const c = art(pose, felt);
+    g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(face * k, k); g.drawImage(c, -13, -22); g.restore();
+  } };
+})();
+
+// What is painted on his cabinet: a page of his own manga, with Anger looming over him.
 Games['manga-man'].art = (() => {
+  const { INK, PAPER, RED, Hero } = Manga;
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   function dots(g, x, y, w, h, color, gap = 4) {     // printed shading, thinning out toward the top
     g.fillStyle = color;
@@ -30,7 +68,7 @@ Games['manga-man'].art = (() => {
       dots(p, 0, 1, w, 10, '#b8322a');
       rage(p, 14, 13);
       dots(p, 0, h - 9, w, 9, '#f0a59a', 3);
-      MangaHero.draw(p, 17, h - 2, -1, 'stand!', {});
+      Hero.draw(p, 17, h - 2, -1, 'stand!', {});
       r(p, INK, 0, h - 2, w, 2);
     },
     front(p, w, h) {
@@ -52,7 +90,7 @@ Games['manga-man'].art = (() => {
         r(g, RED, x, y, 48, h); r(g, RED, x + w - 48, y, 48, h);
         for (let j = 0; j < h; j++) { const z = Math.abs(j % 8 - 4); r(g, RED, x + 48, y + j, z, 1); r(g, RED, x + w - 48 - z, y + j, z, 1); }
         g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-        MangaHero.draw(g, x + 24, y + 22, 1, 'stand!', {}); rage(g, x + w - 30, y + 6);
+        Hero.draw(g, x + 24, y + 22, 1, 'stand!', {}); rage(g, x + w - 30, y + 6);
         g.restore();
         Font.draw(g, 'MANGA MAN', x + w / 2 + 2, y + 8, '#f0a59a', 2, 0.5); Font.draw(g, 'MANGA MAN', x + w / 2, y + 6, INK, 2, 0.5);
       },

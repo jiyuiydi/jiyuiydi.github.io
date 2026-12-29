@@ -6,7 +6,7 @@
 //   front(p, w, h)      16 x 23, below the controls
 //   sign(p, w, h)       16 x 11, the lit sign on top
 //   screen(p, w, h, n)  16 x 19. n is 0 or 1, for blinking
-//   closeup             optional, for cabinet.js
+//   desk, closeup       optional, for desk.js and cabinet.js
 const Machine = (() => {
   const { at, flat, faceX, faceY, solid } = Iso;
   const DEEP = 28, TALL = 57, BACK = 0.125;

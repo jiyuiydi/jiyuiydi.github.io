@@ -1,0 +1,133 @@
+'use strict';
+// Start Crap: the crossroads. Where everything stands, what can be walked through, and painting it.
+// Everything is in pixels of the map. The ground is 32 x 32 tiles, and getting around is worked out in 8 x 8 cells, both as in StarCraft.
+StartCrap.map = (() => {
+  const T = 32, CELL = 8, WIDE = 24, TALL = 20, W = WIDE * T, H = TALL * T, CX = 384, CY = 330, ROAD = 46;
+  const { frames, props } = StartCrap.sprites, sheets = {};
+  let ready = false, floor = null;
+
+  function luck(seed) { let h = seed | 0; return () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  // Two roads cross, each running 2 across for 1 down. -> how far (x, y) is from the middle of the nearer one
+  const off = (x, y) => Math.min(Math.abs(y - x / 2 - (CY - CX / 2)), Math.abs(y + x / 2 - (CY + CX / 2)));
+
+  // ---- what stands where ----
+  const flats = [], things = [];
+  const put = (id, x, y) => (props[id] && props[id].flat ? flats : things).push({ id, x: Math.round(x), y: Math.round(y) });
+  for (let k = -5; k <= 5; k++) if (Math.abs(k) > 1.9) { put('stripe-1', CX + k * 58, CY + k * 29); put('stripe-2', CX + k * 58, CY - k * 29); }
+  for (const s of [-1, 1]) { put('crossing-1', CX + s * 104, CY + s * 52); put('crossing-2', CX + s * 104, CY - s * 52); }
+  for (const [id, x, y] of [
+    ['crack1', 390, 318], ['crack2', 200, 262], ['crack3', 540, 270], ['crack2', 300, 384], ['crack1', 600, 446], ['crack3', 440, 356], ['manhole', 352, 338], ['manhole', 566, 236],
+    ['vines1', 268, 300], ['vines2', 470, 392], ['vines3', 520, 232], ['vines1', 640, 470], ['vines2', 130, 210], ['vines3', 210, 430], ['vines2', 408, 262],
+    ['office', 384, 236], ['flats', 122, 362], ['mart', 654, 366], ['diner', 392, 512],
+    ['cara-1', 262, 246], ['carb-2', 236, 424], ['cara-2', 612, 206], ['carb-1', 566, 436], ['bus-2', 494, 290], ['carb-1', 330, 312],
+    ['lamp', 300, 226], ['lamp', 470, 446], ['signal', 292, 372], ['signal', 482, 238], ['rubble1', 448, 196], ['rubble2', 200, 338], ['rubble1', 560, 356],
+  ]) put(id, x, y);
+
+  // The rest is luck, but the same luck every time: it's thicker toward the edges
+  const inside = (list, x, y) => { let yes = false; for (let i = 0, j = list.length - 1; i < list.length; j = i++) { const [a, b] = list[i], [c, d] = list[j]; if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) yes = !yes; } return yes; };
+  function foot({ id, x, y }, more = 0) {            // the ground it stands on: an outline, or null
+    const p = props[id] || {};
+    if (p.a) return [[x, y + more], [x - p.a - more * 2, y - p.a / 2], [x + p.b - p.a, y - (p.a + p.b) / 2 - more], [x + p.b + more * 2, y - p.b / 2]];
+    if (p.car) { const [long, wide, flip] = p.car, m = more; return [[-long / 2 - m, -wide / 2 - m], [long / 2 + m, -wide / 2 - m], [long / 2 + m, wide / 2 + m], [-long / 2 - m, wide / 2 + m]].map(([u, v]) => flip ? [x + v - u, y + (u + v) / 2] : [x + u - v, y + (u + v) / 2]); }
+    return null;
+  }
+  const solid = things.slice(), rnd = luck(7), covers = (t, x, y, more) => { const f = foot(t, more); return f ? inside(f, x, y) : Math.hypot(t.x - x, (t.y - y) * 2) < more + 6; };
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * (W + 20) - 10, y = rnd() * (H + 30), edge = Math.min(x, y, W - x, H + 14 - y), kind = rnd(), tree = kind < 0.42;
+    if (off(x, y) < ROAD + (tree ? 16 : 4) && edge > 6 || solid.some(t => covers(t, x, y, tree ? 22 : 12))) continue;
+    if (things.some(t => Math.hypot(t.x - x, (t.y - y) * 1.6) < (tree ? /tree/.test(t.id) ? 34 : 14 : 13)) || tree && edge > 90 && rnd() < 0.6) continue;
+    put(tree ? 'tree' + (1 + Math.floor(rnd() * 3)) : kind < 0.7 ? 'bush' + (1 + Math.floor(rnd() * 3)) : 'fern' + (1 + Math.floor(rnd() * 2)), x, y);
+  }
+
+  // ---- what's in the way ----
+  const across = W / CELL, down = H / CELL, shut = new Uint8Array(across * down);          // 1: can't walk there. 2: can't throw past it either
+  for (const t of things) {
+    const p = props[t.id], f = foot(t, 3); if (!p) continue;
+    for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
+      const x = (i + 0.5) * CELL, y = (j + 0.5) * CELL;
+      if (f ? inside(f, x, y) : p.r && Math.hypot(x - t.x, (y - t.y) * 1.7) < p.r + 2) shut[j * across + i] = p.a ? 2 : Math.max(1, shut[j * across + i]);
+    }
+  }
+  for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) if (i < 1 || j < 2 || i > across - 2 || j > down - 2) shut[j * across + i] = 2;
+  const wall = (x, y) => { const i = Math.floor(x / CELL), j = Math.floor(y / CELL); return i < 0 || j < 0 || i >= across || j >= down ? 2 : shut[j * across + i]; };
+  function clear(x0, y0, x1, y1, what = 1) {         // a straight line with nothing in the way
+    const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3);
+    for (let k = 0; k <= n; k++) if (wall(x0 + (x1 - x0) * k / (n || 1), y0 + (y1 - y0) * k / (n || 1)) >= what) return false;
+    return true;
+  }
+  const middle = (x, y) => [(Math.floor(x / CELL) + 0.5) * CELL, (Math.floor(y / CELL) + 0.5) * CELL];
+  function nearest(x, y) {                           // the closest open spot to there
+    if (!wall(x, y)) return [x, y];
+    let best = null, least = 1e9;
+    for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) if (!shut[j * across + i]) { const u = (i + 0.5) * CELL, v = (j + 0.5) * CELL, d = (u - x) ** 2 + (v - y) ** 2; if (d < least) { least = d; best = [u, v]; } }
+    return best;
+  }
+  // The way from one place to another, as corners to walk to in turn. If it can't be reached, as close as it gets
+  function route(x0, y0, x1, y1) {
+    [x1, y1] = nearest(x1, y1);
+    if (clear(x0, y0, x1, y1)) return [[x1, y1]];
+    [x0, y0] = nearest(x0, y0);
+    const id = (x, y) => Math.floor(y / CELL) * across + Math.floor(x / CELL), from = id(x0, y0), to = id(x1, y1), tx = to % across, ty = Math.floor(to / across);
+    const cost = new Float32Array(across * down).fill(1e9), back = new Int32Array(across * down).fill(-1), done = new Uint8Array(across * down);
+    const guess = n => { const a = Math.abs(n % across - tx), b = Math.abs(Math.floor(n / across) - ty); return Math.max(a, b) + Math.min(a, b) * 0.414; };
+    const heap = [[guess(from), from]]; let close = from; cost[from] = 0;
+    const add = it => { heap.push(it); let i = heap.length - 1; while (i) { const up = i - 1 >> 1; if (heap[up][0] <= heap[i][0]) break; [heap[up], heap[i]] = [heap[i], heap[up]]; i = up; } };
+    const take = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; for (let i = 0; ;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return top[1]; };
+    while (heap.length) {
+      const n = take(); if (done[n]) continue; done[n] = 1;
+      if (guess(n) < guess(close)) close = n;
+      if (n === to) break;
+      const i = n % across, j = Math.floor(n / across);
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        if (!a && !b || i + a < 0 || j + b < 0 || i + a >= across || j + b >= down) continue;
+        const q = n + b * across + a; if (shut[q] || a && b && (shut[n + a] || shut[n + b * across])) continue;      // no cutting corners
+        const c = cost[n] + (a && b ? 1.414 : 1); if (c < cost[q]) { cost[q] = c; back[q] = n; add([c + guess(q), q]); }
+      }
+    }
+    const cells = []; for (let n = close; n !== -1; n = back[n]) cells.unshift([(n % across + 0.5) * CELL, (Math.floor(n / across) + 0.5) * CELL]);
+    if (close === to) cells.push([x1, y1]);
+    const out = []; let x = x0, y = y0;              // pull it tight, like a string
+    for (let i = 0; i < cells.length;) { let far = i; for (let k = i; k < cells.length; k++) if (clear(x, y, ...cells[k])) far = k; [x, y] = cells[far]; out.push([x, y]); i = far + 1; }
+    return out;
+  }
+
+  // ---- painting ----
+  function stamp(g, name, x, y) { const f = frames[name]; if (f) g.drawImage(sheets[f[0]], f[1], f[2], f[3], f[4], Math.round(x) - f[5], Math.round(y) - f[6], f[3], f[4]); }
+  function paintFloor() {
+    floor = makeCanvas(W, H); const g = floor.getContext('2d'), rnd = luck(3), grown = [];
+    for (let j = 0; j <= TALL; j++) for (let i = 0; i <= WIDE; i++) grown.push(off(i * T, j * T) > ROAD + rnd() * 22 - 8 || rnd() < 0.03 ? 1 : 0);
+    for (let j = 0; j < TALL; j++) for (let i = 0; i < WIDE; i++) { const n = j * (WIDE + 1) + i, key = [grown[n], grown[n + 1], grown[n + WIDE + 1], grown[n + WIDE + 2]].join(''); stamp(g, 'ground-' + key + '-' + Math.floor(rnd() * (key === '0000' || key === '1111' ? 4 : 2)), i * T, j * T); }
+    for (const t of flats) stamp(g, t.id, t.x, t.y);
+    for (const t of things) stamp(g, '~' + t.id, t.x, t.y);
+  }
+  // Someone can be behind one end of a building and in front of the other. So anything long is drawn in upright strips, and each
+  // strip stands where the building's near edge is, in that strip
+  const strips = [];
+  for (const t of things) {
+    const f = frames[t.id], outline = foot(t);
+    if (!outline) { strips.push({ y: t.y, f, sx: 0, w: f[3], x: t.x - f[5], top: t.y - f[6] }); continue; }
+    const xs = outline.map(p => p[0]), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    for (let s = 0; s < f[3]; s += 8) {
+      const w = Math.min(8, f[3] - s), x = Math.max(x0 + 0.1, Math.min(x1 - 0.1, t.x - f[5] + s + w / 2)); let near = -1e9;
+      outline.forEach(([a, b], i) => { const [c, d] = outline[(i + 1) % outline.length]; if (Math.min(a, c) <= x && Math.max(a, c) >= x && a !== c) near = Math.max(near, b + (d - b) * (x - a) / (c - a)); });
+      strips.push({ y: near, f, sx: s, w, x: t.x - f[5] + s, top: t.y - f[6] });
+    }
+  }
+  strips.sort((a, b) => a.y - b.y);
+  // list: whoever is on the map, as { y, draw(g) }. (cx, cy) is the upper left of the screen
+  function draw(g, cx, cy, w, h, list, under) {
+    g.drawImage(floor, cx, cy, w, h, 0, 0, w, h);
+    g.save(); g.translate(-cx, -cy);
+    under(g);
+    const seen = strips.filter(s => s.x < cx + w && s.x + s.w > cx && s.top < cy + h && s.top + s.f[4] > cy), all = [...list].sort((a, b) => a.y - b.y);
+    for (const s of seen) { while (all.length && all[0].y < s.y) all.shift().draw(g); g.drawImage(sheets[s.f[0]], s.f[1] + s.sx, s.f[2], s.w, s.f[4], s.x, s.top, s.w, s.f[4]); }
+    for (const it of all) it.draw(g);
+    g.restore();
+  }
+  function small(w, h) { const c = makeCanvas(w, h), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(floor, 0, 0, w, h); g.fillStyle = '#8f8a7c'; for (const t of things) if (props[t.id] && props[t.id].a) { const f = foot(t); g.beginPath(); f.forEach(([x, y]) => g.lineTo(x * w / W, y * h / H)); g.fill(); } return c; }
+
+  let left = Object.keys(StartCrap.sprites.sheets).length;
+  for (const [name, data] of Object.entries(StartCrap.sprites.sheets)) { const img = sheets[name] = new Image(); img.onload = () => { if (!--left) { paintFloor(); ready = true; } }; img.src = data; }
+  StartCrap.sprites.sheets = null;                   // unpacked now, so the packed ones can go
+  return { W, H, frames, stamp, draw, small, route, clear, wall, middle, nearest, things, get ready() { return ready; } };
+})();

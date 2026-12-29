@@ -1,5 +1,17 @@
 'use strict';
-// What is painted on Vague's cabinet: a mighty hero, a dragon, a castle, and a storm, in far too much detail.
+// Vague, as much of it as the arcade needs. The game itself is in the parts, and loads when it's played (see cabinet.js).
+const Vague = {};
+Games.vague = {
+  title: 'VAGUE', buttons: { fire: 'DRINK', action: 'CHOOSE' },
+  parts: ['floor.js', 'things.js', 'run.js', 'vague.js'], space: Vague,
+};
+// A gold piece is a point. A careful player gets out with about 50
+Scores.register('vague', { title: 'VAGUE', unit: 'GOLD', color: '#e0a030', top: 118 });
+// Someone may have brought this home long ago, so it's here even if nobody plays today
+Vague.manual = { name: 'MANUAL', gold: 0, does: 'SO THAT IS WHERE IT WENT.', colors: { b: '#4a8af0', d: '#2a58a8', w: '#ffffff', y: '#ffd23a' }, pictures: ['.bbbbbb./dybbbybw/dyybyybw/dybybybw/dybbbybw/dybbbybw/dbbbbbbw/.dwwwwww'] };
+Mementos['vague-manual'] = { name: 'THE MANUAL', from: 'FROM VAGUE', says: 'IT IS IN YOUR HANDWRITING.', colors: Vague.manual.colors, picture: Vague.manual.pictures[0] };
+
+// What is painted on its cabinet: a mighty hero, a dragon, a castle, and a storm, in far too much detail.
 // The screen shows an @. That's the joke, and it's also what box art was for: the part you had to imagine.
 Games.vague.art = (() => {
   const { poly } = Iso;
@@ -99,6 +111,20 @@ Games.vague.art = (() => {
     front(p, w, h) { stone(p, 0, 0, w, h); r(p, INK, 3, 6, 10, 13); r(p, '#6a4424', 4, 7, 8, 11); for (let i = 5; i < 12; i += 3) r(p, '#4a2c18', i, 7, 1, 11); r(p, '#ffcf5a', 6, 9, 1, 3); r(p, '#ffcf5a', 9, 9, 1, 3); r(p, INK, 0, h - 2, w, 2); },
     sign(p, w, h) { sky(p, 0, 0, w, h); r(p, INK, 1, 1, 14, 8); gold(p, 'VAG', w / 2, 3, 1); },
     screen(p, w, h, n) { r(p, '#06100a', 2, 3, 12, 14); Font.draw(p, '@', 3 + n, 10, '#ffffff'); Font.draw(p, 'T', 10, 5 + n, GREEN); },      // and this is the game
+    desk: {
+      about: 'THE BACK OF THE BOX SAYS "STUNNING GRAPHICS." THE SCREEN SHOWS AN @.', spine: '#5a2450',
+      poster(p, w, h) {                                // a hero, a dragon, a castle, a storm, and hardly any room
+        const k = w / 24;
+        r(p, INK, 0, 0, w, h);
+        clip(p, k, k, w - 2 * k, h - 2 * k, () => {
+          sky(p, 0, 0, w, h * 0.85); bolt(p, 5 * k, 6 * k, 16 * k, Math.max(1, k * 0.7)); castle(p, 1.5 * k, 26 * k, 0.45 * k);
+          dragon(p, 5.5 * k, 8 * k, 0.32 * k, 11); rocks(p, 0, Math.round(26 * k), w, Math.ceil(10 * k)); man(p, 2 * k, 18 * k, 0.68 * k);
+          if (k > 1.5) gold(p, 'VAGUE', w / 2, Math.round(2 * k), 2); else { r(p, INK, 1, 1, w - 2, 7); Font.draw(p, 'VAGUE', w / 2, 2, GOLD, 1, 0.5); }
+        });
+      },
+      box(p, w, h) { sky(p, 0, 0, w, h); r(p, GOLD, 1, 1, w - 2, 2); r(p, '#1f8a56', 5, 4, 4, 5); r(p, '#38c070', 4, 5, 3, 2); r(p, '#ff7a2a', 1, 6, 3, 2); r(p, '#241a3c', 0, h - 3, w, 3); r(p, '#c8e0ff', 2, h - 6, 2, 4); r(p, '#d8304a', 1, h - 5, 1, 3); },
+      screen(p, w, h, n) { r(p, '#06100a', 0, 0, w, h); Font.draw(p, '@', 1 + n, 4, '#ffffff'); Font.draw(p, 'T', 10, 1 + n, GREEN); },
+    },
     closeup: {
       edge: '#e0a030', ink: '#fff3c4',
       sign(g, x, y, w, h) {

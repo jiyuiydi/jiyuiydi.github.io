@@ -171,7 +171,7 @@ const Engine = (() => {
       if (type === 'down') { Sound.wake(); canvas.setPointerCapture(e.pointerId); }
       if (!scene || !scene.pointer || !scene.px || change && type === 'down') return;
       const k = devicePixelRatio / scene.px;
-      scene.pointer(type, e.clientX * k, e.clientY * k, e.pointerId);
+      scene.pointer(type, e.clientX * k, e.clientY * k, e.pointerId, e.pointerType === 'mouse' ? e.buttons : undefined);     // buttons: all that are down now. 1 left, 2 right
     });
   }
   canvas.addEventListener('contextmenu', e => e.preventDefault());

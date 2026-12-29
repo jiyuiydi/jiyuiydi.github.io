@@ -2,7 +2,7 @@
 // The side-scrolling part of Manga Man, shared by every emotion's level: the page, the hero, shots, and health.
 // An emotion supplies its map and its foes (see anger.js).
 //
-// MangaStage(def, felt, check) -> { update(dt, pad), draw(g), result, check, state }
+// Manga.Stage(def, felt, check) -> { update(dt, pad), draw(g), result, check, state }
 //   def.sections   maps, 14 rows of text each, joined left to right
 //   def.foes(api)  { kindName: { size: [w, h], start?, update?, hit?, touch?, draw } }
 //   def.letters    { mapLetter: [kindName, extra fields] }
@@ -13,10 +13,8 @@
 //
 // Everything that changes is plain data in one state object, so a level can be copied, replayed and tested without a screen.
 
-const INK = '#101018', PAPER = '#f4f1e4', RED = '#e0483c';
-
 // Small pixel drawing helpers
-const Ink = {
+Manga.Ink = {
   rect(g, c, x, y, w, h) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); },
   disc(g, c, x, y, r) {
     g.fillStyle = c; x = Math.round(x); y = Math.round(y);
@@ -31,40 +29,14 @@ const Ink = {
   vein(g, c, x, y, r) {
     const gap = Math.max(1, r * 0.25), t = Math.max(1, Math.round(r * 0.3));
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      Ink.line(g, c, x + sx * gap, y + sy * r, x + sx * (gap + r * 0.15), y + sy * (gap + r * 0.15), t);
-      Ink.line(g, c, x + sx * (gap + r * 0.15), y + sy * (gap + r * 0.15), x + sx * r, y + sy * gap, t);
+      Manga.Ink.line(g, c, x + sx * gap, y + sy * r, x + sx * (gap + r * 0.15), y + sy * (gap + r * 0.15), t);
+      Manga.Ink.line(g, c, x + sx * (gap + r * 0.15), y + sy * (gap + r * 0.15), x + sx * r, y + sy * gap, t);
     }
   },
 };
 
-// The hero is a blank page: ink hair, no face, no color. felt.anger gives him a frown and a red suit.
-const MangaHero = (() => {
-  const cache = {};
-  function art(pose, felt) {
-    const key = pose + (felt.anger ? 'a' : '');
-    if (cache[key]) return cache[key];
-    const c = makeCanvas(24, 24), g = c.getContext('2d'), r = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x + 4, y + 2, w, h); };
-    const suit = felt.anger ? RED : '#fff', shooting = pose.endsWith('!'), step = pose.replace('!', '');
-    r('#fff', 5, 4, 8, 6);                                            // the empty face
-    r(suit, 5, 10, 7, 5);
-    if (step === 'jump') { r(suit, 3, 14, 4, 3); r(suit, 10, 14, 3, 5); } else {
-      const [a, b] = { stand: [0, 0], run0: [2, -2], run1: [1, 0], run2: [-2, 2], run3: [0, 1] }[step];
-      r(suit, 5 + a, 15, 3, 5); r(suit, 9 + b, 15, 3, 5);
-    }
-    if (shooting) { r(suit, 11, 9, 5, 4); r('#fff', 16, 9, 2, 4); } else r(suit, 3, 11, 2, 4);
-    const out = outlined(c, INK), o = out.getContext('2d'), k = (x, y, w, h) => { o.fillStyle = INK; o.fillRect(x + 4, y + 2, w, h); };
-    k(4, 1, 9, 4); k(2, 2, 3, 2); k(0, 4, 5, 2); k(3, 6, 3, 2); k(6, 0, 3, 1); k(11, 0, 2, 1); k(5, 13, 7, 1);
-    if (felt.anger) { k(7, 6, 2, 1); k(9, 7, 1, 1); k(12, 6, 1, 1); k(8, 8, 1, 1); k(11, 7, 1, 2); }
-    return cache[key] = out;
-  }
-  // x, y: the middle of his feet
-  return { draw(g, x, y, face, pose, felt, k = 1) {
-    const c = art(pose, felt);
-    g.save(); g.translate(Math.round(x), Math.round(y)); g.scale(face * k, k); g.drawImage(c, -13, -22); g.restore();
-  } };
-})();
-
-function MangaStage(def, felt, check = 0) {
+Manga.Stage = (def, felt, check = 0) => {
+  const { INK, PAPER, RED, Ink, Hero } = Manga;
   const T = 16, ROWS = 14, W = 256, H = 224, GRAVITY = 900, RUN = 85, JUMP = 310, HEALTH = 10, BEAT = 1.1;
 
   // ---- read the map once ----
@@ -298,7 +270,7 @@ function MangaStage(def, felt, check = 0) {
     for (const o of s.shots) { Ink.disc(g, INK, o.x + 3, o.y + 2, 3); Ink.rect(g, '#fff', o.x + 2, o.y + 1, 2, 2); }
     if (s.phase !== 'lost' && (h.safe <= 0 || Math.floor(s.time * 20) % 2 || s.phase === 'won')) {
       const pose = (!h.ground && s.phase === 'play' ? 'jump' : h.run ? 'run' + Math.floor(h.run) % 4 : 'stand') + (h.aim > 0 && s.phase === 'play' ? '!' : '');
-      MangaHero.draw(g, h.x + 5, h.y + h.h, h.face, pose, s.phase === 'won' && s.t > 2.6 ? { ...felt, [def.name]: true } : felt);
+      Hero.draw(g, h.x + 5, h.y + h.h, h.face, pose, s.phase === 'won' && s.t > 2.6 ? { ...felt, [def.name]: true } : felt);
     }
     if (s.phase === 'lost') for (let i = 0; i < 8; i++) Ink.disc(g, INK, h.x + 5 + Math.cos(i * 0.785) * s.t * 90, h.y + 10 + Math.sin(i * 0.785) * s.t * 90, 3);
     for (const m of s.marks) Font.draw(g, m.text, m.x, m.y - 8 - m.t * 14, m.color, m.size, 0.5);
@@ -313,4 +285,4 @@ function MangaStage(def, felt, check = 0) {
 
   begin();
   return { update, draw, feat, get result() { return result; }, get check() { return check; }, get state() { return s; }, set state(v) { s = v; }, checks, cols: COLS, begin(at) { check = at; begin(); } };
-}
+};

@@ -1,15 +1,26 @@
 'use strict';
 // The close-up of an arcade cabinet, seen straight on over the dimmed room: a big screen and the controls.
 //
-// A mini game registers itself as
-//   Games['its-name'] = { title, buttons: { fire, action }, start(crowd, keep) }   buttons are the words on the panel. start() returns
-//   { update(dt, pad), draw(g), tap(x, y) }
-// It can also have art, for its cabinet in the room (machine.js), and in art.closeup for here:
+// Every mini game waits to be loaded until someone plays it. Only its art.js is in index.html, with what the arcade needs to know:
+//   Games['its-name'] = {
+//     title, buttons: { fire, action },   the words on the panel
+//     parts: ['rules.js', ...],           the rest of its scripts, in order, from games/its-name/. the last one sets Games['its-name'].start
+//     space,                              an object they put everything in. they declare no other global names, because they may run again
+//     ready(),                            optional: is everything unpacked? the screen shows static until then
+//   }
+// and its Scores.register(), and any Mementos it can give. When the player leaves the arcade, whatever the parts put in the space is
+// taken out again, which gives back the memory. What art.js put there stays. See load() and drop().
+//   start(crowd, keep)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y) }
+//   tap      a finger on the screen, which has to do for everything
+//   point    optional, the mouse was clicked there. left is then the action button, and right is fire. false: that click was nothing to press for
+// It can also have art, for its cabinet in the room (machine.js), in art.desk for a desk with a PC (desk.js), and in art.closeup for here:
 //   { edge, ink, sign(g, x, y, w, h), bezel(g, x, y, w, h), panel(g, x, y, w, h) }   ink is for words on the panel
+//   controls(g, s, pad, words), steer(dx, dy, s)   optional, for something other than a joystick and buttons. see desk.js
 // It tells the crowd about its big moments:
 //   crowd.moment(power)   something to cheer about: around 0.35 is a small victory, 0.6 a medium one, 1 a large one
 //   crowd.gather(on)      come and watch this! until it's over
 //   crowd.groan(power)    oh no! for a loss. 0 to 1, how much of a shame it was
+// The same game can be on more than one machine. Each has its own turn going.
 // Walking away only stops the clock: the game is kept as it was, and carries on when the player comes back. It's given up when they
 // leave the arcade, see drop(). It's never saved.
 // Its high scores are in scores.js. leave() is optional, called when it's given up. It can return something to say about the score.
@@ -23,28 +34,73 @@ const Cabinet = (() => {
   // Every game gets the same cabinet. There is always room for the audience: BESIDE on each side, or OVER the top in a tall window
   const SW = 256, SH = 224, WIDE = 296, BESIDE = 42, OVER = 60;
 
-  const kept = new Map();                            // name -> the game someone walked away from, or is playing
-  function begin(name, crowd) {
-    const it = { won: [], calling: false };
+  const kept = new Map();                            // machine -> the game someone walked away from there, or is playing
+  function begin(name, crowd, at) {
+    const it = { won: [], calling: false }, game = Games[name];
     const keep = (id, page) => { Inventory.add(id, page); if (!it.won.includes(id)) it.won.push(id); };
-    it.run = Games[name].start({ ...crowd, gather(on) { it.calling = on; crowd.gather(on); } }, keep);
-    kept.set(name, it);
+    const start = () => game.start({ ...crowd, gather(on) { it.calling = on; crowd.gather(on); } }, keep);
+    it.run = game.start && (!game.ready || game.ready()) ? start() : tuning(name, () => { if (kept.get(at) === it) it.run = start(); });
+    kept.set(at, it);
     return it;
   }
-  const waiting = name => { const it = kept.get(name); return !!it && !!it.run.playing && it.run.playing(); };
-  // Give up every game. -> the news about their scores, if any
+  // ---- loading a game when it's first played ----
+  function load(name) {                              // -> game.loading: 'busy', 'done', or 'failed'
+    const game = Games[name]; let left = game.parts.length, lost = false;
+    const settle = () => { if (!--left) game.loading = lost ? 'failed' : 'done'; };
+    game.loading = 'busy'; game.stays = game.stays || Object.keys(game.space);
+    for (const part of game.parts) {
+      const s = document.createElement('script');
+      s.src = 'games/' + name + '/' + part; s.async = false;                   // still run in order
+      s.onload = () => { s.remove(); settle(); };
+      s.onerror = () => { s.remove(); lost = true; settle(); };
+      document.head.append(s);
+    }
+  }
+  // What's on the screen until then: a channel that isn't there yet
+  function tuning(name, done) {
+    const game = Games[name], calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let since = 0;
+    const begin = () => { since = 0; if (!game.loading || game.loading === 'failed') load(name); Sound.hiss(0.5, 0.03); };
+    begin();
+    return {
+      update(dt, pad) {
+        since += dt;
+        if (game.loading === 'failed') { if (pad.hit.action && since > 0.5) begin(); }
+        else if (game.loading === 'done' && since > 0.4 && (!game.ready || game.ready())) done();
+      },
+      tap() { if (game.loading === 'failed' && since > 0.5) begin(); },
+      draw(g) {
+        g.fillStyle = '#101018'; g.fillRect(0, 0, SW, SH);
+        if (!calm) for (let y = 0; y < SH; y += 2) for (let x = 0; x < SW; x += 2) { const v = Math.random() * 190 | 0; if (v > 40) { g.fillStyle = `rgb(${v},${v},${v + 8})`; g.fillRect(x, y, 2, 2); } }
+        const say = (text, y, size) => { const w = Font.width(text, size) + 12; g.fillStyle = '#101018'; g.fillRect(SW / 2 - w / 2, y - 5, w, size * 5 + 10); Font.draw(g, text, SW / 2, y, '#f4f1e4', size, 0.5); };
+        if (game.loading === 'failed') { say('NO SIGNAL', 92, 3); say(Input.touch ? 'TAP TO TRY AGAIN' : 'PRESS Z TO TRY AGAIN', 122, 1); }
+        else if (since > 1.5 || calm) say('TUNING IN', 104, 2);
+      },
+    };
+  }
+  function unload(game) {                            // the scripts run again next time, from the browser's own copy
+    if (game.loading !== 'done') return;
+    for (const key of Object.keys(game.space)) if (!game.stays.includes(key)) delete game.space[key];
+    delete game.start; game.loading = null;
+  }
+
+  const waiting = at => { const it = kept.get(at); return !!it && !!it.run.playing && it.run.playing(); };
+  // Give up every game, and let go of what they loaded. -> the news about their scores, if any
   function drop() {
     const news = [...kept.values()].map(it => it.run.leave && it.run.leave()).filter(Boolean).join(' ');
     kept.clear();
+    Object.values(Games).forEach(unload);
     return news;
   }
   addEventListener('pagehide', e => { if (!e.persisted) drop(); });      // closing the page counts too
 
   // crowd: those two, and watchers() for audience.js. left(ids): called on the way out, with any mementos won
-  function open(name, crowd = { moment() { }, gather() { }, groan() { }, watchers: () => [] }, left = () => { }) {
-    const it = kept.get(name) || begin(name, crowd), { run } = it, game = Games[name], art = game.art && game.art.closeup, audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
+  // at: which machine this is, for when a game is on more than one. art: in place of the game's own art.closeup
+  function open(name, crowd = { moment() { }, gather() { }, groan() { }, watchers: () => [] }, left = () => { }, { at = name, art = (Games[name].art || {}).closeup } = {}) {
+    const it = kept.get(at) || begin(name, crowd, at), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
     const pad = { x: 0, y: 0, action: true, fire: true, hit: {} };   // the buttons start held, so the press that opened this doesn't count
     let spot = null, shown = 0, shell = null;
+    let mouse = null;                                // which of its buttons are down, once we know
+    const held = { action: false, fire: false }, clicked = { action: false, fire: false };      // clicked: since the last update, however quick it was
 
     function layout(W, H) {
       const wide = Math.min(W, WIDE), left = Math.floor((W - wide) / 2), over = left < BESIDE - 1 ? OVER : 0;
@@ -79,10 +135,14 @@ const Cabinet = (() => {
       if (key('left')) x--; if (key('right')) x++; if (key('up')) y--; if (key('down')) y++;
       if (key('action')) action = true;
       if (key('fire')) fire = true;
+      if (held.action || clicked.action) action = true;
+      if (held.fire || clicked.fire) fire = true;
+      clicked.action = clicked.fire = false;
       for (const t of touches.values()) {
         if (t.kind === 'action') { action = true; continue; }
         if (t.kind === 'fire') { fire = true; continue; }
         const dx = t.x - t.cx, dy = t.y - t.cy;
+        if (t.near && art && art.steer) { [x, y] = art.steer(dx, dy, spot); continue; }
         if (Math.hypot(dx, dy) < 5) continue;
         if (Math.abs(dx) > Math.abs(dy) * 0.45) x = Math.sign(dx);
         if (Math.abs(dy) > Math.abs(dx) * 0.45) y = Math.sign(dy);
@@ -91,26 +151,39 @@ const Cabinet = (() => {
       Object.assign(pad, { x, y, action, fire });
     }
 
+    // Left is Z on the screen, and right is X anywhere. -> whether that's all there is to it. If not, it's a click on the panel
+    function click(type, x, y, buttons) {
+      const s = spot, fresh = mouse === null && type !== 'down' ? 0 : buttons & ~mouse, inside = x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH;
+      mouse = buttons;
+      if (!(buttons & 1)) held.action = false;
+      if (!(buttons & 2)) held.fire = false;
+      const press = name => { if (!inside || !it.run.point || it.run.point(x - s.sx, y - s.sy) !== false) held[name] = clicked[name] = true; };
+      if (fresh & 2) press('fire'); else if (fresh & 1 && inside) press('action');
+      return type === 'down' && (inside || !(fresh & 1));
+    }
+
     const scene = {
       pixel(w, h) { const k = Math.max(Math.min(w / (WIDE + BESIDE * 2), h / 280), Math.min(w / 272, h / (300 + OVER))); return Math.max(0.5, Math.floor(k * 4) / 4); },   // as big as fits, to a quarter pixel
       update(dt) {
         shown = Math.min(1, shown + dt * 5);
         if (Input.hit('cancel')) { leave(); return; }
         readPad();
-        run.update(dt, pad);
+        it.run.update(dt, pad);
         audience.update(dt);
       },
-      pointer(type, x, y, id) {
+      pointer(type, x, y, id, buttons) {
         const s = spot;
         if (!s) return;
+        const out = x >= s.close.x - 4 && y <= s.close.y + s.close.s + 4;
+        if (buttons !== undefined && !(type === 'down' && out) && click(type, x, y, buttons)) return;
         if (type === 'move') { const t = touches.get(id); if (t) { t.x = x; t.y = y; } return; }
         if (type === 'up') { touches.delete(id); return; }
-        if (x >= s.close.x - 4 && y <= s.close.y + s.close.s + 4) { leave(); return; }
-        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (run.tap) run.tap(x - s.sx, y - s.sy); return; }
+        if (out) { leave(); return; }
+        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (it.run.tap) it.run.tap(x - s.sx, y - s.sy); return; }
         if (y < s.sy) return;
         if (x > s.W / 2) { touches.set(id, { kind: Math.hypot(x - s.fire.x, y - s.fire.y) < Math.hypot(x - s.action.x, y - s.action.y) ? 'fire' : 'action' }); return; }
-        const near = Math.hypot(x - s.stick.x, y - s.stick.y) < 34;     // on the joystick it leans toward the finger. elsewhere it leans the way you drag
-        touches.set(id, { kind: 'stick', x, y, cx: near ? s.stick.x : x, cy: near ? s.stick.y : y });
+        const near = Math.hypot(x - s.stick.x, y - s.stick.y) < (art && art.steer ? 42 : 34);     // on the joystick it leans toward the finger. elsewhere it leans the way you drag
+        touches.set(id, { kind: 'stick', near, x, y, cx: near ? s.stick.x : x, cy: near ? s.stick.y : y });
       },
       draw(g, W, H) {
         const s = spot = layout(W, H), r = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -121,21 +194,24 @@ const Cabinet = (() => {
         g.drawImage(shell, 0, 0);
         const p = screen.getContext('2d');
         p.imageSmoothingEnabled = false;
-        run.draw(p);
+        it.run.draw(p);
         g.drawImage(screen, s.sx, s.sy);
         for (const [cx, dx] of [[s.sx, 1], [s.sx + SW - 1, -1]]) for (const [cy, dy] of [[s.sy, 1], [s.sy + SH - 1, -1]]) {   // rounded glass
           [4, 2, 1, 1].forEach((n, j) => r('#000', dx > 0 ? cx : cx - n + 1, cy + j * dy, n, 1));
         }
         const disc = (c, x, y, q) => { g.fillStyle = c; for (let j = -q; j <= q; j++) { const half = Math.round(Math.sqrt(q * q - j * j)); g.fillRect(x - half, y + j, half * 2 + 1, 1); } };
-        const { stick } = s, tilt = Math.min(8, s.panel >> 3), bx = stick.x + pad.x * tilt, by = stick.y - 2 + pad.y * tilt;
-        disc('#1d1b28', stick.x, stick.y, 13);
-        for (let i = 0; i <= 8; i++) r('#b9b6c0', Math.round(stick.x + (bx - stick.x) * i / 8) - 1, Math.round(stick.y + (by - stick.y) * i / 8) - 1, 3, 3);
-        disc('#8f2a3e', bx, by, 10); disc('#e0455a', bx - 1, by - 1, 8); disc('#ff9aa4', bx - 4, by - 4, 2);
-        for (const [name, key, dark, light] of [['fire', 'X', '#8f2a3e', '#ff7a6a'], ['action', 'Z', '#b8862e', '#ffcf5a']]) {
-          const { x, y } = s[name], up = pad[name] ? 0 : 3, word = (game.buttons || {})[name] || '';
-          disc('#1d1b28', x, y, s.r); disc(dark, x, y, s.r - 2); disc(light, x, y - up, s.r - 3);
-          if (Input.touch) Font.draw(g, word, x, y - up - 2, '#101018', 1, 0.5); else Font.draw(g, key, x + 1, y - up - 4, '#101018', 2, 0.5);
-          if (!Input.touch && s.panel >= 64) Font.draw(g, word, x, y + s.r + 4, art ? art.ink : '#b9b6c0', 1, 0.5);
+        if (art && art.controls) art.controls(g, s, pad, game.buttons || {});
+        else {
+          const { stick } = s, tilt = Math.min(8, s.panel >> 3), bx = stick.x + pad.x * tilt, by = stick.y - 2 + pad.y * tilt;
+          disc('#1d1b28', stick.x, stick.y, 13);
+          for (let i = 0; i <= 8; i++) r('#b9b6c0', Math.round(stick.x + (bx - stick.x) * i / 8) - 1, Math.round(stick.y + (by - stick.y) * i / 8) - 1, 3, 3);
+          disc('#8f2a3e', bx, by, 10); disc('#e0455a', bx - 1, by - 1, 8); disc('#ff9aa4', bx - 4, by - 4, 2);
+          for (const [name, key, dark, light] of [['fire', 'X', '#8f2a3e', '#ff7a6a'], ['action', 'Z', '#b8862e', '#ffcf5a']]) {
+            const { x, y } = s[name], up = pad[name] ? 0 : 3, word = (game.buttons || {})[name] || '';
+            disc('#1d1b28', x, y, s.r); disc(dark, x, y, s.r - 2); disc(light, x, y - up, s.r - 3);
+            if (Input.touch) Font.draw(g, word, x, y - up - 2, '#101018', 1, 0.5); else Font.draw(g, key, x + 1, y - up - 4, '#101018', 2, 0.5);
+            if (!Input.touch && s.panel >= 64) Font.draw(g, word, x, y + s.r + 4, art ? art.ink : '#b9b6c0', 1, 0.5);
+          }
         }
         g.restore();
         const c = s.close;

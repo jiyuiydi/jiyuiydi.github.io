@@ -1,7 +1,7 @@
 'use strict';
 // Anger's level, one section at a time, left to right. 14 rows each, 16 columns fill the screen.
 // Letters are listed in stage.js and anger.js. A jump clears 3 tiles up, or a gap of 3.
-MangaAnger.sections = [
+Manga.Anger.sections = [
   { // The veins are in the way, and shooting them only makes it worse. Wait.
     name: 'let it go', captions: [[1, 3, 'HE WAS DRAWN WITHOUT A FACE, SO NOTHING COULD UPSET HIM.']], rows: [
       '                ######          ',

@@ -14,7 +14,7 @@
 //   run.fits(cells)          could this shape be made? cells: [[x, y], ...], y counting up
 //   run.lands(cells)         how far down it goes, and who it feeds: { by, feeds: [[x, row]] }
 //   run.drop(cells)          -> steps to show, in order: { kind, rows, ... }. kinds: land, home (ids), crumble, join, stuck (blocked), closed
-const Breadline = { WIDE: 9, TALL: 9, HANDS: 4 };    // HANDS: rows above the queue to shape dough in
+Object.assign(Breadline, { WIDE: 9, TALL: 9, HANDS: 4 });    // HANDS: rows above the queue to shape dough in
 
 Breadline.run = function (seed) {
   const { WIDE, TALL, HANDS } = Breadline, SHORTER = 0.012, FEWEST = 5;       // FEWEST: hungry people in a line
