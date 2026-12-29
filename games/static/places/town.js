@@ -130,10 +130,11 @@
       ground: groundOf(w, d, 24, kind),
       open: (x, y) => x >= 4 || x >= 2 && y >= 7 && y <= 13,      // the side road goes a little way back between the shops
       solids: [studio, arcade, barricade(4, 0, 9, 1), barricade(4, 21, 9, 1), hedge(13, 0, 1, 22)],
-      things: [{ x: 3, y: 3, dir: 2, label: 'STUDIO', act: place => place.say('THE GAME STUDIO. STAFF ONLY.') }],
-      doors: [{ x: 3, y: 16, dir: 2, inside: '#1c1838' }, { x: 3, y: 3, dir: 2, inside: '#e8dcb4', work: true }],
+      things: [],
+      doors: [{ x: 3, y: 16, dir: 2, inside: '#1c1838' }, { x: 3, y: 3, dir: 2, inside: '#e8dcb4' }],
       exits: [
         { x: 3, y: 16, dir: 2, to: 'arcade', at: [14, 6, 2], door: true },
+        { x: 3, y: 3, dir: 2, to: 'studio', at: [12, 5, 2], door: true },
         ...[7, 8, 9, 10, 11, 12, 13].map(y => ({ x: 1, y, dir: 2, to: 'residential', at: [30, y - 3, 2] })),
       ],
     });

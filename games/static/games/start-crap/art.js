@@ -3,7 +3,7 @@
 // The game itself is in the parts, and loads when it's first played (see cabinet.js). They all put what they make in StartCrap.
 const StartCrap = {};
 Games['start-crap'] = {
-  title: 'START CRAP', buttons: { fire: 'GO', action: 'SELECT' },
+  title: 'START CRAP', real: 'StarCraft', buttons: { fire: 'GO', action: 'SELECT' },
   parts: ['sprites.js', 'map.js', 'war.js', 'start-crap.js'], space: StartCrap, ready: () => StartCrap.map.ready,
 };
 Games['start-crap'].art = (() => {

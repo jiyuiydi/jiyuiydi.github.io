@@ -7,6 +7,7 @@
 //   update(dt)             optional, 60 times a second, only while it is on top
 //   idle(dt)               optional, 60 times a second while something else is on top
 //   pointer(type, x, y, id) optional, type is down, move or up, in its art pixels
+//   wheel(by)              optional, the mouse wheel: below 0 is up
 // A scene on top of another (the cabinet close-up) leaves the lower one visible wherever it is transparent.
 
 function makeCanvas(w, h) {
@@ -174,6 +175,7 @@ const Engine = (() => {
       scene.pointer(type, e.clientX * k, e.clientY * k, e.pointerId, e.pointerType === 'mouse' ? e.buttons : undefined);     // buttons: all that are down now. 1 left, 2 right
     });
   }
+  canvas.addEventListener('wheel', e => { if (!paused && !change && top() && top().wheel) top().wheel(e.deltaY); }, { passive: true });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   function start(first) {

@@ -7,7 +7,7 @@
   const BW = 12, BD = 10, DOOR_Y = 6;                // the back room, and where you come in
   let lights = false, steady = 0;                    // steady: when the tubes stop flickering
 
-  // Each stands on (x, y) and the next tile toward dir: 1 is +y, 0 is +x. Two empty tiles between them.
+  // See stations.js. There are two empty tiles between them, for the crowds.
   // Those without a game yet do have high scores: scores is [id, badge color, the top one, whose it is if not the usual kid's]
   const blank = Machine.blank, cabinets = [
     { x: 3, y: 0, dir: 1, art: Games['start-crap'].art, game: 'start-crap' },
@@ -20,20 +20,13 @@
   ];
   const desks = [{ x: 7, y: 0, dir: 1, game: 'vague' }, { x: 0, y: 4, dir: 0, game: 'start-crap' }];
   for (const c of cabinets) {
-    if (c.scores) { const [id, color, top, champ] = c.scores; Scores.register(id, { title: id, unit: 'POINTS', color, top, step: 10, champ }); }
-    c.live = [0, 1].map(n => Machine.build(c.x, c.y, c.dir, c.art, n));
+    if (!c.scores) continue;
+    const [id, color, top, champ] = c.scores;
+    Scores.register(id, { title: id, unit: 'POINTS', color, top, step: 10, champ });
+    c.look = () => (({ look, score }) => 'NOT READY FOR YOU YET. THE TOP SCORE IS ' + score + ', BY ' + look.initials + '.')(Scores.best(id));
   }
-  for (const c of desks) { c.desk = Games[c.game].art.desk; c.live = [0, 1].map(n => Desk.build(c.x, c.y, c.dir, c.desk, n)); }
-  for (const c of [...cabinets, ...desks]) {
-    c.tile = c.dir ? { x: c.x, y: c.y + 1 } : { x: c.x + 1, y: c.y };      // the part you touch
-    c.machine = { place: c.desk ? 'backRoom' : 'arcade', front: c.dir ? [c.x, c.y + 2] : [c.x + 2, c.y], dir: c.dir ? 3 : 2, popular: c.game ? 5 : 1 };
-    c.id = c.game + (c.desk ? ' desk' : '');
-  }
-  const sparks = c => {                               // something worth cheering just happened on this one
-    const s = People.spark(c.machine), { x, y } = c.tile;
-    const [x0, y0] = c.dir ? [x, y + 1] : [x + 1, y];
-    return s && { x0, y0, x1: x + 1.01, y1: y + 1.01, draw: g => Machine.sparks(g, ...at(x + 0.5, y + 0.5, 44), s.power, s.t) };
-  };
+  for (const c of desks) c.desk = Games[c.game].art.desk;
+  const front = Stations('arcade', cabinets), back = Stations('backRoom', desks);
 
   function ground(g) {
     for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) {
@@ -94,21 +87,14 @@
   const screen = ({ x, y, dir }) => [...(dir ? at(x + 0.6, y + 1.2, 34) : at(x + 1.2, y + 0.6, 34)), 32];
   const poster = ({ x, y, dir }) => [...(dir ? at(x + 1.3, y, 58) : at(x, y + 1.3, 58)), 34];
 
-  // What there is to do at a cabinet or a desk
-  const play = c => ({
-    ...c.tile, top: c.desk ? 66 : 82, dir: c.machine.dir, get label() { return !c.game ? 'LOOK' : Cabinet.waiting(c.id) ? 'RESUME' : 'PLAY'; },
-    act: place => c.game ? Cabinet.open(c.game, People.crowd(c.machine), won => place.receive(won, c.x + 0.5 + (c.dir ? 0 : 0.6), c.y + 0.5 + (c.dir ? 0.6 : 0), 36), { at: c.id, ...(c.desk && { art: Desk.closeup(c.desk) }) }) : place.say((({ look, score }) => 'NOT READY FOR YOU YET. THE TOP SCORE IS ' + score + ', BY ' + look.initials + '.')(Scores.best(c.scores[0]))),
-  });
-  const solids = list => list.map(c => ({ ...c.live[0], draw: g => c.live[Math.floor(performance.now() / 450 + c.x + c.y) % 2].draw(g) }));
-
   Places.arcade = Place({
     w: W, d: D, pad: 1, back: '#0c0b14', still: true, indoors: true, ground, left: to => to === 'backRoom' ? '' : Cabinet.drop(),
     over: dark([...cabinets.flatMap(c => [screen(c), floor(c)]), [...at(SWITCH_X + 0.5, 0, 34), 11], [...at(W - 0.5, EXIT_Y + 0.5), 34, 0.5], [...at(0, BACK_Y + 0.5, 34), 30, 1.3]]),
-    solids: solids(cabinets),
-    moving: () => [switchPlate, ...cabinets.map(sparks).filter(Boolean)],
-    machines: cabinets.map(c => c.machine),
+    solids: front.solids,
+    moving: () => [switchPlate, ...front.sparks()],
+    machines: front.machines,
     things: [
-      ...cabinets.map(play),
+      ...front.things,
       { x: SWITCH_X, y: -1, dir: 3, label: 'LIGHTS', act: () => { lights = !lights; steady = performance.now() + 500; Sound.tone(900, 200, 0.05, 0.08); } },
     ],
     exits: [{ x: W, y: EXIT_Y, dir: 0, to: 'mainStreet', at: [4, 16, 0] }, { x: -1, y: BACK_Y, dir: 2, to: 'backRoom', at: [BW - 1, DOOR_Y, 2], door: true }],
@@ -139,10 +125,10 @@
   Places.backRoom = Place({
     w: BW, d: BD, pad: 1, back: '#0c0b14', still: true, indoors: true, ground: backGround,
     over: dark([...desks.flatMap(c => [screen(c), floor(c), poster(c)]), [...at(BW - 0.5, DOOR_Y + 0.5), 34, 0.5]]),
-    solids: [...solids(desks), carton(0, 0, 2, 1, 26, '#e0c890'), carton(0, 1, 1, 1, 18, '#d8d0b8')],
-    moving: () => desks.map(sparks).filter(Boolean),
-    machines: desks.map(c => c.machine),
-    things: desks.flatMap(c => [play(c), { x: c.x + 1, y: c.y + 1, top: 52, dir: c.machine.dir, label: 'LOOK', act: place => place.say(c.desk.about) }]),
+    solids: [...back.solids, carton(0, 0, 2, 1, 26, '#e0c890'), carton(0, 1, 1, 1, 18, '#d8d0b8')],
+    moving: back.sparks,
+    machines: back.machines,
+    things: back.things,
     exits: [{ x: BW, y: DOOR_Y, dir: 0, to: 'arcade', at: [0, BACK_Y, 0] }],
   });
 })();

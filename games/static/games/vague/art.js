@@ -2,7 +2,7 @@
 // Vague, as much of it as the arcade needs. The game itself is in the parts, and loads when it's played (see cabinet.js).
 const Vague = {};
 Games.vague = {
-  title: 'VAGUE', buttons: { fire: 'DRINK', action: 'CHOOSE' },
+  title: 'VAGUE', real: 'Rogue', buttons: { fire: 'DRINK', action: 'CHOOSE' },
   parts: ['floor.js', 'things.js', 'run.js', 'vague.js'], space: Vague,
 };
 // A gold piece is a point. A careful player gets out with about 50

@@ -2,7 +2,7 @@
 // Manga Man, as much of it as the arcade needs. The game itself is in the parts, and loads when it's played (see cabinet.js).
 const Manga = { INK: '#101018', PAPER: '#f4f1e4', RED: '#e0483c' };
 Games['manga-man'] = {
-  title: 'MANGA MAN', buttons: { fire: 'SHOOT', action: 'JUMP' },
+  title: 'MANGA MAN', real: 'Mega Man 2', buttons: { fire: 'SHOOT', action: 'JUMP' },
   felt: {}, reached: {},                             // kept until the page is closed: emotions gained, and the checkpoint in each level
   parts: ['stage.js', 'anger.js', 'anger-map.js', 'manga-man.js'], space: Manga,
 };

@@ -1,5 +1,5 @@
 'use strict';
-// Everyone in town besides the player: children who live on the street, and adults who work at the studio.
+// Everyone in town besides the player: children who live on the street, and adults who work at the studio, and play at the arcade too.
 // They live on whether or not you are looking: each one is always in some place, or indoors.
 //
 // A life is a generator: every yield is one update (a 60th of a second), so what someone does reads top to bottom.
@@ -14,8 +14,9 @@
 const People = (() => {
   const STEP = 1 / 60, RUN = 0.15, WALK = 0.25, HURRY = 0.19, FAR = 8;     // FAR: how many tiles they go on past an open edge, until the static has hidden them
   const everyone = [], rand = (a, b) => a + Math.random() * (b - a), pick = list => list[Math.floor(Math.random() * list.length)];
-  const LINE = ['residential', 'mainStreet', 'arcade', 'backRoom'], ROOMS = ['arcade', 'backRoom'];      // each leads to the next. ROOMS have the machines
-  const machines = () => ROOMS.flatMap(name => Places[name].machines);
+  const PARENT = { residential: 'mainStreet', studio: 'mainStreet', arcade: 'mainStreet', backRoom: 'arcade' };      // how the places hang together, from the main street out
+  const FUN = ['arcade', 'backRoom'], WORK = ['studio'], rooms = who => (who.working ? WORK : FUN);               // where the machines are. only adults go to WORK
+  const machinesIn = names => names.flatMap(name => Places[name].machines);
   let here = null, clock = 0, call = null;                 // here: the place the player is in
 
   const isPlayer = (name, x, y) => Places[name] === here && here.player.x === x && here.player.y === y;
@@ -79,18 +80,21 @@ const People = (() => {
   }
   function* travel(who, to) {
     while (who.place !== to) {
-      const from = LINE.indexOf(who.place), next = LINE[from + Math.sign(LINE.indexOf(to) - from)], exit = pick(Places[who.place].exits.filter(e => e.to === next));
+      let next = to;
+      while (next && PARENT[next] !== who.place) next = PARENT[next];      // the one on the way there, or else back toward the main street
+      next = next || PARENT[who.place];
+      const exit = pick(Places[who.place].exits.filter(e => e.to === next));
       yield* go(who, ...before(exit));
       yield* leave(who, exit);
     }
   }
 
   // ---- around town ----
-  function* goHome(who) {                            // for adults that's back to work
+  function* goHome(who) {
     const { place, door } = who.home;
     yield* travel(who, place);
     yield* go(who, ...before(door));
-    yield* leave(who, { ...door, door: true, to: place, at: [...before(door), (door.dir + 2) % 4] }, who.adult ? rand(20, 60) : rand(4, 12));
+    yield* leave(who, { ...door, door: true, to: place, at: [...before(door), (door.dir + 2) % 4] }, rand(4, 12));
   }
   function* runAround(who) {
     yield* travel(who, pick(['residential', 'mainStreet']));
@@ -115,7 +119,7 @@ const People = (() => {
   }
 
   // ---- excitement ----
-  const noise = () => machines().reduce((sum, m) => sum + (m.buzz || 0), 0);
+  const noise = () => machinesIn(FUN).reduce((sum, m) => sum + (m.buzz || 0), 0);
   const player = m => everyone.find(p => p.machine === m && p.spot === 0 && p.mode === 'play');
 
   function moment(m, power) {
@@ -154,13 +158,13 @@ const People = (() => {
     if (!who) { m.run = null; return; }
     if (!m.run || m.run.who !== who) m.run = { who, heat: rand(0, 0.4), next: clock + rand(1, 3) };
     if (clock < m.run.next) return;
-    m.run.next = clock + rand(1.2, 4);
+    m.run.next = clock + (WORK.includes(m.place) ? rand(8, 25) : rand(1.2, 4));      // work is mostly not exciting
     const power = Math.random() ** 1.7 * (0.35 + 0.65 * m.run.heat);
     if (power > 0.1) moment(m, power);
     if (Math.random() < 0.07) { if (m.run.heat > 0.6) groan(m, m.run.heat * 0.6); m.run.heat = 0; } else m.run.heat = Math.min(1, m.run.heat + rand(0, 0.22));
   }
 
-  // ---- the arcade, and its back room ----
+  // ---- the arcade and its back room, or for an adult at work, the studio ----
   // Where to stand at a machine, as [how far to the side, how far back]. The first is for playing. Straight behind stays clear.
   const SPOTS = [[0, 0], [1, 0], [-1, 0], [1, 1], [-1, 1], [2, 1], [-2, 1], [1, 2], [-1, 2], [0, 2], [2, 2], [-2, 2], [1, 3], [-1, 3], [0, 3], [3, 2], [-3, 2]];
   const BACK = [10, 11, 12, 13, 14, 15, 16], KIDS_FIRST = [1, 2, 3, 4, 5, 6, 7, 8, 9, ...BACK], ADULTS_FIRST = [3, 4, 7, 8, 5, 6, 9, ...BACK, 1, 2];    // adults can see over the kids
@@ -177,7 +181,7 @@ const People = (() => {
   const claim = (who, m, n) => { who.machine = m; who.spot = n; who.claim = m && spot(m, n); if (!m || !n) who.watching = null; };
 
   function choose(who) {                             // somewhere loud or well liked
-    const open = machines().filter(m => freeSpot(who, m) !== undefined), lure = who.lure;
+    const open = machinesIn(rooms(who)).filter(m => freeSpot(who, m) !== undefined), lure = who.lure;
     who.lure = null;
     if (call && open.includes(call.machine)) return call.machine;
     if (open.includes(lure)) return lure;
@@ -185,8 +189,10 @@ const People = (() => {
     let n = rand(0, open.reduce((sum, m) => sum + pull(m), 0));
     return open.find(m => (n -= pull(m)) < 0) || open[0];
   }
-  function* arcade(who) {
-    if (!ROOMS.includes(who.place)) yield* travel(who, 'arcade');
+  const calls = who => call && rooms(who).includes(call.machine.place);
+  function* work(who) { who.working = true; yield* arcade(who); }
+  function* arcade(who) {                            // somewhere to play, or a desk to work at. it's all the same to them
+    if (!rooms(who).includes(who.place)) yield* travel(who, rooms(who)[0]);
     for (let turns = who.adult ? 1 : Math.floor(rand(1, 4)); turns > 0; turns--) {
       const m = choose(who);
       if (!m) break;
@@ -200,7 +206,7 @@ const People = (() => {
         if (kept) {
           who.dir = s.dir;
           who.watching = n ? m : null;
-          kept = n === 0 ? yield* stay(who, rand(10, 24), 'play') : yield* stay(who, rand(0.5, 1.5), 'stand', () => lured() || canPlay(m));
+          kept = n === 0 ? yield* stay(who, who.working ? rand(20, 60) : rand(10, 24), 'play') : yield* stay(who, rand(0.5, 1.5), 'stand', () => lured() || canPlay(m));
           if (n === 0 && kept) break;
         }
         who.claim = null;
@@ -211,7 +217,7 @@ const People = (() => {
         who.keen = 0;
         if (called()) left = Math.max(left, rand(4, 12));            // and don't rush off the moment it's over
       }
-      if (call || who.lure && who.lure !== m) turns++;
+      if (calls(who) || who.lure && who.lure !== m) turns++;
       claim(who, null);
       yield* stay(who, 0.1);
     }
@@ -219,6 +225,7 @@ const People = (() => {
 
   // Drop everything and come. Whatever step was under way gets finished first.
   function* come(who) {
+    who.working = WORK.includes(call.machine.place);
     who.pace = who.adult ? HURRY : RUN;
     for (; who.k < 1; yield) who.k = Math.min(1, who.k + STEP / who.pace);
     yield* arcade(who);
@@ -231,6 +238,7 @@ const People = (() => {
   }
   function answer(who) {                             // each one a moment later than the next
     const { machine, heard } = call;
+    if (!who.adult && WORK.includes(machine.place)) return;
     if (who.machine === machine || heard.get(who) === true || !who.place || who.passing || !Places[who.place].canStand(who.x, who.y)) return;
     if (!heard.has(who)) heard.set(who, clock + rand(0.1, 1.2));
     if (clock < heard.get(who)) return;
@@ -242,17 +250,17 @@ const People = (() => {
   function* life(who, first) {
     if (first) yield* first(who);
     while (true) {
-      who.lure = null;
+      who.lure = null; who.working = false;
       who.pace = !who.adult && Math.random() < 0.75 ? RUN : WALK;
       const heard = who.place === 'mainStreet' ? Math.min(0.4, noise() * 0.12) : 0;
-      if (!ROOMS.includes(who.place) && Math.random() < (who.adult ? 0.4 : 0.5) + heard) yield* arcade(who);
-      else yield* who.adult || Math.random() < 0.35 ? goHome(who) : runAround(who);
+      if (!FUN.includes(who.place) && Math.random() < (who.adult ? 0.4 : 0.5) + heard) yield* arcade(who);
+      else yield* who.adult ? work(who) : Math.random() < 0.35 ? goHome(who) : runAround(who);
       yield;
     }
   }
 
   function arrive() {                                // where everyone is when the game starts
-    const homes = Places.residential.doors.map(door => ({ place: 'residential', door })), work = { place: 'mainStreet', door: Places.mainStreet.doors.find(d => d.work) };
+    const homes = Places.residential.doors.map(door => ({ place: 'residential', door }));
     const add = (look, home, adult, [place, x, y, first]) => {
       const who = { look, home, adult, place, x, y, px: x, py: y, k: 1, dir: 1, steps: 0, mode: 'stand', pace: WALK, keen: 0, calm: adult ? rand(0.32, 0.6) : rand(0.12, 0.36) };
       who.life = life(who, first);
@@ -260,7 +268,7 @@ const People = (() => {
     };
     [['residential', 9, 5, runAround], ['residential', 6, 7, runAround], ['residential', 14, 4, goHome], ['residential', 12, 6, arcade], ['mainStreet', 7, 9, arcade],
       ['mainStreet', 5, 15, runAround], ['arcade', 6, 5, arcade], ['arcade', 8, 6, arcade], ['arcade', 5, 7, arcade], ['arcade', 10, 6, arcade]].forEach((start, i) => add(Mannequin.kids[i], homes[i % homes.length], false, start));
-    [['arcade', 9, 8, arcade], ['mainStreet', 5, 4, goHome], ['mainStreet', 5, 6, arcade], ['mainStreet', 6, 3, goHome]].forEach((start, i) => add(Mannequin.adults[i], work, true, start));
+    [['arcade', 9, 8, arcade], ['studio', 9, 4, work], ['mainStreet', 5, 6, arcade], ['studio', 3, 5, work]].forEach((start, i) => add(Mannequin.adults[i], null, true, start));
   }
   function update(place) {
     here = place;
@@ -268,7 +276,7 @@ const People = (() => {
     clock += STEP;
     if (call) everyone.forEach(answer);
     for (const who of everyone) who.life.next();
-    machines().forEach(playing);
+    machinesIn([...FUN, ...WORK]).forEach(playing);
   }
 
   // ---- for place.js ----

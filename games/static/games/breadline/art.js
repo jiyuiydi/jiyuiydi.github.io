@@ -2,7 +2,7 @@
 // Breadline, as much of it as the arcade needs. The game itself is in the parts, and loads when it's played (see cabinet.js).
 const Breadline = {};
 Games.breadline = {
-  title: 'BREADLINE', buttons: { fire: 'UNDO', action: 'BAKE' },
+  title: 'BREADLINE', real: 'Tetris', buttons: { fire: 'UNDO', action: 'BAKE' },
   parts: ['run.js', 'people.js', 'breadline.js'], space: Breadline,
 };
 // A point is a person fed. A very careful player feeds about 270

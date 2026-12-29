@@ -4,11 +4,12 @@
 // Every mini game waits to be loaded until someone plays it. Only its art.js is in index.html, with what the arcade needs to know:
 //   Games['its-name'] = {
 //     title, buttons: { fire, action },   the words on the panel
+//     real,                               the title of the real game it's thinking of, from real-games.js
 //     parts: ['rules.js', ...],           the rest of its scripts, in order, from games/its-name/. the last one sets Games['its-name'].start
 //     space,                              an object they put everything in. they declare no other global names, because they may run again
 //     ready(),                            optional: is everything unpacked? the screen shows static until then
 //   }
-// and its Scores.register(), and any Mementos it can give. When the player leaves the arcade, whatever the parts put in the space is
+// and its Scores.register(), and any Mementos it can give. When the player leaves the arcade or the studio, whatever the parts put in the space is
 // taken out again, which gives back the memory. What art.js put there stays. See load() and drop().
 //   start(crowd, keep)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y) }
 //   tap      a finger on the screen, which has to do for everything
@@ -22,7 +23,7 @@
 //   crowd.groan(power)    oh no! for a loss. 0 to 1, how much of a shame it was
 // The same game can be on more than one machine. Each has its own turn going.
 // Walking away only stops the clock: the game is kept as it was, and carries on when the player comes back. It's given up when they
-// leave the arcade, see drop(). It's never saved.
+// leave the building, see drop(). It's never saved.
 // Its high scores are in scores.js. leave() is optional, called when it's given up. It can return something to say about the score.
 // playing() is optional too: is there something to come back to?
 // keep(id, page) gives the player a memento (inventory.js). It is theirs at once, and flies over to them when they leave the cabinet.

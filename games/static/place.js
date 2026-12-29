@@ -9,9 +9,10 @@
 //   ground(g)       paints the floor once, along with anything that is always behind the player
 //   open(x, y)      can this tile be walked on? (solids are blocked already)
 //   solids          from Iso.solid
-//   things          { x, y, dir, label, act(place), top? }  top: how high the label floats. used by facing dir from the tile in front
+//   things          { x, y, dir, label, act(place), top?, game? }  top: how high the label floats. used by facing dir from the tile in front
+//                   game: one of Games. seen from further back, it makes the player think (thoughts.js)
 //   exits           { x, y, dir, to, at: [x, y, dir], door? }  leaves when stepped into. door ones can be tapped above the ground
-//   doors           { x, y, dir, inside, work? }  on a building's wall. they open for the people in people.js. work: the adults' door
+//   doors           { x, y, dir, inside }  on a building's wall. they open for the people in people.js
 //   indoors         true for a room, where the edge is a doorway instead of open country
 //   machines        what people can play here, see people.js
 //   moving()        optional, more items to draw in depth order each frame
@@ -19,6 +20,7 @@
 //   over(g, time)   optional, drawn over everything, such as darkness
 // })
 const Places = {};
+const Today = { year: 1982 };                        // the story will move it along. for now it stays put
 const DOOR = { w: 24, h: 58 };                       // a doorway in pixels. a grown-up is 48 tall
 
 function Place(def) {
@@ -26,6 +28,7 @@ function Place(def) {
   const { HALF_W, HALF_H, at } = Iso;
   const player = { x: 0, y: 0, px: 0, py: 0, dir: 1, steps: 0 }, goat = { x: 0, y: 0, px: 0, py: 0, hops: 0 };   // px, py: the tile being left
   let t = 1, walking = false, route = [], then = null, time = 0, message = null, camera = [0, 0], floor = null;
+  let staring = { at: null, since: 0 }, bubble = null;       // at: the game straight ahead. bubble: where the thought is, to tap
   let flying = [], proud = 0, bag = null;            // mementos on their way to the player, how much longer to be happy about one, and where the bag is
 
   const blocked = new Set();
@@ -39,7 +42,7 @@ function Place(def) {
     Object.assign(player, { x, y, px: x, py: y, dir });
     const gx = x - Dir.dx[dir], gy = y - Dir.dy[dir], fits = canStand(gx, gy) || def.exits.some(e => e.x === gx && e.y === gy && !e.door);
     goat.x = goat.px = fits ? gx : x; goat.y = goat.py = fits ? gy : y;
-    t = 1; walking = false; route = []; then = null; message = null; flying = []; proud = 0;
+    t = 1; walking = false; route = []; then = null; message = null; staring = { at: null, since: 0 }; flying = []; proud = 0;
     Engine.set(place);
   }
   // Mementos fly from (x, y, z) up and over to the player, one after another
@@ -68,6 +71,24 @@ function Place(def) {
     walking = true;
   }
 
+  // Standing still with a game straight ahead brings a thought, but not from right up against it or more than SIGHT tiles away, and not for long
+  const SOON = 0.25, THINK = 3, SIGHT = 4;
+  function ahead() {
+    for (let x = player.x, y = player.y, n = 1; n <= SIGHT; n++) {
+      x += Dir.dx[player.dir]; y += Dir.dy[player.dir];
+      const thing = def.things.find(i => i.game && i.x === x && i.y === y && i.dir === player.dir);
+      if (thing) return n > 1 ? thing : null;
+      if (!canStand(x, y)) return null;
+    }
+    return null;
+  }
+  function stare(dt) {
+    const at = t >= 1 && !walking && !route.length && !flying.length ? ahead() : null;
+    if (at !== staring.at) staring = { at, since: 0 }; else staring.since += dt;
+  }
+  const thought = () => staring.at && staring.since >= SOON && staring.since < SOON + THINK ? staring.at.game : null;
+  function ponder() { const game = thought(); staring.since = SOON + THINK; Thoughts.open(game); }
+
   function idle(dt) { time += dt; People.update(place); }
 
   function update(dt) {
@@ -89,6 +110,8 @@ function Place(def) {
         if (player.steps !== before) t = Math.min(extra, 0.5);
       }
     }
+    stare(dt);
+    if (Input.hit('fire') && thought()) { ponder(); return; }
     if (Input.hit('action') && t >= 1) {
       const thing = inFront(def.things);
       if (thing) thing.act(place); else message = null;
@@ -113,8 +136,9 @@ function Place(def) {
     return { way, exact: bestGap === 0 };
   }
 
-  function pointer(type, sx, sy) {
+  function pointer(type, sx, sy, id, buttons) {
     if (type !== 'down') return;
+    if (thought() && (buttons === 2 || bubble && sx >= bubble.x && sx < bubble.x + bubble.w && sy >= bubble.y && sy < bubble.y + bubble.h)) { ponder(); return; }
     if (bag && sx >= bag.x && sx < bag.x + bag.w && sy >= bag.y && sy < bag.y + bag.h) { Inventory.open(); return; }
     sx -= camera[0]; sy -= camera[1];
     const [gx, gy] = Iso.ground(sx, sy).map(Math.floor);
@@ -167,12 +191,31 @@ function Place(def) {
     Font.draw(g, thing.label, left + w - 5 - Font.width(thing.label), y + 3, '#f4f1e4');
   }
 
+  function drawThought(g, game, x, y, W) {           // a little see-through bubble just over the player's head
+    const key = Input.touch ? 0 : 9, text = Thoughts.about(game), w = Font.width(text) + 6 + key, h = 9, [px, py] = at(x, y, 50).map(Math.round), k = Math.min(1, (staring.since - SOON) / 0.2);
+    const left = Math.max(3 - camera[0], Math.min(W - w - 3 - camera[0], px - 5)), top = py - h - 3;
+    bubble = { x: left + camera[0] - 5, y: top + camera[1] - 8, w: w + 10, h: h + 16 };       // more than it looks, for fingers
+    g.fillStyle = 'rgba(255,255,255,.65)';           // no two of these overlap, or it would show
+    g.fillRect(px + 1, py + 1, 1, 1);
+    if (k > 0.3) g.fillRect(px + 2, py - 2, 2, 2);
+    if (k < 0.7) return;
+    g.fillRect(left + 1, top, w - 2, 1); g.fillRect(left, top + 1, w, h - 2); g.fillRect(left + 1, top + h - 1, w - 2, 1);
+    Font.draw(g, text, left + 3, top + 2, '#101018');
+    if (key) { g.fillStyle = '#ff9a8a'; g.fillRect(left + w - 9, top + 1, 7, 7); Font.draw(g, 'X', left + w - 7, top + 2, '#101018'); }
+  }
+
   function drawMessage(g, W, H) {
     const lines = Font.wrap(message.text, Math.min(W - 32, 200)), w = Math.max(...lines.map(l => Font.width(l))) + 16, h = lines.length * 9 + 11;
     const x = Math.round((W - w) / 2), y = H - h - 14;
     g.fillStyle = '#f4f1e4'; g.fillRect(x - 1, y - 1, w + 2, h + 2);
     g.fillStyle = '#101018'; g.fillRect(x, y, w, h);
     lines.forEach((l, i) => Font.draw(g, l, x + 8, y + 8 + i * 9, '#f4f1e4'));
+  }
+
+  function drawYear(g, W) {                          // across from the pixels, and the same height
+    const text = '' + Today.year, w = Font.width(text) + 8;
+    g.fillStyle = 'rgba(16,16,24,.75)'; g.fillRect(W - 8 - w, 8, w, 13);
+    Font.draw(g, text, W - 4 - w, 12, '#f4f1e4');
   }
 
   function drawFlying(g, x, y) {
@@ -217,16 +260,19 @@ function Place(def) {
     drawFlying(g, x, y);
     const thing = !walking && !message && !flying.length && Engine.top() === place && inFront(def.things);
     if (thing) drawPrompt(g, thing);
+    bubble = null;
+    if (thought() && Engine.top() === place) drawThought(g, thought(), x, y, W);
     g.restore();
+    Pixels.draw(g); drawYear(g, W);
     if (message) drawMessage(g, W, H);
-    bag = flying.length && !flying.some(f => f.t > 0.9) ? null : Inventory.icon(g, W - 26, 10);
-    if (bag && !Input.touch && W > 300) Font.draw(g, 'I', W - 31, 18, '#f4f1e4', 1, 1);
+    bag = flying.length && !flying.some(f => f.t > 0.9) ? null : Inventory.icon(g, W - 28, 29);
+    if (bag && !Input.touch && W > 300) Font.draw(g, 'I', W - 33, 37, '#f4f1e4', 1, 1);
   }
 
   const place = {
     enter, say, receive, update, idle, pointer, draw, player, goat, canStand, findWay, doors,
     w: def.w, d: def.d, exits: def.exits, machines: def.machines || [], indoors: def.indoors,
-    pixel: (w, h) => Math.max(1, Math.round(Math.sqrt(w * h) / 340)),
+    pixel: Pixels.scale,
   };
   return place;
 }

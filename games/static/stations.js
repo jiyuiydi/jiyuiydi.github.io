@@ -1,0 +1,36 @@
+'use strict';
+// The cabinets and desks of one room, ready to go into its Place:
+//   const set = Stations('arcade', [{ x, y, dir, game, ... }])
+//   set.solids, set.machines, set.things, and set.sparks(), for its moving()
+// Each stands on (x, y) and the next tile toward dir: 1 is +y, 0 is +x. A desk is two tiles wide as well. It has one of these:
+//   art             a cabinet, see machine.js
+//   desk            a desk, see desk.js
+// and maybe
+//   game            one of Games. without it, look is what you find out instead: a function that returns text
+//   popular         how much it draws people in, see people.js
+// It gets: tile, the part you touch, machine, for people.js, and id, to tell it from another one with the same game.
+function Stations(place, list) {
+  const { at } = Iso;
+  for (const c of list) {
+    c.live = [0, 1].map(n => (c.desk ? Desk.build(c.x, c.y, c.dir, c.desk, n) : Machine.build(c.x, c.y, c.dir, c.art, n)));      // two pictures, for blinking
+    c.tile = c.dir ? { x: c.x, y: c.y + 1 } : { x: c.x + 1, y: c.y };
+    c.machine = { place, front: c.dir ? [c.x, c.y + 2] : [c.x + 2, c.y], dir: c.dir ? 3 : 2, popular: c.popular || (c.game ? 5 : 1) };
+    c.id = place + ' ' + c.game;
+  }
+  const play = c => ({
+    ...c.tile, game: c.game, top: c.desk ? 66 : 82, dir: c.machine.dir, get label() { return !c.game ? 'LOOK' : Cabinet.waiting(c.id) ? 'RESUME' : 'PLAY'; },
+    act: room => c.game ? Cabinet.open(c.game, People.crowd(c.machine), won => room.receive(won, c.x + 0.5 + (c.dir ? 0 : 0.6), c.y + 0.5 + (c.dir ? 0.6 : 0), 36), { at: c.id, ...(c.desk && { art: Desk.closeup(c.desk) }) }) : room.say(c.look()),
+  });
+  const box = c => ({ x: c.x + 1, y: c.y + 1, game: c.game, top: 52, dir: c.machine.dir, label: 'LOOK', act: room => room.say(c.desk.about) });      // on the near half of a desk
+  const sparks = c => {                               // something worth cheering just happened on this one
+    const s = People.spark(c.machine), { x, y } = c.tile;
+    const [x0, y0] = c.dir ? [x, y + 1] : [x + 1, y];
+    return s && { x0, y0, x1: x + 1.01, y1: y + 1.01, draw: g => Machine.sparks(g, ...at(x + 0.5, y + 0.5, 44), s.power, s.t) };
+  };
+  return {
+    solids: list.map(c => ({ ...c.live[0], draw: g => c.live[Math.floor(performance.now() / 450 + c.x + c.y) % 2].draw(g) })),
+    machines: list.map(c => c.machine),
+    things: list.flatMap(c => (c.desk ? [play(c), box(c)] : [play(c)])),
+    sparks: () => list.map(sparks).filter(Boolean),
+  };
+}
