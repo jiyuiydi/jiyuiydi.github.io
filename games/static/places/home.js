@@ -3,7 +3,7 @@
 // The place over the arcade shares some of the furniture: Furniture has what it needs (places/loft.js).
 //
 //   AtHome[id] = { facts(w), room(facts) }   what's different in the living room of that one of the cast. facts: plain data out of the world, for Place().
-//     room -> { solids, things, moving(time)?, arrive(place)?, tv: things in place of watching static, or null, wait?(): why everything else has to wait: the calendar, the bedroom, and going out }
+//     room -> { solids, things, moving(time)?, arrive(place)?, tv: things in place of watching static, or null, wait?(): why the calendar and going out have to wait }
 // Whoever isn't in it meets GOAT in the bedroom.
 const AtHome = {}, Furniture = {};
 (() => {
@@ -130,7 +130,7 @@ const AtHome = {}, Furniture = {};
       ...(own.things || []), ...(own.tv || [5, 6].map(x => ({ x, y: 0, dir: 3, label: 'WATCH', act: say('NOTHING ON BUT STATIC. YOU WATCH IT FOR A WHILE ANYWAY.') }))),
       ...[1, 2].map(x => ({ x, y: 6, label: 'EAT', act: say('CRUNCH. THE PRIZE AT THE BOTTOM OF THE BOX IS ALREADY GONE.') })),
     ],
-    exits: [{ x: DOOR_X, y: D, dir: 1, to: 'residential', at: [house.door, 3, 1], unless: () => busy() || missing() }, { x: -1, y: BED_Y, dir: 2, to: 'bedroom', at: [BW - 1, BED_Y, 2], door: true, unless: busy }],
+    exits: [{ x: DOOR_X, y: D, dir: 1, to: 'residential', at: [house.door, 3, 1], unless: () => busy() || missing() }, { x: -1, y: BED_Y, dir: 2, to: 'bedroom', at: [BW - 1, BED_Y, 2], door: true }],
     };
   }, () => {
     const w = Today.world, { me } = w;
@@ -178,7 +178,7 @@ const AtHome = {}, Furniture = {};
   };
   const PC_X = 5, pc = Stations('bedroom', [{
     x: PC_X, y: 0, dir: 1, desk: mine, look: () => 'THIS IS YOUR PROJECT: YOUR VERY OWN GAME. SO FAR IT HAS A NAME, "UNTITLED." EARN PIXELS TO MAKE PROGRESS ON YOUR PROJECT.',
-    box: place => { if (boxed()) place.meetGoat(PC_X + 1.55, 0.4, 24); else place.say(mine.about); },
+    box: place => { if (boxed()) place.meetGoat(PC_X + 1.55, 0.4, 24); else place.say(Goat.met ? mine.about : 'AN EMPTY BOX. IT IS WAITING FOR SOMETHING.'); },
   }]);
   // Something is in that box. Until GOAT is out, it gives two little jumps now and then
   const restless = time => {

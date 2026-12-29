@@ -2,7 +2,7 @@
 // The game machine being turned on, and the game that's hidden in it. While the name is on the screen, hold up, and press 1 and 2 together. Otherwise it asks
 // for a game, and there isn't one. The mazes and the snail are in maze.js.
 Games['snail-mail'].start = (crowd, keep) => {
-  const W = 256, H = 224, TOP = 26, NAME = 3.6, CLOSE = 0.5, { MAZES } = SnailMail;      // NAME: how long the name is up. CLOSE: together means this many seconds apart, or less
+  const W = 256, H = 224, TOP = 26, NAME = 3.6, CLOSE = 0.5, { LETTERS } = SnailMail;      // NAME: how long the name is up. CLOSE: together means this many seconds apart, or less
   const INK = '#101018', LIGHT = '#f4f1e4', GOLD = '#ffcf5a', RED = '#d8483c', GREEN = '#8cb42c';
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }, say = (g, text, y, color = LIGHT, size = 1) => Font.draw(g, text, W / 2, y, color, size, 0.5);
   const disc = (g, c, x, y, q) => { for (let j = -q; j <= q; j++) { const k = Math.round(Math.sqrt(q * q - j * j)); r(g, c, x - k, y + j, k * 2 + 1, 1); } };
@@ -27,16 +27,16 @@ Games['snail-mail'].start = (crowd, keep) => {
       if (since > 0.3 && Object.values(last).every(t => time - t < CLOSE)) { crowd.victory(0.6); [523, 659, 784, 1047].forEach((t, i) => Sound.tone(t, t, 0.15 + i * 0.12, 0.03)); turn('title'); return; }
       if (since > NAME) { turn('empty'); Sound.tone(160, 120, 0.4, 0.04); }
     } else if (page === 'empty') { if (since > 0.4 && (pad.hit.action || pad.hit.fire)) power(); }
-    else if (page === 'title') { if (since > 0.8 && (pad.hit.action || pad.hit.fire)) begin(sent() < MAZES ? sent() : 0); }
+    else if (page === 'title') { if (since > 0.8 && (pad.hit.action || pad.hit.fire)) begin(sent() < LETTERS ? sent() : 0); }
     else if (page === 'maze') {
       const was = run.slime.size;
       run.update(dt, [pad.x, pad.y]);
       if (run.slime.size > was) Sound.tone(190 + was % 3 * 30, 150, 0.05, 0.015, 'triangle');
       const close = run.away && run.left < run.maze.time * 0.25 && !run.home && !run.late;
       if (close !== uneasy) { uneasy = close; crowd.tension(close ? 0.6 : 0); }
-      if (run.home) { if (!found()) keep('snail-stamp'); if (n + 1 > sent()) Save.write('letters', n + 1); crowd.tension(0); uneasy = false; crowd.victory(n === MAZES - 1 ? 1 : 0.5); [660, 880, 1320].forEach((t, i) => Sound.tone(t, t * 1.01, 0.12 + i * 0.1, 0.04)); turn('home'); }
+      if (run.home) { if (!found()) keep('snail-stamp'); if (n + 1 > sent()) Save.write('letters', n + 1); crowd.tension(0); uneasy = false; crowd.victory(n === LETTERS - 1 ? 1 : 0.5); [660, 880, 1320].forEach((t, i) => Sound.tone(t, t * 1.01, 0.12 + i * 0.1, 0.04)); turn('home'); }
       else if (run.late) { crowd.tension(0); uneasy = false; crowd.loss(0.4); Sound.tone(300, 110, 0.7, 0.04); turn('late'); }
-    } else if (page === 'home') { if (since > 1.6) { if (n === MAZES - 1) turn('done'); else begin(n + 1); } }
+    } else if (page === 'home') { if (since > 1.6) { if (n === LETTERS - 1) turn('done'); else begin(n + 1); } }
     else if (page === 'late') { if (since > 0.6 && (pad.hit.action || pad.hit.fire)) { run.again(); turn('maze'); } }
     else if (page === 'done') {
       if (!Goat.met && Math.floor(since / 1.1) !== Math.floor((since - dt) / 1.1)) for (const t of [0, 0.14]) setTimeout(() => Sound.tone(150, 70, 0.09, 0.09), t * 1000);      // knock knock
@@ -77,7 +77,7 @@ Games['snail-mail'].start = (crowd, keep) => {
     mailbox(g, ...spot(...maze.goal), s, page === 'home');
     const [sx, sy] = spot(run.x + Dir.dx[run.dir] * run.k, run.y + Dir.dy[run.dir] * run.k);
     snail(g, sx, sy, run.dir, s, run.moving ? time * 5 : 0, page !== 'home');
-    r(g, INK, 0, 0, W, 18); Font.draw(g, 'LETTER ' + (n + 1) + ' OF ' + MAZES, 6, 6, LIGHT);
+    r(g, INK, 0, 0, W, 18); Font.draw(g, 'LETTER ' + (n + 1) + ' OF ' + LETTERS, 6, 6, LIGHT);
     const k = run.left / maze.time, wide = 110; Font.draw(g, 'TIME', W - wide - 26, 6, uneasy ? '#ff7a6a' : LIGHT);
     r(g, '#4a4a58', W - wide - 5, 5, wide, 8); r(g, uneasy && time % 0.4 < 0.2 ? '#ffffff' : k < 0.25 ? RED : k < 0.5 ? GOLD : GREEN, W - wide - 4, 6, (wide - 2) * k, 6);
     if (page === 'maze' && !run.away) { r(g, INK, 0, H - 13, W, 13); say(g, n ? 'IT IS FASTER ON ITS OWN SLIME.' : 'TAKE THE LETTER TO THE MAILBOX.', H - 9, GOLD); }
@@ -104,7 +104,7 @@ Games['snail-mail'].start = (crowd, keep) => {
       say(g, 'IT WILL GET THERE.', 184, '#dff0c8'); if (since > 0.8 && time % 1 < 0.7) say(g, Input.touch ? 'PRESS 1' : 'PRESS X', 202, GOLD, 2);
     } else if (page === 'done') {
       r(g, '#1c2750', 0, 0, W, H); for (let i = 0; i < 50; i++) r(g, LIGHT, i * 83 % W, i * 47 % 130, 1, 1); r(g, '#24482c', 0, 150, W, 74);
-      for (let i = 0; i < 5; i++) mailbox(g, 40 + i * 44, 142, 2, true); snail(g, 128, 176, 0, 3, 0, false);
+      for (let i = 0; i < LETTERS; i++) mailbox(g, 54 + i * 70, 142, 2, true); snail(g, 128, 176, 0, 3, 0, false);
       say(g, 'ALL THE MAIL IS HERE', 40, GOLD, 2); say(g, 'NOBODY THOUGHT TO ASK WHO BROUGHT IT.', 64);
       if (!Goat.met) { if (since > 1.1) say(g, 'SOMETHING IS KNOCKING ON THE GLASS.', 80, '#5ff0e0'); if (since > 1.5 && time % 1 < 0.7) say(g, Input.touch ? 'PRESS 1 TO LET IT OUT' : 'PRESS X TO LET IT OUT', 204, GOLD); }
       else if (since > 1.5 && time % 1 < 0.7) say(g, 'THANK YOU, SNAIL', 204, '#dff0c8');

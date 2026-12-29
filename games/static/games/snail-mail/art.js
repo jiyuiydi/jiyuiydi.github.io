@@ -1,6 +1,6 @@
 'use strict';
 // Snail Mail, as much of it as the living room needs. The game itself is in the parts, and loads when the game machine is turned on (see cabinet.js).
-const SnailMail = {};
+const SnailMail = { LETTERS: 3 };                    // one for each maze, see LEVELS in maze.js
 Games['snail-mail'] = {
   title: 'SNAIL MAIL', real: 'Snail Maze', buttons: { fire: '1', action: '2' },
   parts: ['maze.js', 'snail-mail.js'], space: SnailMail,

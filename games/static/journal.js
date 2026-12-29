@@ -11,6 +11,7 @@ const Journal = (() => {
     goat: () => 'MET GOAT. IT CAME OUT OF ' + ({ kof: 'A BROKEN ARCADE GAME.', gln: 'THE TV, AFTER THE LAST LETTER.' }[Save.me] || 'A BOX.'),
     opened: () => 'GOT A MASTER PLAN! MY VERY OWN GAME MACHINE!',
     searched: () => 'LOOKED FOR THE GAMES. THERE WERE NO GAMES.',
+    told: () => 'ASKED WHERE THE GAMES ARE. NOBODY KNEW THEY ARE EXTRA.',
     keep: ({ id }, again) => { const it = Mementos[id]; return it && (again ? 'FOUND ' + it.name + ' AGAIN, AND WROTE IN IT.' : 'FOUND ' + it.name + ', ' + it.from + '.'); },
     score({ id, score }) { const n = Scores.rank(id, score); return 'SCORED ' + score + ' ON ' + Scores.title(id) + (n === 1 ? '. TOP SCORE!' : n <= 8 ? '. NUMBER ' + n + '.' : '.'); },
     guess: ({ id }) => Games[id] && title(id) + ' REMINDED ME OF ' + plain(Games[id].real) + '.',

@@ -1,11 +1,11 @@
 'use strict';
 // "Parent didn't know games sold separately." In 1986 GLN gets a game machine, the Master Plan, and no games, because nobody knew to buy any.
 //   1. The present is on the rug. Opening it is all there is to do.
-//   2. There's no game in the box, only a manual.
-//   3. The TV says NO GAME. Asking the parents gets a different answer every time, until they wonder what the manual says.
+//   2. There's no game in the box. The TV says NO GAME.
+//   3. The parents have to hear about it. They didn't know, and ask what else was in the box. Only then is the manual in there. Asking again gets a different answer every time.
 //   4. The manual's last page has a secret: how to start the game that's inside the machine (games/snail-mail).
-//   5. With all the letters delivered, that's the story, and GOAT comes out of the TV. Until then there's nothing but this: no bedroom, no town, no other years.
-// What has happened is in the world: has.console, knows.opened, knows.searched, the two mementos, GOAT, and how many letters there have been (Save, 'letters'). The living room itself is in places/home.js.
+//   5. With all the letters delivered, that's the story, and GOAT comes out of the TV. Until then there's no town, and no other years.
+// What has happened is in the world: has.console, knows.opened, knows.searched, knows.told, the two mementos, GOAT, and how many letters there have been (Save, 'letters'). The living room itself is in places/home.js.
 Mementos['plan-manual'] = {
   name: 'THE MANUAL', from: 'FROM THE MASTER PLAN', says: 'THE ONLY PART ANYONE READ TWICE.', colors: { k: '#23232e', r: '#d8483c', w: '#f4f1e4', g: '#8a8698' },
   picture: 'kkkkkkk./krrrrrkw/kwwwwwkw/kkkkkkkw/kgggggkw/kgggggkw/kkkkkkkw/.wwwwwww',
@@ -13,6 +13,7 @@ Mementos['plan-manual'] = {
 AtHome.gln = (() => {
   const { at, flat, faceX, faceY, box, solid } = Iso, GAME = 'snail-mail', AT = 'living room ' + GAME, BOX = [8, 2], CHILD = 15;
   const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); }, knows = () => Today.world.you.knows, solved = () => Inventory.has('snail-stamp');
+  const heard = ({ you }) => !!(you.knows.told || you.goat || you.kept.some(it => it.id === 'plan-manual')), told = () => heard(Today.world);      // have the parents heard that there's no game?
 
   // ---- the manual ----
   const PAGES = () => [
@@ -55,14 +56,15 @@ AtHome.gln = (() => {
 
   // ---- the parents ----
   const ASKED = [
-    '"THE GAMES ARE EXTRA? THE BOX SAID IT IS A SYSTEM! WE THOUGHT THAT WAS ALL OF IT."', '"A GAME COSTS HOW MUCH? WE JUST GOT YOU ONE. IT IS RIGHT THERE."', '"MAYBE FOR YOUR BIRTHDAY." YOUR BIRTHDAY IS VERY FAR AWAY.',
+    '"A GAME COSTS HOW MUCH? WE JUST GOT YOU ONE. IT IS RIGHT THERE."', '"MAYBE FOR YOUR BIRTHDAY." YOUR BIRTHDAY IS VERY FAR AWAY.',
     '"WE WILL SEE." THAT MEANS NO.', '"DID YOU TRY TURNING IT OFF AND ON?"', '"THERE WAS A MANUAL. DID ANYONE READ IT? WE DID NOT."',
   ];
-  let asked = 0, cheer = 0;                          // cheer: until when they're happy about how it's going
+  let asked = 0, tried = false, cheer = 0;                          // cheer: until when they're happy about how it's going
   function ask(place) {
     if (!knows().opened) place.say('"GO ON, OPEN IT! IT IS THE ONE YOU WANTED. WE ASKED AT THE STORE."');
     else if (solved()) place.say(['"WHERE DID YOU GET THAT GAME?" "IT WAS INSIDE." "INSIDE WHAT?"', '"SEE? WE KNEW IT CAME WITH ONE."', '"ONE MORE LETTER, AND THEN BED."'][asked++ % 3]);
-    else if (!knows().searched) place.say('"WHAT ARE YOU GOING TO PLAY FIRST?"');
+    else if (!knows().searched && !tried) place.say('"WHAT ARE YOU GOING TO PLAY FIRST?"');
+    else if (!told()) { asked = 0; Today.did({ did: 'told' }); place.say('"THE GAMES ARE EXTRA? BUT THE BOX SAID IT IS A SYSTEM! WAS THERE NOTHING ELSE IN THERE? LOOK AGAIN!"'); }
     else place.say(ASKED[asked++ % ASKED.length]);
   }
   const PARENTS = [{ x: 3, y: 2, dir: 0, shirt: 'TEAL', pants: 'KHAKI' }, { x: 10, y: 3, dir: 2, shirt: 'YELLOW', pants: 'BROWN' }];
@@ -79,35 +81,38 @@ AtHome.gln = (() => {
   });
 
   // ---- the present, and what was in it ----
-  const [BX, BY] = BOX;
+  const [BX, BY] = BOX, MX = 7;
   const present = solid(BX, BY, 1, 1, 40, g => {
     const paper = c => (p, w, h) => { r(p, c, 0, 0, w, h); for (let j = 3; j < h; j += 6) for (let i = j % 12 ? 2 : 5; i < w; i += 6) r(p, '#ffe08a', i, j, 2, 2); r(p, '#d8344a', (w >> 1) - 1, 0, 3, h); };
     box(g, BX + 0.08, BY + 0.12, BX + 0.92, BY + 0.88, 0, 20, { top: '#5aa8f0', x: paper('#2f6ab0'), y: paper('#3f86d0') });
     flat(g, BX + 0.42, BY + 0.12, BX + 0.58, BY + 0.88, 20, '#ff5a6a'); flat(g, BX + 0.08, BY + 0.42, BX + 0.92, BY + 0.58, 20, '#ff5a6a');
     const [x, y] = at(BX + 0.5, BY + 0.5, 20).map(Math.round); for (const k of [-1, 1]) { r(g, '#d8344a', x + (k < 0 ? -9 : 1), y - 7, 8, 6); r(g, '#ff8a94', x + (k < 0 ? -7 : 3), y - 5, 4, 2); } r(g, '#8f2434', x - 2, y - 5, 4, 5);
   });
-  const opened = solid(BX, BY, 1, 1, 30, g => {      // the empty box, with the manual leaning on it
+  const emptied = manual => solid(BX, BY, 1, 1, 30, g => {      // the empty box, with the manual leaning on it once it's been found
     box(g, BX + 0.08, BY + 0.12, BX + 0.92, BY + 0.88, 0, 16, { top: '#23232e', x: '#b8b4c0', y(p, w, h) { r(p, '#e8e4ec', 0, 0, w, h); for (let i = 0; i < w; i += 4) r(p, '#c8c4d4', i, 0, 1, h); r(p, '#d8483c', 0, 9, w, 3); } });
     flat(g, BX + 0.16, BY + 0.2, BX + 0.84, BY + 0.8, 15, '#101018'); flat(g, BX - 0.12, BY + 0.12, BX + 0.08, BY + 0.88, 16, '#d8d4e0'); flat(g, BX + 0.08, BY - 0.1, BX + 0.92, BY + 0.12, 16, '#f4f1f8');
-    faceY(g, BX + 0.5, BX + 0.88, BY + 0.96, 0, 9, (p, w, h) => { r(p, '#23232e', 0, 0, w, h); r(p, '#d8483c', 1, 1, w - 2, 3); r(p, '#f4f1e4', 1, 6, w - 2, 1); });
+    if (manual) faceY(g, BX + 0.5, BX + 0.88, BY + 0.96, 0, 9, (p, w, h) => { r(p, '#23232e', 0, 0, w, h); r(p, '#d8483c', 1, 1, w - 2, 3); r(p, '#f4f1e4', 1, 6, w - 2, 1); });
   });
-  const machine = solid(7, 0, 1, 1, 24, g => {       // on a stool, right beside the TV
-    box(g, 7.15, 0.15, 7.9, 0.8, 0, 12, { top: '#bc8450', x: '#6a4024', y: '#a06a3c' });
-    box(g, 7.18, 0.25, 7.88, 0.75, 12, 16, { top: '#2c2c38', x: '#101018', y(p, w, h) { r(p, '#1a1a24', 0, 0, w, h); r(p, '#d8483c', 1, 1, w - 2, 1); } });
-    flat(g, 7.4, 0.35, 7.66, 0.42, 16, '#101018'); flat(g, 7.24, 0.6, 7.8, 0.66, 16, '#d8483c');
-    const [x, y] = at(7.05, 0.5, 14).map(Math.round); for (let i = 0; i < 6; i++) r(g, '#101018', x - i, y + (i >> 1), 1, 2);
+  const boxes = [emptied(false), emptied(true)];
+  const machine = solid(MX, 0, 1, 1, 24, g => {      // the game machine, on a milk crate, with a wire to the TV
+    const crate = (light, dark) => (p, w, h) => { r(p, light, 0, 0, w, h); for (let i = 2; i < w - 2; i += 4) { r(p, dark, i, 2, 2, 3); r(p, dark, i, 6, 2, 3); } };
+    box(g, MX + 0.16, 0.18, MX + 0.94, 0.82, 0, 10, { top: '#5a9ae0', x: crate('#2a5a9a', '#1a3a6a'), y: crate('#3f7cc4', '#24508a') });
+    const [x, y] = at(MX + 0.06, 0.4, 13).map(Math.round); for (let i = 0; i < 7; i++) r(g, '#101018', x - i, y + 2 - (i >> 1), 1, 1);
+    Consoles['master-plan'].draw(g, MX, 0, 10);
   });
   function open(place) {
-    asked = 0; Today.did({ did: 'opened' }); Sound.hiss(0.5, 0.05);
+    asked = 0; tried = false; Today.did({ did: 'opened' }); Sound.hiss(0.5, 0.05);
     place.cheer('A MASTER PLAN! MY VERY OWN GAME MACHINE!');
   }
   function look(place) {
-    if (!knows().searched) { Today.did({ did: 'searched' }); place.shock('WIRES. A CONTROLLER. A MANUAL. WHERE ARE THE GAMES?'); }
+    if (!knows().searched) { Today.did({ did: 'searched' }); place.shock('WIRES. A CONTROLLER. CARDBOARD. WHERE ARE THE GAMES?'); }
+    else if (!told()) place.say('STILL NO GAMES IN THERE. MAYBE THEY KNOW WHERE THE GAMES ARE.');
     else read(place);
   }
-  const LETTERS = 12, sent = () => Save.read('letters') || 0;      // as many as there are mazes, in games/snail-mail/maze.js
+  const { LETTERS } = SnailMail, sent = () => Save.read('letters') || 0;
   const born = place => { if (!Goat.met && sent() >= LETTERS) place.meetGoat(6, 0.9, 26); return !Goat.met && sent() >= LETTERS; };      // GOAT comes from somebody's first video game
   function play(place, facts) {
+    tried = true;
     Cabinet.open(GAME, family(facts), won => {
       place.receive(won, 6, 0.9, 26);
       if (born(place)) Story.card(Stories.gln.title, ['THERE WAS A GAME IN THERE THE WHOLE TIME.', 'IT ONLY NEEDED SOMEONE TO READ THE MANUAL.', '', 'GLN DELIVERED EVERY LETTER.', 'AND THEN SOMETHING CAME OUT OF THE TV.']);
@@ -115,15 +120,16 @@ AtHome.gln = (() => {
   }
 
   return {
-    facts: w => (w.you.has.console ? { child: w.year - w.you.born < CHILD, opened: !!w.you.knows.opened } : null),
+    facts: w => (w.you.has.console ? { child: w.year - w.you.born < CHILD, opened: !!w.you.knows.opened, manual: heard(w) } : null),
     room(facts) {
       return {
-        solids: [facts.opened ? opened : present, ...(facts.opened ? [machine] : []), ...(facts.child ? PARENTS.map(({ x, y, dir }, n) => ({ x0: x, y0: y, x1: x + 1, y1: y + 1, draw(g) { const [sx, sy] = at(x + 0.5, y + 0.5).map(Math.round); Mannequin.draw(g, lookOf(n), sx, sy, dir, happy() ? 'cheer' : 'stand'); } })) : [])],
+        solids: [facts.opened ? boxes[+facts.manual] : present, ...(facts.opened ? [machine] : []), ...(facts.child ? PARENTS.map(({ x, y, dir }, n) => ({ x0: x, y0: y, x1: x + 1, y1: y + 1, draw(g) { const [sx, sy] = at(x + 0.5, y + 0.5).map(Math.round); Mannequin.draw(g, lookOf(n), sx, sy, dir, happy() ? 'cheer' : 'stand'); } })) : [])],
         things: [
-          facts.opened ? { x: BX, y: BY, top: 40, get label() { return knows().searched ? 'MANUAL' : 'LOOK'; }, act: look } : { x: BX, y: BY, top: 50, label: 'OPEN', act: open },
+          facts.opened ? { x: BX, y: BY, top: 40, get label() { return knows().searched && told() ? 'MANUAL' : 'LOOK'; }, act: look } : { x: BX, y: BY, top: 50, label: 'OPEN', act: open },
+          ...(facts.opened ? [{ x: MX, y: 0, dir: 3, top: 44, get label() { return Cabinet.waiting(AT) ? 'RESUME' : 'PLAY'; }, get game() { return solved() ? GAME : undefined; }, act: place => play(place, facts) }] : []),
           ...(facts.child ? PARENTS.map(({ x, y }) => ({ x, y, label: 'ASK', act: ask })) : []),
         ],
-        tv: facts.opened ? [5, 6].map(x => ({ x, y: 0, dir: 3, get label() { return Cabinet.waiting(AT) ? 'RESUME' : 'PLAY'; }, get game() { return solved() ? GAME : undefined; }, act: place => play(place, facts) })) : null,
+        tv: facts.opened ? [5, 6].map(x => ({ x, y: 0, dir: 3, label: 'WATCH', act: place => place.say('JUST STATIC. IT NEEDS SOMETHING TO SHOW. THE MASTER PLAN IS PLUGGED IN, RIGHT BESIDE IT.') })) : null,
         wait: () => !Goat.met && (!knows().opened ? 'LATER. THERE IS A PRESENT TO OPEN!' : !solved() ? 'LATER. THERE HAS TO BE A GAME IN HERE SOMEWHERE.' : 'LATER. THERE IS MAIL TO DELIVER!'),
         arrive(place) { if (!knows().opened) place.say('"SURPRISE! GO ON, OPEN IT!"'); else born(place); },
       };

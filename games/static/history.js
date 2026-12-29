@@ -66,9 +66,10 @@ const History = (() => {
     asked: w => { w.you.knows.asked = true; },                 // heard where the machines went
     found: w => { w.you.knows.found = true; },                 // and there they were
     opened: w => { w.you.knows.opened = true; },               // GLN unwrapped the game machine
+    told: w => { w.you.knows.told = true; },                   // and told the parents there isn't one
     searched: w => { w.you.knows.searched = true; },           // and looked in the box for a game
   };
-  const ONCE = ['goat', 'guess', 'quarter', 'gone', 'asked', 'found', 'opened', 'searched'];
+  const ONCE = ['goat', 'guess', 'quarter', 'gone', 'asked', 'found', 'opened', 'searched', 'told'];
 
   const blank = me => {
     const cast = {};                                           // id -> what's true of each of them. it's the same for everyone, but only the player's deeds change it so far

@@ -1,20 +1,28 @@
 'use strict';
-// The mazes, always the same twelve. There is exactly one way between any two squares.
-//   SnailMail.maze(n) -> { w, h, open(x, y, dir), start: [x, y], goal: [x, y], far, time }     n: 0 to MAZES - 1. far: steps from start to goal. time: seconds
+// The mazes, always the same three. There is exactly one way between any two squares.
+//   SnailMail.maze(n) -> { w, h, open(x, y, dir), start: [x, y], goal: [x, y], far, time }     n: 0 to LETTERS - 1. far: steps from start to goal. time: seconds
 //   SnailMail.run(n)  -> the snail in it: { maze, x, y, dir, k, moving, slime, left, away, home, late, update(dt, [x, y]), head(dx, dy), again() }
 //     x, y: the square it's on, or on its way from, and k is how far along it is. slime: the squares it has been on. away: has it set off? the clock waits until then
 // A snail is slow, except on its own slime. After running out of time the slime is still there, so every try gets easier.
 Object.assign(SnailMail, (() => {
-  const MAZES = 12, SLOW = 3.4, FAST = 7, DX = Dir.dx, DY = Dir.dy;      // squares a second
+  // wander: how often the digging starts again from somewhere it has been. more of it makes more forks, and more wrong turns. the last seed is the most
+  // tempting out of 1500: 15 wrong turns along the way that go on for three squares or more. somebody who guesses at every fork needs around 52 seconds,
+  // and it would be 60 without the slime
+  const LEVELS = [
+    { w: 6, h: 4, seed: 1986, wander: 0, time: 22 },
+    { w: 10, h: 7, seed: 33662, wander: 0, time: 34 },
+    { w: 17, h: 12, seed: 8768319, wander: 0.1, time: 55 },
+  ];
+  const SLOW = 3.4, FAST = 7, DX = Dir.dx, DY = Dir.dy;      // squares a second
   function maze(n) {
-    let seed = n * 7919 + 1986;
+    const { w, h, wander, time } = LEVELS[n]; let { seed } = LEVELS[n];
     const random = () => { seed = Math.imul(seed ^ seed >>> 15, 0x2c1b3c6d) + 0x6d2b79f5 | 0; return ((seed ^ seed >>> 13) >>> 0) / 4294967296; };
-    const w = Math.min(15, 6 + n), h = Math.min(11, Math.round((6 + n) * 0.7)), ways = new Uint8Array(w * h), inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
+    const ways = new Uint8Array(w * h), inside = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
     const open = (x, y, dir) => !!(ways[y * w + x] >> dir & 1);
     const been = new Set([0]), path = [[0, 0]];
     while (path.length) {                            // dig until there's nowhere new to go, then back up
-      const [x, y] = path[path.length - 1], free = [0, 1, 2, 3].filter(d => inside(x + DX[d], y + DY[d]) && !been.has((y + DY[d]) * w + x + DX[d]));
-      if (!free.length) { path.pop(); continue; }
+      const spot = wander && random() < wander ? Math.floor(random() * path.length) : path.length - 1, [x, y] = path[spot], free = [0, 1, 2, 3].filter(d => inside(x + DX[d], y + DY[d]) && !been.has((y + DY[d]) * w + x + DX[d]));
+      if (!free.length) { path.splice(spot, 1); continue; }
       const d = free[Math.floor(random() * free.length)], nx = x + DX[d], ny = y + DY[d];
       ways[y * w + x] |= 1 << d; ways[ny * w + nx] |= 1 << (d + 2) % 4;
       been.add(ny * w + nx); path.push([nx, ny]);
@@ -25,7 +33,7 @@ Object.assign(SnailMail, (() => {
       if (here > far) { far = here; goal = [x, y]; }
       for (let d = 0; d < 4; d++) { const key = (y + DY[d]) * w + x + DX[d]; if (open(x, y, d) && !steps.has(key)) { steps.set(key, here + 1); queue.push([x + DX[d], y + DY[d]]); } }
     }
-    return { w, h, open, start: [0, 0], goal, far, time: Math.round(far / SLOW * (2.6 - n * 0.1) + 5) };
+    return { w, h, open, start: [0, 0], goal, far, time };
   }
 
   function run(n) {
@@ -63,5 +71,5 @@ Object.assign(SnailMail, (() => {
     };
     return it;
   }
-  return { MAZES, maze, run };
+  return { maze, run };
 })());
