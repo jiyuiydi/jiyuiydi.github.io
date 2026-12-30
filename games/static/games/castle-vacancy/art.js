@@ -4,7 +4,7 @@
 const CastleVacancy = {};
 Games['castle-vacancy'] = {
   title: 'CASTLE VACANCY', real: 'Castlevania', buttons: { fire: 'WIND', action: 'STRIKE' },
-  parts: ['castle.js', 'looks.js', 'castle-vacancy.js'], space: CastleVacancy,
+  parts: ['castle.js', 'duel.js', 'looks.js', 'ending.js', 'castle-vacancy.js'], space: CastleVacancy,
   genre: 'ACTION',          // a hit at home in 1987, and better every few years until 1997. then smaller ones, on machines you carry, and a cartoon in 2017
   popularity: [[1986, 0.3], [1987, 4], [1990, 5], [1993, 3.5], [1997, 5], [2003, 3], [2010, 1.5], [2017, 2.5], [2021, 2.5], [2030, 2]],
   unfinished: 128,

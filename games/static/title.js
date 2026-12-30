@@ -166,9 +166,9 @@ const Title = (() => {
       Font.draw(g, picked[kind], at + 26, y + 1, ink);
     }
     function person(g, id, mid) {                    // whose story it is, as they are when it starts
-      const { initials } = Cast[id], year = Story.year(id);
+      const year = Story.year(id);                   // but not their initials: whoever plays them has their own, so nobody knows until there's a high score
       Mannequin.draw(g, shown[id] || (shown[id] = Mannequin.model(id, year && Save.peek(id, 'look'), age(id))), mid - 26, 152, Dir.down, 'stand');
-      Font.draw(g, initials, mid - 4, 125, LIGHT, 2); Font.draw(g, year ? 'SAVED IN ' + year : 'NOT STARTED YET', mid - 4, 141, year ? CYAN : GRAY);
+      Font.draw(g, year ? 'SAVED IN ' + year : 'NOT STARTED YET', mid - 4, 133, year ? CYAN : GRAY);
     }
     const shown = {};
     function picture(g, x, y, w, h) {                // x, y, w, h: all of the glass. 0, 0 is the corner of the picture
@@ -186,7 +186,7 @@ const Title = (() => {
           Font.draw(g, 'SUBMIT YOUR OWN TO JIYUIYDI@GMAIL.COM', mid, 51 + rows().length * 12, '#6a6688', 1, 0.5);       // the last line of the menu, but not one to choose
           person(g, Object.keys(Stories)[cursor], mid);
         } else if (page === 'look') {
-          Font.draw(g, 'HOW WILL ' + Cast[chosen].initials + ' LOOK?', mid, 12, GOLD, 2, 0.5);
+          Font.draw(g, 'HOW WILL THEY LOOK?', mid, 12, GOLD, 2, 0.5);
           Mannequin.draw(g, model, 44, 126, calm.matches ? Dir.down : [1, 0, 3, 2][Math.floor(time / 1.2) % 4], 'stand', 0, 2);
           choices(g);
           Font.draw(g, Input.touch ? 'TAP THE ARROWS' : Input.pair('left', 'right') + ' TO CHANGE', mid, 146, GRAY, 1, 0.5);

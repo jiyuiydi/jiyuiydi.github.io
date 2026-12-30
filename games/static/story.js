@@ -6,7 +6,7 @@
 //   Story.go(id)         carries on with theirs
 //   Story.year(id)       the year it is in their saved game, or null if there isn't one
 //   Story.night(then, later)    everything goes dark, and then it's later: the next day, if that doesn't say. then: called before it gets light again
-//   Story.card(title, lines)   a story has come to its end, or a chapter of it has. it goes on after a button
+//   Story.card(title, lines)   a story has come to its end, or a chapter of it has. it goes on after a button. it never says the player's initials
 // How each one meets GOAT: the arcade rat in the bedroom (places/home.js), the arcade savior upstairs from the arcade (places/loft.js), and GLN in the living room
 // (stories/gln.js).
 const bedroom = () => Places.bedroom.enter(4, 3, 1);

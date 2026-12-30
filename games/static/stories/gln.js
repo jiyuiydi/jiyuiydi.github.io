@@ -131,7 +131,7 @@ AtHome.gln = (() => {
     tried = true;
     Cabinet.open(GAME, family(facts), () => {
       if (missing === 'about') { missing = 'said'; if (!solved()) place.shock('IT SAYS "NO GAME." WHERE ARE THE GAMES?'); }
-      if (born(place)) Story.card(Stories.gln.title, ['THERE WAS A GAME IN THERE THE WHOLE TIME.', 'IT ONLY NEEDED SOMEONE TO READ THE MANUAL.', '', 'GLN DELIVERED EVERY LETTER.', 'AND THEN SOMETHING CAME OUT OF THE TV.']);
+      if (born(place)) Story.card(Stories.gln.title, ['THERE WAS A GAME IN THERE THE WHOLE TIME.', 'IT ONLY NEEDED SOMEONE TO READ THE MANUAL.', '', 'EVERY LETTER WAS DELIVERED.', 'AND THEN SOMETHING CAME OUT OF THE TV.']);
     }, { at: AT, free: true, art: Games[GAME].art.closeup });
   }
 

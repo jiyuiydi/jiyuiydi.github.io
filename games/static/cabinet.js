@@ -189,10 +189,10 @@ const Cabinet = (() => {
       return type === 'down' && (inside || !(fresh & 1));
     }
 
-    // A small coin slot between the joystick and the buttons, with how many quarters you have
-    function purse(r, g, s) {
-      const x = Math.round((s.stick.x + s.fire.x) / 2) - 19, y = s.stick.y - 10, none = !Quarters.count();
-      r('#101018', x, y, 38, 20); r('#8a8698', x + 1, y + 1, 36, 18); r('#3a3648', x + 2, y + 2, 34, 16);
+    // A small coin slot with how many quarters you have. It's right on top of the room's own meter, in the corner (Quarters.draw)
+    function purse(r, g) {
+      const x = 5, y = 4, none = !Quarters.count(), w = Math.max(38, Font.width('' + Quarters.count()) + 30);
+      r('#101018', x, y, w, 20); r('#8a8698', x + 1, y + 1, w - 2, 18); r('#3a3648', x + 2, y + 2, w - 4, 16);
       r('#101018', x + 5, y + 4, 4, 12); r('#c03a2a', x + 6, y + 5, 2, 10);
       Quarters.coin(g, x + 13, y + 7); Font.draw(g, '' + Quarters.count(), x + 23, y + 8, none ? '#ff7a6a' : '#f4f1e4');
     }
@@ -255,8 +255,8 @@ const Cabinet = (() => {
             if (!Input.touch && s.panel >= 64) Font.draw(g, word, x, y + s.r + 4, art ? art.ink : '#b9b6c0', 1, 0.5);
           }
         }
-        if (!free) purse(r, g, s);
         g.restore();
+        if (!free) purse(r, g);
         const c = s.close;
         r('#f4f1e4', c.x, c.y, c.s, c.s); r('#101018', c.x + 1, c.y + 1, c.s - 2, c.s - 2);
         for (let i = 0; i < 8; i++) { r('#f4f1e4', c.x + 6 + i, c.y + 6 + i, 2, 1); r('#f4f1e4', c.x + 13 - i, c.y + 6 + i, 2, 1); }

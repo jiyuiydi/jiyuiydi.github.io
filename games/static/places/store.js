@@ -33,9 +33,14 @@ const ClothingStore = (() => {
     flat(g, 1.3, 9.7, 1.7, 10.4, 20, '#ffffff'); flat(g, 1.38, 9.8, 1.62, 10.1, 20, '#ff5fa2');
   });
 
+  // The mirror on the wall, and the glass inside its frame
+  const FRAME = { x0: 10.75, x1: 14.25, z: 6, h: 58 }, GLASS = { x0: 10.875, x1: 14.125, z: 8, h: 54 };
+  const shine = g => faceY(g, GLASS.x0, GLASS.x1, 0, GLASS.z, GLASS.h, (p, w, h) => { r(p, 'rgba(150,215,240,.2)', 0, 0, w, h); for (let i = 0; i < h; i++) { r(p, 'rgba(255,255,255,.22)', 34 - (i >> 1), i, 5, 1); r(p, 'rgba(255,255,255,.16)', 42 - (i >> 1), i, 2, 1); } });
+
   return (W, D, WALL, exit, EXIT_Y) => {
     function ground(g) {
-      for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) flat(g, x, y, x + 1, y + 1, 0, (x + y) % 2 ? '#f0e4ec' : '#d8c4d4');
+      const tile = (x, y) => flat(g, x, y, x + 1, y + 1, 0, (x + y) % 2 ? '#f0e4ec' : '#d8c4d4');
+      for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) tile(x, y);
       const paper = (p, w, h) => {
         r(p, '#f4b8d0', 0, 0, w, h); for (let i = 0; i < w; i += 18) for (let j = 8 + i % 4 * 3; j < h - 8; j += 22) { r(p, '#5ac8c8', i + 3, j, 6, 2); r(p, '#ffe08a', i + 11, j + 9, 3, 3); r(p, '#9a7ae0', i + 4, j + 14, 1, 4); r(p, '#9a7ae0', i + 5, j + 13, 1, 1); }
         r(p, '#38b8b8', 0, 0, w, 4); r(p, '#ffffff', 0, h - 6, w, 6); r(p, '#d8c4d4', 0, h - 6, w, 1);
@@ -44,9 +49,13 @@ const ClothingStore = (() => {
       faceX(g, 0, 0, D, 0, WALL, (p, w, h) => { paper(p, w, h); r(p, 'rgba(60,20,90,.14)', 0, 0, w, h); });
       flat(g, -0.25, -0.25, W, 0, WALL, '#8a4a78'); flat(g, -0.25, -0.25, 0, D, WALL, '#8a4a78');
       faceY(g, 0, W, D, -8, 8, '#8a4a78'); faceX(g, W, 0, D, -8, 8, '#6a3860');
-      faceY(g, 10.5, 13, 0, 6, 58, (p, w, h) => {                      // the mirror
-        r(p, '#ffffff', 0, 0, w, h); r(p, '#a8d4e4', 2, 2, w - 4, h - 4); for (let i = 0; i < h; i++) { r(p, '#c8e8f4', Math.max(2, Math.min(w - 9, 24 - (i >> 1))), Math.max(2, Math.min(h - 3, i)), 7, 1); }
-      });
+      faceY(g, FRAME.x0, FRAME.x1, 0, FRAME.z, FRAME.h, '#ffffff');
+      {                                              // the mirror, with the floor in it. the rest of what it shows is alive, see place.js
+        const [sx, sy] = at(GLASS.x0, 0, GLASS.z + GLASS.h).map(Math.round);
+        g.save(); g.beginPath(); for (let i = 0; i < Math.round((GLASS.x1 - GLASS.x0) * 16); i++) g.rect(sx + i, sy + (i >> 1), 1, GLASS.h); g.clip();
+        for (let x = 4; x < W; x++) for (let y = 1; y < 8; y++) flat(g, x, -y, x + 1, 1 - y, 0, (x + y) % 2 ? '#d8c4d4' : '#f0e4ec');
+        g.restore();
+      }
       faceX(g, 0, 1, 4.5, 50, 24, (p, w, h) => { r(p, '#7a5ad8', 0, 0, w, h); r(p, '#ffffff', 1, 1, w - 2, h - 2); r(p, '#ff5fa2', 2, 2, w - 4, h - 4); Font.draw(p, 'BIG', w / 2, 5, '#ffffff', 1, 0.5); Font.draw(p, 'SHOULDERS', w / 2, 13, '#ffe08a', 1, 0.5); });
       flat(g, W - 1, EXIT_Y, W, EXIT_Y + 1, 0, '#8a4a78'); flat(g, W - 0.9, EXIT_Y + 0.1, W - 0.1, EXIT_Y + 0.9, 0, '#c878a8');
     }
@@ -61,11 +70,13 @@ const ClothingStore = (() => {
     ];
     const stands = [[2, 1], [9, 1]].map(([x, y]) => ({ ...solid(x, y, 1, 1, 8, g => box(g, x + 0.12, y + 0.12, x + 0.88, y + 0.88, 0, 5, { top: '#ffffff', x: '#b89ab0', y: '#d8c0d0' })) }));
     const dressed = [[2, 1, tall, 1, 'yes0'], [9, 1, other, 1, 'pump0']].map(([x, y, look, dir, pose], n) => { const it = standing(x, y, look, dir, pose, 5); return { ...stands[n], draw(g) { stands[n].draw(g); it.draw(g); } }; });
+    // What there is in front of the mirror, on its other side
+    const seen = [...spots.filter(s => s[1] < 5).map(([x, y, along, first]) => rack(x, -y - (along ? 1 : 2), along, first)), ...[[2, 1, tall, 3, 'yes0'], [9, 1, other, 3, 'pump0']].map(([x, y, look, dir, pose]) => { const it = standing(x, -y - 1, look, dir, pose, 5); return { ...it, draw(g) { box(g, x + 0.12, -y - 0.88, x + 0.88, -y - 0.12, 0, 5, { top: '#ffffff', x: '#b89ab0', y: '#d8c0d0' }); it.draw(g); } }; })];
     const behind = standing(0, 9, clerk, 0, 'stand');
     return {
       w: W, d: D, pad: 1, back: '#1a1018', still: true, indoors: true, ground,
       solids: [...racks, counter, ...dressed, { ...behind, x0: 0, y0: 8, x1: 1, y1: 11 }],
-      things, exits: [exit], staff: [VAL],
+      things, exits: [exit], staff: [VAL], mirror: { ...GLASS, solids: seen, shine },
       browse: [...spots.flatMap(s => (s[2] ? [[s[0], s[1] + 1, 3], [s[0] + 1, s[1] + 1, 3]] : [[s[0] + 1, s[1], 2], [s[0] + 1, s[1] + 1, 2]])), [11, 0, 3], [12, 0, 3], [2, 9, 2]],
       arrive(place) {                                // only a shock to someone old enough to have known the arcade
         if (!Today.world.you.knows.gone && Today.knew()) { Today.did({ did: 'gone' }); place.shock('THE ARCADE IS GONE! WHERE ARE ALL THE GAMES?'); }

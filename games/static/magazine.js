@@ -10,7 +10,7 @@ const Magazine = (() => {
   const mid = (g, text, y, color, size = 1) => Font.draw(g, text, W / 2, y, color, size, 0.5);
   const copy = (g, text, y, color, wide = W - 20) => { for (const line of Font.wrap(text, wide)) { mid(g, line, y, color); y += 9; } return y; };
   const shadowed = (g, text, y, color, dark, size) => { Font.draw(g, text, W / 2 + size - 1, y + size - 1, dark, size, 0.5); mid(g, text, y, color, size); };
-  const price = (g, x, y) => { for (let j = -11; j <= 11; j++) { const k = Math.round(Math.sqrt(121 - j * j)) + (j & 1) * 2; r(g, '#d8283c', x - k, y + j, k * 2, 1); } Font.draw(g, '800', x, y - 6, '#ffffff', 1, 0.5); Quarters.coin(g, x - 3, y + 1); };
+  const price = (g, x, y, much) => { for (let j = -11; j <= 11; j++) { const k = Math.round(Math.sqrt(121 - j * j)) + (j & 1) * 2; r(g, '#d8283c', x - k, y + j, k * 2, 1); } Font.draw(g, much, x, y - 6, '#ffffff', 1, 0.5); Quarters.coin(g, x - 3, y + 1); };
   const art = name => Games[name].art;
 
   const PAGES = [
@@ -24,7 +24,7 @@ const Magazine = (() => {
       r(g, '#1a1a24', x, y + 14, 96, 16); r(g, '#d8483c', x, y + 16, 96, 2); r(g, '#8a8698', x + 6, y + 20, 9, 6); r(g, INK, x + 8, y + 22, 5, 2); r(g, '#8a8698', x + 20, y + 20, 9, 6); r(g, INK, x + 22, y + 22, 5, 2); r(g, '#ff5a4a', x + 86, y + 21, 4, 3); Font.draw(g, 'POWER BASE', x + 36, y + 21, '#a8a4b8');
       for (let i = 0; i < 18; i++) r(g, INK, x + 10 + Math.round(Math.sin(i / 3) * 3), y + 28 + i, 1, 1);
       r(g, INK, x - 4, y + 45, 56, 23); r(g, '#2c2c38', x - 3, y + 46, 54, 21); r(g, '#8a8aa0', x + 6, y + 49, 5, 15); r(g, '#8a8aa0', x + 1, y + 54, 15, 5); for (const n of [0, 14]) { r(g, '#7a1c18', x + 24 + n, y + 53, 10, 9); r(g, '#d8483c', x + 24 + n, y + 52, 10, 8); Font.draw(g, n ? '2' : '1', x + 28 + n, y + 53, '#ffffff'); }
-      price(g, 120, 131);
+      price(g, 120, 131, '800');
       copy(g, 'TWO BUTTONS! COUNT THEM!', 150, INK); copy(g, 'ASK YOUR PARENTS TODAY.', 160, '#c03a2a');
       mid(g, 'GAMES SOLD SEPARATELY.', 174, '#b8bccc');       // easy to miss
     },
@@ -35,7 +35,7 @@ const Magazine = (() => {
       r(g, '#aea48a', x + 6, y, 62, 50); r(g, '#dcd2b8', x + 6, y, 60, 48); r(g, '#7c7462', x + 11, y + 5, 50, 36); r(g, '#2c2a8a', x + 13, y + 7, 46, 32); Font.draw(g, 'READY.', x + 17, y + 11, '#a8a8ff'); Font.draw(g, 'ARE YOU?', x + 17, y + 19, '#a8a8ff'); r(g, '#a8a8ff', x + 17, y + 27, 4, 5); r(g, '#48e060', x + 58, y + 43, 3, 2);
       r(g, '#aea48a', x, y + 50, 76, 16); r(g, '#e8dfc6', x, y + 50, 74, 14); for (const n of [38, 56]) { r(g, '#3a3630', x + n, y + 55, 14, 3); r(g, '#ff5040', x + n + 10, y + 60, 2, 2); }
       r(g, '#aea48a', x - 6, y + 70, 88, 17); r(g, '#c8bea2', x - 6, y + 70, 88, 14); for (let j = 0; j < 3; j++) for (let i = 0; i < 14; i++) r(g, PAPER, x - 3 + i * 6, y + 72 + j * 4, 5, 3);
-      price(g, 124, 62);
+      price(g, 124, 62, '3200');          // the same as in the store (places/game-store.js)
       let at = copy(g, 'IT DOES HOMEWORK. IT DOES TAXES. IT DOES NOTHING ELSE.', 146, '#5a5444'); copy(g, '(IT ALSO HAS GAMES.)', at + 1, '#a89c7c');
     },
     function mangaMan(g) {

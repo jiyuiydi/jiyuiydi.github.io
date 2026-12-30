@@ -1,5 +1,6 @@
 'use strict';
 // Castle Vacancy: what you see and hear, page by page. The rules are in castle.js, and what everything looks like is in looks.js.
+// Once PEARL has been to bed, the night isn't over: see ending.js.
 Games['castle-vacancy'].start = (crowd, keep, pay = then => then()) => {
   const VW = 256, VH = 224, TOP = 20, { W, H, NIGHT, CHARM, AGAIN, level, stars, looks } = CastleVacancy, { r, INK, put, GUESTS } = looks, GOLD = '#ffd050', PAPER = '#f4ecd8', IDS = Object.keys(GUESTS);
   const shout = (g, text, x, y, size, color = GOLD) => { for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 2]]) Font.draw(g, text, x + i * Math.ceil(size / 2), y + j * Math.ceil(size / 2), INK, size, 0.5); Font.draw(g, text, x, y, color, size, 0.5); };
@@ -9,7 +10,7 @@ Games['castle-vacancy'].start = (crowd, keep, pay = then => then()) => {
     ouch: ['DRAUGHTY!', 'THE SERVICE IS ROUGH.', 'WATCH IT, BELLHOP!', 'IS THAT INCLUDED?'], hurt: ['OW!', 'EEK!', 'NOT THE FACE!'], scream: ['AAAH!', 'EEEK!', 'WHAT IS THAT?', 'NOPE!'], seen: ['A VAMPIRE!', 'THOSE TEETH!', 'YIKES!'],
     charm: ['WHAT NICE STAFF.', 'I FEEL SO CALM.', 'LOVELY PLACE.', 'BEDTIME, I THINK.'], garlic: 'WHAT A NECKLACE!', candle: 'SO ROMANTIC.', chicken: 'STILL WARM!',
   };
-  let page = 'title', since = 0, time = 0, night = null, cam = { x: 0, y: 0 }, bits = [], bubbles = [], winds = [], shake = 0, freeze = 0, banner = null, tense = 0, sleepy = 0, posed = 0;
+  let page = 'title', since = 0, time = 0, night = null, cam = { x: 0, y: 0 }, bits = [], bubbles = [], winds = [], shake = 0, freeze = 0, banner = null, tense = 0, sleepy = 0, posed = 0, last = null;      // last: the ending, if it came to that
   const queued = { action: false, fire: false };       // pressed while everything stood still for a moment
   const turn = to => { page = to; since = 0; };
   const bubble = (who, text) => { bubbles = bubbles.filter(b => b.who !== who); bubbles.push({ who, text, t: 1.7 }); };
@@ -45,7 +46,7 @@ Games['castle-vacancy'].start = (crowd, keep, pay = then => then()) => {
     if (what === 'bed') { banner = [GUESTS[d.id].name + ' IS IN BED!', 2]; tune([523, 659, 784, 1047], 0.12, 0.04); crowd.victory(0.6); }
     if (what === 'over') { crowd.tension(0); tense = 0; const n = night.guests.filter(g => g.state === 'bed').length; if (n === 3) crowd.victory(1); else if (!n) crowd.loss(0.7); }
   }
-  function begin() { night = CastleVacancy.night(tell); bits = []; bubbles = []; winds = []; banner = null; tense = 0; look(1); turn('play'); banner = ['THE BUS IS HERE!', 2.4]; tune([392, 392, 523], 0.15, 0.04); }
+  function begin() { last = null; night = CastleVacancy.night(tell); bits = []; bubbles = []; winds = []; banner = null; tense = 0; look(1); turn('play'); banner = ['THE BUS IS HERE!', 2.4]; tune([392, 392, 523], 0.15, 0.04); }
   function look(k) { const { me } = night, x = clamp(me.x + me.face * 26 - VW / 2, 0, W - VW), y = clamp(me.y - 118, 0, H - (VH - TOP)); cam.x += (x - cam.x) * k; cam.y += (y - cam.y) * Math.min(1, k * 1.5); }
 
   // ---- drawing the night ----
@@ -147,6 +148,10 @@ Games['castle-vacancy'].start = (crowd, keep, pay = then => then()) => {
     if (since > 0.6 && time % 1 < 0.7) shout(g, 'PRESS THE BUTTON TO OPEN THE DOOR', VW / 2, 212, 1, '#ffffff');
   }
   function review(n) {
+    if (last && n.id === 'pearl') return last.stars > 3 ? 'BEAT THE OWNER! HE FELL OVER BEAUTIFULLY.' : last.stars > 1 ? 'A NICE LITTLE FIGHT. SORRY ABOUT THE CASTLE.' : 'HE HARDLY TRIED. THE BED WAS NICE, THOUGH.';
+    if (last && n.state === 'bed') return n.id === 'tuck' ? 'IT ALL FELL DOWN! CAN WE COME BACK?' : 'GOT UP FOR A SNACK, SAW A SHOW. GREAT SEATS.';
+    if (n.id === 'pearl' && n.state === 'gone') return 'WOKE UP ON THE BUS. NEVER GOT TO OPEN MY HANDBAG.';
+    if (n.id === 'pearl' && n.state === 'here') return 'NEVER FOUND MY BED. NEVER FOUND THE OWNER, EITHER.';
     if (n.state === 'gone') return pick2(n, ['WOKE UP ON THE BUS. WOULD NOT RECOMMEND.', 'CHECKED OUT EARLY. DO NOT REMEMBER WHY.']);
     if (n.state === 'here') return 'WALKED AROUND ALL NIGHT. NEVER FOUND MY ROOM.';
     if (n.scared) return 'THE OWNER JUMPED OUT AT ME. NICE CAPE, THOUGH.'; if (n.hits > 1) return 'THE BELLHOPS BITE. THE BED WAS SOFT.'; if (n.ate) return 'FOUND A CHICKEN. NOBODY COULD TELL ME WHY.'; if (n.hits) return 'A BIT DRAUGHTY. STAIRS EVERYWHERE.'; if (n.has === 'garlic') return 'FREE NECKLACE! SMELLS A LITTLE.';
@@ -154,39 +159,43 @@ Games['castle-vacancy'].start = (crowd, keep, pay = then => then()) => {
   }
   const pick2 = (n, list) => list[IDS.indexOf(n.id) % list.length];
   const star = (g, x, y, on) => { const c = on ? '#e8a020' : '#d0c4a8'; r(g, c, x + 3, y, 3, 9); r(g, c, x, y + 3, 9, 2); r(g, c, x + 1, y + 5, 7, 2); r(g, c, x + 1, y + 7, 2, 2); r(g, c, x + 6, y + 7, 2, 2); };
+  const enough = n => (last && n.id === 'pearl' ? last.stars : stars(n));
   function book(g) {
     r(g, '#3a1c28', 0, 0, VW, VH); r(g, '#6a3038', 8, 8, 240, 196); r(g, PAPER, 14, 12, 228, 188); r(g, '#d8ccb0', 14, 196, 228, 4); Font.draw(g, 'GUEST BOOK', VW / 2, 20, '#8a2038', 3, 0.5);
     night.guests.forEach((n, i) => {
-      if (since < 0.5 + i * 0.7) return; const y = 46 + i * 46, s = stars(n); r(g, '#d8ccb0', 22, y - 4, 212, 1); r(g, '#c8b890', 22, y, 24, 24); g.save(); g.beginPath(); g.rect(22, y, 24, 24); g.clip(); put(g, looks.face(n.id), 34, y + 19); g.restore();
+      if (since < 0.5 + i * 0.7) return; const y = 46 + i * 46, s = enough(n); r(g, '#d8ccb0', 22, y - 4, 212, 1); r(g, '#c8b890', 22, y, 24, 24); g.save(); g.beginPath(); g.rect(22, y, 24, 24); g.clip(); put(g, looks.face(n.id), 34, y + 19); g.restore();
       Font.draw(g, GUESTS[n.id].name, 52, y, INK, 2); for (let k = 0; k < 5; k++) star(g, 178 + k * 11, y, k < s); Font.wrap('"' + review(n) + '"', 180).forEach((l, k) => Font.draw(g, l, 52, y + 15 + k * 8, '#5a4a50'));
     });
-    const beds = night.guests.filter(n => n.state === 'bed').length; if (since > 2.7) Font.draw(g, beds === 3 ? 'A FULL HOUSE! THE FIRST IN 100 YEARS.' : beds ? beds + ' OF 3 BEDS FILLED. ALMOST A HOTEL.' : 'THE SIGN STILL SAYS VACANCY.', VW / 2, 186, '#8a2038', 1, 0.5);
+    const beds = night.guests.filter(n => n.state === 'bed').length; if (since > 2.7) Font.draw(g, last ? 'PEARL HAS BOOKED FOR NEXT YEAR. HURRY!' : beds === 3 ? 'A FULL HOUSE! THE FIRST IN 100 YEARS.' : beds ? beds + ' OF 3 BEDS FILLED. ALMOST A HOTEL.' : 'THE SIGN STILL SAYS VACANCY.', VW / 2, 186, '#8a2038', 1, 0.5);
     if (since > 3 && time % 1 < 0.7) shout(g, 'PRESS THE BUTTON', VW / 2, 211, 1, '#ffffff');
   }
 
+  function finale() { last = CastleVacancy.ending(night.guests.filter(n => n.id !== 'pearl' && n.state === 'bed').map(n => n.id), { shout, tune, crowd, GOLD, PAPER, heart }); turn('ending'); }
   function press() {
-    if (page === 'title') turn('how'); else if (page === 'how' && since > 0.4) pay(begin);
+    if (page === 'ending') last.press(); else if (page === 'title') turn('how'); else if (page === 'how' && since > 0.4) pay(begin);
     else if (page === 'book') { if (since < 3) since = 3; else turn('title'); }
   }
   return {
     update(dt, pad) {
       time += dt; since += dt; shake = Math.max(0, shake - dt); posed = Math.max(0, posed - dt);
+      if (page === 'ending') { last.update(dt, pad); if (last.done) { turn('book'); tune([392, 494, 587, 784], 0.2, 0.04, 'triangle'); } return; }
       if (page !== 'play') { if (pad.hit.action) press(); return; }
       for (const b of bits) { b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 320 * dt; } bits = bits.filter(b => b.t > 0);
       for (const w of winds) { w.t -= dt; w.x += w.d * 260 * dt; } winds = winds.filter(w => w.t > 0);
       for (const b of bubbles) b.t -= dt; bubbles = bubbles.filter(b => b.t > 0 && b.who.state !== 'gone'); if (banner && (banner[1] -= dt) <= 0) banner = null;
-      if (night.over) { if ((sleepy += dt) > 2) { sleepy = 0; turn('book'); tune([392, 494, 587, 784], 0.2, 0.04, 'triangle'); } return; }
+      if (night.over) { if ((sleepy += dt) > 2) { sleepy = 0; if (night.guests.some(n => n.id === 'pearl' && n.state === 'bed')) { finale(); return; } turn('book'); tune([392, 494, 587, 784], 0.2, 0.04, 'triangle'); } return; }
       const hit = { ...pad.hit }; for (const n of ['action', 'fire']) { if (freeze > 0 && hit[n]) queued[n] = true; else if (freeze <= 0 && queued[n]) { hit[n] = true; queued[n] = false; } }
       if (freeze > 0) { freeze -= dt; return; }
       night.update(dt, { ...pad, hit }); look(1 - Math.exp(-7 * dt));
       const worst = Math.max(0, ...night.here().map(n => (night.danger(n) ? (n.hearts === 1 ? 0.7 : 0.35) : 0))); if (worst !== tense) { tense = worst; crowd.tension(worst); }
     },
     draw(g) {
-      if (page === 'title') title(g); else if (page === 'how') how(g); else if (page === 'book') book(g);
+      if (page === 'title') title(g); else if (page === 'how') how(g); else if (page === 'book') book(g); else if (page === 'ending') last.draw(g);
       else { world(g); hud(g); if (banner) shout(g, banner[0], VW / 2, 34, 2); if (night.over) shout(g, night.time ? 'GOOD NIGHT!' : 'DAWN!', VW / 2, 90, 4, night.time ? GOLD : '#ff9a5a'); }
     },
     tap: press,
     playing: () => page !== 'title',
-    state: () => ({ page, night, cam, since }),      // for testing
+    skip() { begin(); for (const n of night.guests) n.state = 'bed'; finale(); },      // straight to the ending, for dev-assets/play.html?castle-vacancy&ending
+    state: () => ({ page, night, cam, since, last }),      // for testing
   };
 };

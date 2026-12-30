@@ -374,13 +374,14 @@ const People = (() => {
     if (phase(p) !== 'cheer') return 0;
     return Math.round(Math.abs(Math.sin((p.react ? clock - p.react.at : clock) * 9)) * Math.min(p.adult ? 4 : 7, 3 + (p.react ? p.react.over * 10 : 0)));
   }
-  // Everyone there, as { x, y, draw, near }. near: someone in a doorway is sorted as if still on the doorstep, or the open door would cover them
+  // Everyone there, as { x, y, dir, draw(g, x, y, dir), near }. near: someone in a doorway is sorted as if still on the doorstep, or the open door would cover them
   function inside(place) {
     return everyone.filter(p => Places[p.place] === place && !(p.passing === 'in' && p.k >= 0.5) && !(p.passing === 'out' && p.k < 0.5)).map(p => ({
       x: p.px + (p.x - p.px) * p.k + 0.5, y: p.py + (p.y - p.py) * p.k + 0.5,
       near: p.passing === 'in' ? [p.px + 0.5, p.py + 0.5] : p.passing === 'out' ? [p.x + 0.5, p.y + 0.5] : undefined,
-      draw(g, x, y) {
-        Mannequin.draw(g, p.look, x, y, p.dir, phase(p), lift(p));
+      dir: p.dir,
+      draw(g, x, y, dir = p.dir) {
+        Mannequin.draw(g, p.look, x, y, dir, phase(p), lift(p));
       },
     }));
   }

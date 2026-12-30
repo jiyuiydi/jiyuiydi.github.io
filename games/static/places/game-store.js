@@ -3,20 +3,20 @@
 // It sells PCs and Master Plans, for far more quarters than there are in town. If players can ever earn that many, buying one goes in buy().
 (() => {
   const { at, flat, faceX, faceY, box, solid } = Iso;
-  const W = 12, D = 10, WALL = 86, EXIT_Y = 5, PRICE = 800;
+  const W = 12, D = 10, WALL = 86, EXIT_Y = 5, PRICE = 800, PC = 3200;      // the same as in the magazine
   const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); }, say = text => place => place.say(text), WHITE = { top: '#ffffff', x: '#a8acc0', y: '#d4d8e4' };
-  const buy = what => place => { const have = Quarters.count(); Sound.tone(300, 180, 0.2, 0.04); place.say(what + ' COSTS ' + PRICE + ' QUARTERS. YOU HAVE ' + (have || 'NONE') + '.' + (have ? ' ONLY ' + (PRICE - have) + ' TO GO!' : '')); };
+  const buy = (what, price) => place => { const have = Quarters.count(); Sound.tone(300, 180, 0.2, 0.04); place.say(what + ' COSTS ' + price + ' QUARTERS. YOU HAVE ' + (have || 'NONE') + '.' + (have ? ' ONLY ' + (price - have) + ' TO GO!' : '')); };
 
   const beige = {                                    // for desk.js: a PC to try, with its price on the wall
     about: '"MADE FOR THE OFFICE. PERFECT FOR HOMEWORK." NOTHING ON THE BOX SAYS ANYTHING ABOUT FUN.', spine: '#aea48a',
     poster(p, w, h) {
       r(p, '#101018', 0, 0, w, h); r(p, '#dcd2b8', 1, 1, w - 2, h - 2); Font.draw(p, 'BEIGE', w / 2, 3, '#5a5444', 1, 0.5); Font.draw(p, '286', w / 2, 10, '#5a5444', 1, 0.5);
-      r(p, '#d8283c', 1, 18, w - 2, 11); Font.draw(p, '' + PRICE, w / 2, 21, '#ffffff', 1, 0.5); Quarters.coin(p, w / 2 - 3 | 0, h - 7);
+      r(p, '#d8283c', 1, 18, w - 2, 11); Font.draw(p, '' + PC, w / 2, 21, '#ffffff', 1, 0.5); Quarters.coin(p, w / 2 - 3 | 0, h - 7);
     },
     box(p, w, h) { r(p, '#f0e8d2', 0, 0, w, h); r(p, '#aea48a', 2, 2, 6, 5); r(p, '#2c2a8a', 3, 3, 4, 3); r(p, '#d8283c', 0, h - 4, w, 3); },
     screen(p, w, h, n) { r(p, '#2c2a8a', 0, 0, w, h); Font.draw(p, n ? 'TRY' : 'ME', w / 2, 3, '#ffffff', 1, 0.5); },
   };
-  const set = Stations('gameStore', [1, 4].map(x => ({ x, y: 0, dir: 1, desk: beige, label: 'BUY', act: buy('A BEIGE 286') })));
+  const set = Stations('gameStore', [1, 4].map(x => ({ x, y: 0, dir: 1, desk: beige, label: 'BUY', act: buy('A BEIGE 286', PC) })));
 
   const front = (p, w, h) => {                       // the front of a Master Plan's box
     r(p, '#f4f1f8', 0, 0, w, h); for (let i = 2; i < w; i += 3) r(p, '#d4d0e0', i, 0, 1, h); for (let j = 2; j < h; j += 3) r(p, '#d4d0e0', 0, j, w, 1);
@@ -44,7 +44,7 @@
   });
   const clerk = Object.assign(Object.create(Mannequin.adults[3]), { cache: {}, badges: [], initials: 'ROY', shirt: ['#8a2f2a', '#d8483c', '#ff8a7a'], pants: ['#1c2750', '#2f3f78', '#5468a8'] });
   const behind = { x0: 0, y0: 7, x1: 1, y1: 10, draw(g) { const [x, y] = at(0.5, 8.5).map(Math.round); Mannequin.draw(g, clerk, x, y, 0, 'stand'); } };
-  const LINES = ['"EVERYTHING IS 800 QUARTERS. BRING A WAGON."', '"GAMES? NO, THOSE ARE SOLD SEPARATELY. SOMEWHERE ELSE."', '"THE MASTER PLAN IS VERY POPULAR. WE SOLD ONE."', '"YOU BREAK IT, YOU BUY IT. PLEASE BREAK IT."'];
+  const LINES = ['"A MASTER PLAN IS 800 QUARTERS. A BEIGE 286 IS 3200. BRING A WAGON."', '"GAMES? NO, THOSE ARE SOLD SEPARATELY. SOMEWHERE ELSE."', '"THE MASTER PLAN IS VERY POPULAR. WE SOLD ONE."', '"YOU BREAK IT, YOU BUY IT. PLEASE BREAK IT."'];
   let asked = 0;
   const ROY = { x: 0, y: 8, look: clerk, adult: true, greet: () => LINES[asked++ % LINES.length].slice(1, -1), story: ['I SOLD VACUUM CLEANERS. ONE DAY A KID ASKED IF THEY COME WITH GAMES.', 'I THOUGHT, "NO. BUT THEY SHOULD."'] };
 
@@ -64,8 +64,8 @@
     solids: [...set.solids, shelf, pyramid, stand, rack, counter, behind],
     things: [
       ...set.things,
-      ...[7, 8, 9, 10].map(x => ({ x, y: 0, dir: 3, top: 70, label: 'BUY', act: buy('A MASTER PLAN') })), ...[7, 8, 9].map(x => ({ x, y: 5, top: 54, label: 'LOOK', act: say('A STACK OF MASTER PLANS. EVERY BOX SAYS "GAMES SOLD SEPARATELY," VERY SMALL, ON THE BOTTOM.') })),
-      { x: 4, y: 5, top: 44, label: 'BUY', act: buy('A MASTER PLAN') },
+      ...[7, 8, 9, 10].map(x => ({ x, y: 0, dir: 3, top: 70, label: 'BUY', act: buy('A MASTER PLAN', PRICE) })), ...[7, 8, 9].map(x => ({ x, y: 5, top: 54, label: 'LOOK', act: say('A STACK OF MASTER PLANS. EVERY BOX SAYS "GAMES SOLD SEPARATELY," VERY SMALL, ON THE BOTTOM.') })),
+      { x: 4, y: 5, top: 44, label: 'BUY', act: buy('A MASTER PLAN', PRICE) },
       ...[3, 4].map(y => ({ x: 0, y, dir: 2, top: 60, label: 'READ', act: () => Magazine.open() })),
       ...[7, 8, 9].map(y => ({ x: 1, y, dir: 2, top: 60, label: 'TALK', act: place => place.talkTo(ROY) })),
     ],

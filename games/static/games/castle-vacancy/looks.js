@@ -40,7 +40,7 @@ CastleVacancy.looks = (() => {
     tuck: { name: 'TUCK', color: '#ffc040', face(p, x, y) { p('#e04838', x - 4, y - 3, 9, 4); p('#e04838', x - 7, y, 4, 2); p('#ff8070', x - 2, y - 3, 4); p('#e8b080', x - 3, y + 1, 8, 6); p('#c06830', x - 4, y + 1, 2, 3); p('#1c1830', x + 1, y + 2, 1, 2); p('#1c1830', x + 4, y + 2, 1, 2); p('#ffffff', x + 1, y + 5, 3); } },
   };
   const guest = (id, pose) => picture(id + pose, 34, 44, p => {
-    const x = 16, s = { walk: 2, run: 4 }[pose] || 0, up = pose === 'run' || pose === 'ouch', arms = (skin, sleeve, y) => { if (up) { p(sleeve, x - 7, y - 4, 3, 6); p(skin, x - 7, y - 9, 3, 5); p(sleeve, x + 6, y - 4, 3, 6); p(skin, x + 7, y - 9, 3, 5); } else { p(sleeve, x - 1, y, 4, 6); p(skin, x + 1, y + 6, 3, 4); } };
+    const x = 16, s = { walk: 2, run: 4, crack: 2 }[pose] || 0, up = pose === 'run' || pose === 'ouch', arms = (skin, sleeve, y) => { if (pose === 'wind') { p(sleeve, x - 6, y - 2, 6, 4); p(skin, x - 9, y - 6, 4, 5); } else if (pose === 'crack') { p(sleeve, x + 1, y, 8, 4); p(skin, x + 9, y, 4, 4); } else if (up) { p(sleeve, x - 7, y - 4, 3, 6); p(skin, x - 7, y - 9, 3, 5); p(sleeve, x + 6, y - 4, 3, 6); p(skin, x + 7, y - 9, 3, 5); } else { p(sleeve, x - 1, y, 4, 6); p(skin, x + 1, y + 6, 3, 4); } };
     if (id === 'pearl') { p('#e8c0a0', x - 3 - s, 36, 3, 5); p('#e8c0a0', x + 2 + s, 36, 3, 5); p('#7a4058', x - 4 - s, 41, 5, 2); p('#7a4058', x + 2 + s, 41, 5, 2); p('#7850a0', x - 5, 29, 11, 8); p('#9068b8', x - 5, 29, 11, 2); p('#ff8ab0', x - 5, 19, 10, 11); p('#ffb8d0', x + 3, 19, 2, 11); p('#ffffff', x + 1, 19, 2, 2); p('#5a4038', x - 9, 26, 5, 6); p('#e8c868', x - 7, 26); p('#201c30', x - 1, 23, 7, 5); p('#90a0c0', x + 3, 24, 3, 3); arms('#f0c8a0', '#e06890', 20); }      // a camera, on her best cardigan
     if (id === 'hank') { p('#9a6038', x - 4 - s, 33, 4, 8); p('#9a6038', x + 2 + s, 33, 4, 8); p('#ffffff', x - 4 - s, 38, 4, 3); p('#ffffff', x + 2 + s, 38, 4, 3); p('#8a5a30', x - 4 - s, 41, 5, 2); p('#8a5a30', x + 2 + s, 41, 5, 2); p('#d8c088', x - 5, 29, 11, 6); p('#28a070', x - 6, 16, 12, 14); for (const [a, b] of [[-4, 18], [1, 20], [-3, 24], [3, 26], [-1, 27], [3, 17]]) { p('#ffd850', x + a, b, 2, 2); p('#ff6858', x + a, b); } arms('#9a6038', '#28a070', 18); if (!up) { p('#f4ecd0', x + 4, 21, 8, 7); p('#d05848', x + 6, 22, 1, 4); p('#5090c8', x + 8, 24, 3, 2); } }      // and the map is upside down
     if (id === 'tuck') { p('#4070c0', x - 3 - s, 36, 3, 5); p('#4070c0', x + 1 + s, 36, 3, 5); p('#f4f4ff', x - 3 - s, 41, 4, 2); p('#f4f4ff', x + 1 + s, 41, 4, 2); p('#ffc040', x - 4, 27, 9, 10); p('#e08030', x - 4, 30, 9, 2); p('#7048a0', x - 6, 27, 3, 7); arms('#e8b080', '#ffc040', 28); }
@@ -80,6 +80,23 @@ CastleVacancy.looks = (() => {
     for (let i = 0; i < hurt; i++) { const a = x - 8 + i * 5, b = 24 + i * 7 % 9; p(INK, a, b, 1, 4); p(INK, a + 1, b + 3, 1, 3); p(INK, a + 2, b + 5, 2); }
   });
 
+  // ---- the throne room, for the last fight, see ending.js. FLOOR is where everyone stands ----
+  function hall() {
+    if (kept.hall) return kept.hall;
+    const w = 256, h = 224, y = CastleVacancy.FLOOR, c = makeCanvas(w, h), g = c.getContext('2d'), p = (color, a, b, n, m) => r(g, color, a, b, n, m);
+    p('#241c40', 0, 0, w, h); for (let j = 0; j < 18; j++) for (let x = -(j % 2) * 12; x < w; x += 24) { p('#30264e', x + 1, 20 + j * 10, 22, 1); p('#1a1430', x, 20 + j * 10, 1, 10); p('#1a1430', x, 29 + j * 10, 24, 1); if ((x * 5 + j * 17) % 9 === 0) p('#2c2348', x + 1, 21 + j * 10, 22, 8); }
+    for (const x of [22, 196]) {                             // tall windows, and the moon in one of them
+      for (let j = 0; j < 14; j++) { const k = Math.round(Math.sqrt(196 - (13 - j) ** 2)) + 5; p(INK, x + 19 - k, 36 + j, k * 2, 1); } p(INK, x, 48, 38, 88); p('#1a2858', x + 2, 50, 34, 84); p('#24387a', x + 2, 100, 34, 34); for (let j = 0; j < 12; j++) { const k = Math.round(Math.sqrt(144 - (12 - j) ** 2)) + 4; p('#1a2858', x + 19 - k, 38 + j, k * 2, 1); }
+      for (let i = 0; i < 9; i++) p('#c8d4ff', x + 4 + i * 13 % 30, 44 + i * 23 % 80, 1, 1); if (x < 100) for (let j = -11; j <= 11; j++) { const k = Math.round(Math.sqrt(121 - j * j)); p('#f4f0d0', x + 19 - k, 68 + j, k * 2, 1); } p(INK, x + 18, 36, 2, 100); p(INK, x, 88, 38, 2);
+      for (let i = 0; i < 9; i++) { const long = 104 - i * 6; for (const k of [x - 6 + i, x + 43 - i]) p(i % 3 ? '#b02840' : '#8a2038', k, 34, 1, long); } p('#c89838', x - 9, 32, 56, 3);
+    }
+    p(INK, 80, 122, 96, 5); p('#8a5a30', 81, 122, 94, 3); p('#120c20', 84, 74, 88, 48); for (let i = 0; i < 5; i++) p('#120c20', 84 + i * 3, 73 - i, 88 - i * 6, 1);      // a balcony, for whoever got up to watch
+    p(INK, 220, y - 62, 34, 62); p('#7a2038', 222, y - 60, 30, 60); p('#b02840', 225, y - 56, 24, 34); p('#c89838', 220, y - 64, 5, 64); p('#c89838', 250, y - 64, 5, 64); p('#e8c060', 219, y - 68, 7, 5); p('#e8c060', 249, y - 68, 7, 5); p('#c89838', 222, y - 24, 30, 4); p('#d84058', 224, y - 28, 26, 5);      // the throne
+    p('#0c0a1c', 0, y, w, h - y); p('#6a5880', 0, y, w, 2); p('#4a3c60', 0, y + 2, w, 3); p('#8a2038', 0, y, 220, 4); p('#c89838', 0, y + 3, 220, 1); for (let x = 0; x < w; x += 20) p('#2c2440', x, y + 5, 1, 6);
+    return kept.hall = c;
+  }
+  function rail(g) { for (let x = 84; x < 172; x += 8) { r(g, '#c89838', x + 2, 106, 3, 16); r(g, '#8a6020', x + 4, 106, 1, 16); } r(g, '#e8c060', 80, 103, 96, 3); r(g, '#8a6020', 80, 106, 96, 1); }
+
   // ---- the castle, painted once ----
   function castle() {
     if (kept.castle) return kept.castle;
@@ -118,5 +135,5 @@ CastleVacancy.looks = (() => {
     if (d.shut) { r(g, INK, d.x - 5 + late, y - 52, 10, 52); r(g, '#9a5c34', d.x - 4 + late, y - 51, 8, 51); r(g, '#c08050', d.x - 4 + late, y - 51, 2, 51); for (const k of [44, 26, 8]) r(g, '#c8c4d8', d.x - 4 + late, y - k, 8, 3); }
     else { r(g, INK, d.x + 4, y - 52, 5, 52); r(g, '#6a3c20', d.x + 5, y - 51, 3, 51); }
   }
-  return { r, INK, put, count, bat, guest, GUESTS, balloon, face, monster, heap, thing, castle, flame, torches, door };
+  return { r, INK, put, count, bat, guest, GUESTS, balloon, face, monster, heap, thing, castle, hall, rail, flame, torches, door };
 })();
