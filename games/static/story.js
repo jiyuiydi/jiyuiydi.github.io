@@ -37,7 +37,7 @@ const Story = (() => {
         r('rgba(6,6,18,.85)', 0, 0, w, h); r('#ffcf5a', x - 1, y - 1, W + 2, H + 2); r('#101018', x, y, W, H);
         Font.draw(g, title, mid, y + 16, '#ffcf5a', 1, 0.5); r('#5ff0e0', mid - 30, y + 27, 60, 1);
         lines.forEach((line, n) => { if (time > 0.4 + n * 0.5) Font.draw(g, line, mid, y + 38 + n * 12, '#f4f1e4', 1, 0.5); });
-        if (time > 1) Font.draw(g, Input.touch ? 'TAP TO GO ON' : 'PRESS Z TO GO ON', mid, y + H - 13, '#8a8698', 1, 0.5);
+        if (time > 1) Font.draw(g, Input.touch ? 'TAP TO GO ON' : 'PRESS ' + Input.name('action') + ' TO GO ON', mid, y + H - 13, '#8a8698', 1, 0.5);
       },
     });
   }

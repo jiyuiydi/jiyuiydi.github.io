@@ -71,7 +71,7 @@ const History = (() => {
     slept: w => { w.you.knows.slept = true; },                 // and went to bed, and in the morning it was there
     strolled: w => { w.you.knows.strolled = true; },           // had a look around the main street
     bored: w => { w.you.knows.bored = true; },                 // and GOAT thought that they should sleep until there's more to do
-    opened: w => { w.you.knows.opened = true; },               // GLN unwrapped the game machine
+    opened: w => { w.you.knows.opened = w.year; },             // GLN unwrapped the game machine, that year
     told: w => { w.you.knows.told = true; },                   // and told the parents there isn't one
     searched: w => { w.you.knows.searched = true; },           // and looked in the box for a game
   };

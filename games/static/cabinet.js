@@ -96,7 +96,7 @@ const Cabinet = (() => {
         g.fillStyle = '#101018'; g.fillRect(0, 0, SW, SH);
         if (!calm) for (let y = 0; y < SH; y += 2) for (let x = 0; x < SW; x += 2) { const v = Math.random() * 190 | 0; if (v > 40) { g.fillStyle = `rgb(${v},${v},${v + 8})`; g.fillRect(x, y, 2, 2); } }
         const say = (text, y, size) => { const w = Font.width(text, size) + 12; g.fillStyle = '#101018'; g.fillRect(SW / 2 - w / 2, y - 5, w, size * 5 + 10); Font.draw(g, text, SW / 2, y, '#f4f1e4', size, 0.5); };
-        if (game.loading === 'failed') { say('NO SIGNAL', 92, 3); say(Input.touch ? 'TAP TO TRY AGAIN' : 'PRESS Z TO TRY AGAIN', 122, 1); }
+        if (game.loading === 'failed') { say('NO SIGNAL', 92, 3); say(Input.touch ? 'TAP TO TRY AGAIN' : 'PRESS ' + Input.name('action') + ' TO TRY AGAIN', 122, 1); }
         else if (since > 1.5 || calm) say('TUNING IN', 104, 2);
       },
     };
@@ -175,7 +175,7 @@ const Cabinet = (() => {
       Object.assign(pad, { x, y, action, fire });
     }
 
-    // Left is Z on the screen, and right is X anywhere. -> whether that's all there is to it. If not, it's a click on the panel
+    // The left mouse button is 'action' on the screen, and the right one is 'fire' anywhere. -> whether that's all there is to it. If not, it's a click on the panel
     function click(type, x, y, buttons) {
       const s = spot, fresh = mouse === null && type !== 'down' ? 0 : buttons & ~mouse, inside = x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH;
       mouse = buttons;
@@ -245,10 +245,10 @@ const Cabinet = (() => {
           disc('#1d1b28', stick.x, stick.y, 13);
           for (let i = 0; i <= 8; i++) r('#b9b6c0', Math.round(stick.x + (bx - stick.x) * i / 8) - 1, Math.round(stick.y + (by - stick.y) * i / 8) - 1, 3, 3);
           disc('#8f2a3e', bx, by, 10); disc('#e0455a', bx - 1, by - 1, 8); disc('#ff9aa4', bx - 4, by - 4, 2);
-          for (const [name, key, dark, light] of [['fire', 'X', '#8f2a3e', '#ff7a6a'], ['action', 'Z', '#b8862e', '#ffcf5a']]) {
-            const { x, y } = s[name], up = pad[name] ? 0 : 3, word = (game.buttons || {})[name] || '';
+          for (const [name, dark, light] of [['fire', '#8f2a3e', '#ff7a6a'], ['action', '#b8862e', '#ffcf5a']]) {
+            const { x, y } = s[name], up = pad[name] ? 0 : 3, word = (game.buttons || {})[name] || '', key = Input.name(name), big = Font.fit(key, s.r * 2 - 10);
             disc('#1d1b28', x, y, s.r); disc(dark, x, y, s.r - 2); disc(light, x, y - up, s.r - 3);
-            if (Input.touch) Font.draw(g, word, x, y - up - 2, '#101018', 1, 0.5); else Font.draw(g, key, x + 1, y - up - 4, '#101018', 2, 0.5);
+            if (Input.touch) Font.draw(g, word, x, y - up - 2, '#101018', 1, 0.5); else Font.draw(g, key, x + (big > 1 ? 1 : 0), y - up - (big > 1 ? 4 : 2), '#101018', big, 0.5);
             if (!Input.touch && s.panel >= 64) Font.draw(g, word, x, y + s.r + 4, art ? art.ink : '#b9b6c0', 1, 0.5);
           }
         }

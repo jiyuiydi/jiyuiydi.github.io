@@ -34,7 +34,7 @@ const Inventory = (() => {
     Sound.tone(250, 500, 0.1, 0.04);
     Engine.push({
       pixel: (w, h) => Math.max(1, Math.floor(Math.min(w / 220, h / 170) * 2) / 2),
-      update() { if (Input.hit('action') || Input.hit('cancel') || Input.hit('bag')) leave(); },
+      update() { if (Input.hit('action') || Input.hit('cancel') || Input.hit('fire')) leave(); },
       pointer(type) { if (type === 'down') leave(); },
       draw(g, W, H) {
         const w = 200, h = 150, x = Math.floor((W - w) / 2), y = Math.floor((H - h) / 2), list = shown();

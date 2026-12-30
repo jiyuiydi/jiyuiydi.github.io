@@ -84,7 +84,7 @@ const Desk = (() => {
       if (h > 76) { const left = Math.round((from + to) / 2) - 22; r(g, DARK, left + 1, mid - 28, 48, 66); g.save(); g.translate(left, mid - 33); r(g, art.spine, -2, -2, 48, 66); art.poster(g, 44, 62); g.restore(); }
       g.restore();
     },
-    // Keys in place of the joystick and the buttons. Z and X keep their colors, since that's what the games call them by
+    // Keys in place of the joystick and the buttons, whichever they're set to. The last two keep their colors, since that's what the games call them by
     controls(g, s, pad, words) {
       const cap = (x, y, wide, tall, down, [edge, side, face, shine], paint) => {
         const left = Math.round(x - wide / 2), up = Math.round(y - tall / 2) + (down ? 2 : 0), high = down ? 2 : 4;
@@ -94,13 +94,15 @@ const Desk = (() => {
       };
       const size = keySize(s), { x, y } = s.stick, PLAIN = ['#4a4438', SHADE, PALE, '#ffffff'], arrow = [[0, -1], [-1, 0], [0, 1], [1, 0]];
       for (const [dx, dy] of arrow) {
+        const way = dx ? dx < 0 ? 'left' : 'right' : dy < 0 ? 'up' : 'down';
         cap(x + dx * (size + 1), y + (dy < 0 ? -0.5 : 0.5) * (size + 1), size, size, dx ? pad.x === dx : pad.y === dy, PLAIN, (cx, cy) => {
+          if (!Input.touch && !Input.arrow(way) && Font.width(Input.name(way)) <= size - 3) { Font.draw(g, Input.name(way), cx, cy - 2, '#3a3630', 1, 0.5); return; }      // a name too long for it stays an arrow
           for (let n = 0; n < 4; n++) { const k = n - 2; if (dx) r(g, '#3a3630', cx + (dx < 0 ? k : -k - 1), cy - n, 1, n * 2 + 1); else r(g, '#3a3630', cx - n, cy + (dy < 0 ? k : -k), n * 2 + 1, 1); }
         });
       }
-      for (const [name, key, colors] of [['fire', 'X', ['#4a1420', '#a83a40', '#ff7a6a', '#ffc0b0']], ['action', 'Z', ['#5a3c10', '#b8862e', '#ffcf5a', '#fff0b8']]]) {
-        const { x, y } = s[name], word = words[name] || '', wide = s.r * 2 - 2;
-        cap(x, y, wide, wide, pad[name], colors, (cx, cy) => { if (Input.touch) Font.draw(g, word, cx, cy - 2, '#101018', 1, 0.5); else Font.draw(g, key, cx + 1, cy - 5, '#101018', 2, 0.5); });
+      for (const [name, colors] of [['fire', ['#4a1420', '#a83a40', '#ff7a6a', '#ffc0b0']], ['action', ['#5a3c10', '#b8862e', '#ffcf5a', '#fff0b8']]]) {
+        const { x, y } = s[name], word = words[name] || '', wide = s.r * 2 - 2, key = Input.name(name), big = Font.fit(key, wide - 6);
+        cap(x, y, wide, wide, pad[name], colors, (cx, cy) => { if (Input.touch) Font.draw(g, word, cx, cy - 2, '#101018', 1, 0.5); else Font.draw(g, key, cx + (big > 1 ? 1 : 0), cy - (big > 1 ? 5 : 2), '#101018', big, 0.5); });
         if (!Input.touch && s.panel >= 64) Font.draw(g, word, x, y + s.r + 3, '#4a4438', 1, 0.5);
       }
     },

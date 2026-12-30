@@ -6,6 +6,7 @@ Games['snail-mail'].start = crowd => {
   const INK = '#101018', LIGHT = '#f4f1e4', GOLD = '#ffcf5a', RED = '#d8483c', GREEN = '#8cb42c';
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }, say = (g, text, y, color = LIGHT, size = 1) => Font.draw(g, text, W / 2, y, color, size, 0.5);
   const disc = (g, c, x, y, q) => { for (let j = -q; j <= q; j++) { const k = Math.round(Math.sqrt(q * q - j * j)); r(g, c, x - k, y + j, k * 2 + 1, 1); } };
+  const button = then => 'PRESS ' + (Input.touch ? '1' : Input.name('fire')) + then;      // the button marked 1
   let page = 'name', since = 0, time = 0, n = 0, run = null, field = null, walls = null, uneasy = false, over = false;
   const last = { up: -9, fire: -9, action: -9 };     // when each was last held
   const turn = to => { page = to; since = 0; }, found = () => sent() > 0;      // found: do they know how to get in?
@@ -96,22 +97,22 @@ Games['snail-mail'].start = crowd => {
     } else if (page === 'empty') {
       r(g, '#0c1040', 0, 0, W, H); r(g, '#5a62a8', 88, 52, 80, 58); r(g, '#0c1040', 90, 54, 76, 54); for (let i = 0; i < 80; i += 8) { r(g, '#0c1040', 88 + i, 52, 4, 2); r(g, '#0c1040', 88 + i, 108, 4, 2); }
       say(g, '?', 70, '#5a62a8', 4); say(g, 'NO GAME', 126, LIGHT, 3); say(g, 'INSERT A GAME, OR SEE YOUR MANUAL.', 152, '#a8b0e8');
-      if (time % 1 < 0.7) say(g, Input.touch ? 'PRESS 1 TO TURN IT ON AGAIN' : 'PRESS X TO TURN IT ON AGAIN', 186, GOLD);
+      if (time % 1 < 0.7) say(g, button(' TO TURN IT ON AGAIN'), 186, GOLD);
     } else if (page === 'title') {
       r(g, '#4a90d8', 0, 0, W, 130); r(g, '#5fa653', 0, 130, W, 94); r(g, '#4a8f4a', 0, 130, W, 2); disc(g, '#ffe08a', 34, 84, 13);
       Font.draw(g, 'SNAIL MAIL', W / 2 + 2, 26, '#1c2750', 5, 0.5); say(g, 'SNAIL MAIL', 24, '#ffffff', 5);
       r(g, '#b8e0c8', 0, 152, 60 + since * 14 % 130, 4); snail(g, 64 + since * 14 % 130, 144, 0, 4, time * 2); mailbox(g, 226, 142, 3, false);
-      say(g, 'IT WILL GET THERE.', 184, '#dff0c8'); if (since > 0.8 && time % 1 < 0.7) say(g, Input.touch ? 'PRESS 1' : 'PRESS X', 202, GOLD, 2);
+      say(g, 'IT WILL GET THERE.', 184, '#dff0c8'); if (since > 0.8 && time % 1 < 0.7) say(g, button(''), 202, GOLD, 2);
     } else if (page === 'done') {
       r(g, '#1c2750', 0, 0, W, H); for (let i = 0; i < 50; i++) r(g, LIGHT, i * 83 % W, i * 47 % 130, 1, 1); r(g, '#24482c', 0, 150, W, 74);
       for (let i = 0; i < LETTERS; i++) mailbox(g, 54 + i * 70, 142, 2, true); snail(g, 128, 176, 0, 3, 0, false);
       say(g, 'ALL THE MAIL IS HERE', 40, GOLD, 2); say(g, 'NOBODY THOUGHT TO ASK WHO BROUGHT IT.', 64);
-      if (!Goat.met) { if (since > 1.1) say(g, 'SOMETHING IS KNOCKING ON THE GLASS.', 80, '#5ff0e0'); if (since > 1.5 && time % 1 < 0.7) say(g, Input.touch ? 'PRESS 1 TO LET IT OUT' : 'PRESS X TO LET IT OUT', 204, GOLD); }
+      if (!Goat.met) { if (since > 1.1) say(g, 'SOMETHING IS KNOCKING ON THE GLASS.', 80, '#5ff0e0'); if (since > 1.5 && time % 1 < 0.7) say(g, button(' TO LET IT OUT'), 204, GOLD); }
       else if (since > 1.5 && time % 1 < 0.7) say(g, 'THANK YOU, SNAIL', 204, '#dff0c8');
     } else {
       drawMaze(g);
       if (page === 'home' && since > 0.2) panel(g, [['DELIVERED!', GOLD, 2]]);
-      if (page === 'late') panel(g, [['TOO LATE', '#ff7a6a', 2], ['BUT THE SLIME IS STILL THERE,'], ['AND IT IS FASTER ON SLIME.'], [Input.touch ? 'PRESS 1 TO TRY AGAIN' : 'PRESS X TO TRY AGAIN', GOLD]]);
+      if (page === 'late') panel(g, [['TOO LATE', '#ff7a6a', 2], ['BUT THE SLIME IS STILL THERE,'], ['AND IT IS FASTER ON SLIME.'], [button(' TO TRY AGAIN'), GOLD]]);
     }
   }
   const press = pad => ({ x: 0, y: 0, hit: { action: true }, ...pad });

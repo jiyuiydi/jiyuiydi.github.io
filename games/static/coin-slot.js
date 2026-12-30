@@ -67,7 +67,7 @@ const Slot = (() => {
     else if (paid) { if (lit) say('THANK YOU', 120, '#48e060', 2); }
     else {
       say('1 QUARTER', 109, '#ffcf5a'); say('TO PLAY', 118, '#ffcf5a');
-      if (time % 1 < 0.7) say(Input.touch ? 'TAP TO INSERT' : 'PRESS Z OR X', 133, '#f4f1e4');
+      if (time % 1 < 0.7) say(Input.touch ? 'TAP TO INSERT' : 'PRESS ' + Input.name('action'), 133, '#f4f1e4');
     }
     g.restore();
   }

@@ -147,10 +147,9 @@ function Place(make, look = () => null) {
 
   function update(dt) {
     idle(dt); fly(dt);
-    if (Input.hit('cancel')) { Engine.pause(); return; }
+    if (Input.hit('cancel')) { Pause.open(); return; }
     if (leap) { leaping(dt); return; }
     if (message && message.goat) type(dt);
-    if (Input.hit('bag') && Inventory.any()) { Inventory.open(); return; }
     if (message && (message.left -= dt) <= 0) message = null;
     if (Input.direction()) { route = []; then = null; }
     if (t < 1) t += dt / TILE_TIME;
@@ -169,7 +168,10 @@ function Place(make, look = () => null) {
       }
     }
     stare(dt);
-    if (Input.hit('fire') && thought()) { ponder(); return; }
+    if (Input.hit('fire') && !leap) {                // a thought comes first, or else it's the bag
+      if (thought()) { ponder(); return; }
+      if (Inventory.any()) { Inventory.open(); return; }
+    }
     if (Input.hit('action') && t >= 1) {
       const thing = inFront(def.things);
       if (thing) thing.act(place); else message = null;
@@ -243,15 +245,15 @@ function Place(make, look = () => null) {
   }
 
   function drawPrompt(g, thing) {
-    const label = (Input.touch ? '' : 'E  ') + thing.label, w = Font.width(label) + 10, [x, y] = at(thing.x + 0.5, thing.y + 0.5, (thing.top || 66) + Math.round(Math.sin(time * 4)));
+    const name = Input.name('action'), key = Input.touch ? 0 : Font.width(name) + 4, w = Font.width(thing.label) + 10 + (key ? key + 1 : 0), [x, y] = at(thing.x + 0.5, thing.y + 0.5, (thing.top || 66) + Math.round(Math.sin(time * 4)));
     const left = Math.round(x - w / 2);
     g.fillStyle = '#101018'; g.fillRect(left, y, w, 11); g.fillRect(left + 1, y - 1, w - 2, 13); g.fillRect(x - 2, y + 12, 4, 1); g.fillRect(x - 1, y + 13, 2, 1);
-    if (!Input.touch) { g.fillStyle = '#f4f1e4'; g.fillRect(left + 3, y + 1, 7, 9); Font.draw(g, 'E', left + 5, y + 3, '#101018'); }
+    if (!Input.touch) { g.fillStyle = '#f4f1e4'; g.fillRect(left + 3, y + 1, key, 9); Font.draw(g, name, left + 5, y + 3, '#101018'); }
     Font.draw(g, thing.label, left + w - 5 - Font.width(thing.label), y + 3, '#f4f1e4');
   }
 
   function drawThought(g, game, x, y, W) {           // a little see-through bubble just over the player's head
-    const key = Input.touch ? 0 : 9, text = Thoughts.about(game), w = Font.width(text) + 6 + key, h = 9, [px, py] = at(x, y, Mannequin.you().size < 1 ? 39 : 50).map(Math.round), k = Math.min(1, (staring.since - SOON) / 0.2);
+    const name = Input.name('fire'), key = Input.touch ? 0 : Font.width(name) + 6, text = Thoughts.about(game), w = Font.width(text) + 6 + key, h = 9, [px, py] = at(x, y, Mannequin.you().size < 1 ? 39 : 50).map(Math.round), k = Math.min(1, (staring.since - SOON) / 0.2);
     const left = Math.max(3 - camera[0], Math.min(W - w - 3 - camera[0], px - 5)), top = py - h - 3;
     bubble = { x: left + camera[0] - 5, y: top + camera[1] - 8, w: w + 10, h: h + 16 };       // more than it looks, for fingers
     g.fillStyle = 'rgba(255,255,255,.65)';           // no two of these overlap, or it would show
@@ -260,7 +262,7 @@ function Place(make, look = () => null) {
     if (k < 0.7) return;
     g.fillRect(left + 1, top, w - 2, 1); g.fillRect(left, top + 1, w, h - 2); g.fillRect(left + 1, top + h - 1, w - 2, 1);
     Font.draw(g, text, left + 3, top + 2, '#101018');
-    if (key) { g.fillStyle = '#ff9a8a'; g.fillRect(left + w - 9, top + 1, 7, 7); Font.draw(g, 'X', left + w - 7, top + 2, '#101018'); }
+    if (key) { g.fillStyle = '#ff9a8a'; g.fillRect(left + w - key, top + 1, key - 2, 7); Font.draw(g, name, left + w - key + 2, top + 2, '#101018'); }
   }
 
   function drawMessage(g, W, H) {
@@ -334,7 +336,7 @@ function Place(make, look = () => null) {
     Quarters.draw(g); Pixels.draw(g); drawYear(g, W);
     if (message) drawMessage(g, W, H);
     bag = flying.length && !flying.some(f => f.t > 0.9) ? null : Inventory.icon(g, W - 28, 29);
-    if (bag && !Input.touch && W > 300) Font.draw(g, 'I', W - 33, 37, '#f4f1e4', 1, 1);
+    if (bag && !Input.touch && !thought() && W > 300) Font.draw(g, Input.name('fire'), W - 33, 37, '#f4f1e4', 1, 1);
   }
 
   const place = {

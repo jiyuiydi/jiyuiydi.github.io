@@ -74,7 +74,7 @@ const AtHome = {}, Furniture = {};
           r(g, can ? '#35509a' : '#c0bcc8', x + b.x, y + b.y + down, b.w, b.h); Font.draw(g, (b.by < 0 ? '-' : '+') + Math.abs(b.by), x + b.x + b.w / 2, y + b.y + 10 + down, '#ffffff', 1, 0.5);
         }
         Font.draw(g, 'IN TOWN: ' + Today.world.buildings.arcade.sign.replace('/', ' '), mid, y + 82, '#c83a3a', 1, 0.5);
-        Font.draw(g, Input.touch ? 'TAP OUTSIDE WHEN DONE' : 'ARROWS TO CHANGE, Z WHEN DONE', mid, y + 97, '#8a8698', 1, 0.5);
+        Font.draw(g, Input.touch ? 'TAP OUTSIDE WHEN DONE' : Input.ways + ' TO CHANGE, ' + Input.name('action') + ' WHEN DONE', mid, y + 97, '#8a8698', 1, 0.5);
       },
     });
   }

@@ -8,6 +8,7 @@
 //   idle(dt)               optional, 60 times a second while something else is on top
 //   pointer(type, x, y, id) optional, type is down, move or up, in its art pixels
 //   wheel(by)              optional, the mouse wheel: below 0 is up
+//   still                  optional: true if everything below it stops completely, such as when the game is paused
 // A scene on top of another (the cabinet close-up) leaves the lower one visible wherever it is transparent.
 
 function makeCanvas(w, h) {
@@ -16,27 +17,57 @@ function makeCanvas(w, h) {
   return c;
 }
 
+// What the player does with their hands. There are only six things: four directions, 'action' (the primary button: interact, choose, go on) and 'fire' (the
+// secondary one: thoughts, the bag). 'cancel' is always Esc. Which key does each can be changed (settings.js), so anything on screen that names one asks here:
+//   Input.name('action')      what's written on its key, such as Z
+//   Input.pair('up', 'down')  two of them, such as UP AND DOWN
+//   Input.ways                all four directions, such as ARROWS
+//   Input.arrow('up')         is it an arrow key? then it can be drawn as one
+//   Input.keys, Input.bind(keys)   the settings: { up, down, left, right, action, fire }, each { code, name }
+//   Input.catch(f)            the next key goes to f(key, code) and does nothing else. key: { code, name }, or null if it can't be used for this
 const Input = (() => {
-  const keys = {
-    ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowUp: 'up', KeyW: 'up',
-    KeyE: 'action', Space: 'action', Enter: 'action', KeyZ: 'action', KeyX: 'fire', KeyF: 'fire', KeyJ: 'fire', KeyK: 'fire', Escape: 'cancel', KeyI: 'bag',
-  };
-  const ways = ['right', 'down', 'left', 'up'], down = new Map(), hits = new Set();        // key code -> name, in the order pressed
+  const ways = ['right', 'down', 'left', 'up'], ARROWS = { ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', ArrowUp: 'up' };
+  // These do the same thing they do in most games, for as long as they aren't set to something else
+  const SPARE = { ...ARROWS, KeyD: 'right', KeyS: 'down', KeyA: 'left', KeyW: 'up', Enter: 'action', Space: 'action' };
+  const NAMES = { Space: 'SPACE', Enter: 'ENTER', Tab: 'TAB', Backspace: 'BKSP', ShiftLeft: 'SHIFT', ShiftRight: 'R SHIFT', Semicolon: 'SEMI', Equal: 'EQUAL', BracketLeft: 'L BRACKET', BracketRight: 'R BRACKET', Backslash: 'SLANT', Backquote: 'TICK', IntlBackslash: 'SLANT', PageUp: 'PG UP', PageDown: 'PG DN', Home: 'HOME', End: 'END', Insert: 'INS', Delete: 'DEL',
+    NumpadEnter: 'N ENTER', NumpadAdd: 'N+', NumpadSubtract: 'N-', NumpadMultiply: 'N*', NumpadDivide: 'N/', NumpadDecimal: 'N.' };
+  const down = new Map(), hits = new Set();          // key code -> name, in the order pressed
+  let keys = {}, codes = {}, catcher = null;         // codes: key code -> what it does
+
+  // What's written on a key. letter: what it types, since that depends on the keyboard
+  function called(code, letter = '') {
+    if (ARROWS[code]) return ARROWS[code].toUpperCase();
+    if (/^Numpad\d$/.test(code)) return 'N' + code.slice(-1);
+    if (NAMES[code]) return NAMES[code];
+    if (/^[a-z0-9,./'-]$/i.test(letter)) return letter.toUpperCase();
+    return /^(Key|Digit)/.test(code) ? code.slice(-1) : { Comma: ',', Period: '.', Slash: '/', Quote: "'", Minus: '-' }[code] || null;
+  }
+  const make = (code, letter) => { const name = called(code, letter); return name ? { code, name } : null; };
+  function bind(to) {
+    keys = to; codes = { ...SPARE, Escape: 'cancel' }; down.clear();
+    for (const [name, { code }] of Object.entries(keys)) codes[code] = name;
+  }
+  bind({ up: make('ArrowUp'), down: make('ArrowDown'), left: make('ArrowLeft'), right: make('ArrowRight'), action: make('KeyZ'), fire: make('KeyX') });
+
   const input = {
     touch: matchMedia('(pointer: coarse)').matches, // which hints to show. follows whatever was used last
     held: name => [...down.values()].includes(name),
     hit: name => hits.has(name),
     direction: () => [...down.values()].filter(n => ways.includes(n)).pop() || ways.find(n => hits.has(n)),
     clear: () => hits.clear(),
+    get keys() { return keys; }, bind, make,
+    catch(f) { catcher = f; },
+    name: name => keys[name].name, arrow: name => ARROWS[keys[name].code] === name,
+    pair: (a, b) => keys[a].name + ' AND ' + keys[b].name,
+    get ways() { const all = ['up', 'left', 'down', 'right']; return all.every(input.arrow) ? 'ARROWS' : all.map(input.name).join(all.every(n => input.name(n).length === 1) ? '' : ' '); },
   };
   addEventListener('keydown', e => {
-    const name = keys[e.code];
+    if (catcher && !e.repeat) { e.preventDefault(); const f = catcher; catcher = null; f(e.ctrlKey || e.metaKey || e.altKey ? null : make(e.code, e.key), e.code); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.code === 'KeyM' && !e.repeat) Sound.toggle();
+    const name = codes[e.code];
     if (!name) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (Engine.resume()) return;                     // the press that ends a pause does nothing else
     input.touch = false;
     Sound.wake();
     down.set(e.code, name); hits.add(name);
@@ -78,7 +109,7 @@ const Sound = (() => {
   }
   // Oh no! Three voices going down. power: 0 to 1, how much of a shame it was
   function groan(power) { for (const [from, to, seconds] of [[230, 120, 0.8], [180, 98, 0.95], [275, 150, 0.65]]) tone(from, to, seconds + power * 0.3, 0.012 + power * 0.012, 'sawtooth'); }
-  return { wake, sleep, tone, hiss, groan, toggle: () => { on = !on; } };
+  return { wake, sleep, tone, hiss, groan, get on() { return on; }, set on(is) { on = is; } };
 })();
 
 const Engine = (() => {
@@ -86,7 +117,7 @@ const Engine = (() => {
   const canvas = document.getElementById('screen'), ctx = canvas.getContext('2d');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const stack = [], noise = makeCanvas(1, 1);
-  let paused = false, change = null, last = 0, owed = 0, next = 0;       // next: the coming frame, or 0 while stopped
+  let change = null, last = 0, owed = 0, next = 0;       // next: the coming frame, or 0 while stopped
 
   const top = () => stack[stack.length - 1];
   const set = scene => { stack.length = 0; stack.push(scene); };
@@ -106,7 +137,7 @@ const Engine = (() => {
       if (change.swap && change.t >= HALF) { change.swap(); change.swap = null; }
       if (change.t >= HALF + TAIL) change = null;
     } else if (top()) {
-      for (const scene of stack.slice(0, -1)) if (scene.idle) scene.idle(STEP);
+      if (!stack.some(scene => scene.still)) for (const scene of stack.slice(0, -1)) if (scene.idle) scene.idle(STEP);
       if (top().update) top().update(STEP);
     }
     Input.clear();
@@ -129,55 +160,39 @@ const Engine = (() => {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#101018'; ctx.fillRect(0, 0, w, h);
-    for (const scene of stack) {
+    const still = stack.findIndex(scene => scene.still);      // what's below that keeps its last picture
+    stack.forEach((scene, n) => {
       const px = scene.px = scene.pixel(w, h), W = Math.ceil(w / px), H = Math.ceil(h / px);
+      const fits = scene.layer && scene.layer.width === W && scene.layer.height === H;
+      if (fits && n < still) { ctx.drawImage(scene.layer, 0, 0, W * px, H * px); return; }
       if (!scene.layer) scene.layer = makeCanvas(W, H);
-      if (scene.layer.width !== W || scene.layer.height !== H) { scene.layer.width = W; scene.layer.height = H; }
+      if (!fits) { scene.layer.width = W; scene.layer.height = H; }
       const g = scene.layer.getContext('2d');
       g.imageSmoothingEnabled = false;
       g.clearRect(0, 0, W, H);
       scene.draw(g, W, H);
       ctx.drawImage(scene.layer, 0, 0, W * px, H * px);
-    }
+    });
     if (change) drawStatic(Math.min(1, change.t < HALF ? change.t / HALF : (HALF + TAIL - change.t) / (TAIL - 0.05)));
-    if (paused) drawPaused(w, h);
   }
-  function drawPaused(w, h) {
-    const px = Math.max(1, Math.floor(Math.min(w / 150, h / 100))), W = Math.ceil(w / px), H = Math.ceil(h / px), c = makeCanvas(W, H), g = c.getContext('2d'), y = Math.floor(H / 2) - 14;
-    g.fillStyle = 'rgba(8,8,20,.6)'; g.fillRect(0, 0, W, H);
-    Font.draw(g, 'PAUSED', W / 2, y, '#f4f1e4', 3, 0.5);
-    Font.draw(g, Input.touch ? 'TAP TO GO ON' : 'PRESS ESC TO GO ON', W / 2, y + 23, '#b9b6c0', 1, 0.5);
-    ctx.drawImage(c, 0, 0, W * px, H * px);
-  }
-
-  // Paused, nothing runs at all: one last picture stays up until a key, a click, or a tap
-  function pause() { paused = true; Sound.sleep(); }
-  function resume() {                                // -> whether it was paused
-    if (!paused) return false;
-    paused = false; Sound.wake(true); run();
-    return true;
-  }
-  addEventListener('resize', () => { if (paused) render(); });
-
   function frame(now) {
     owed = Math.min(owed + (now - last) / 1000, 0.1); last = now;
-    while (owed >= STEP && !paused) { owed -= STEP; update(); }
+    while (owed >= STEP) { owed -= STEP; update(); }
     render();
-    next = paused ? 0 : requestAnimationFrame(frame);
+    next = requestAnimationFrame(frame);
   }
 
   for (const [event, type] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'up']]) {
     canvas.addEventListener(event, e => {
       const scene = top();
       if (type === 'down') Input.touch = e.pointerType !== 'mouse';
-      if (paused) { if (type === 'down') resume(); return; }
       if (type === 'down') { Sound.wake(); canvas.setPointerCapture(e.pointerId); }
       if (!scene || !scene.pointer || !scene.px || change && type === 'down') return;
       const k = devicePixelRatio / scene.px;
       scene.pointer(type, e.clientX * k, e.clientY * k, e.pointerId, e.pointerType === 'mouse' ? e.buttons : undefined);     // buttons: all that are down now. 1 left, 2 right
     });
   }
-  canvas.addEventListener('wheel', e => { if (!paused && !change && top() && top().wheel) top().wheel(e.deltaY); }, { passive: true });
+  canvas.addEventListener('wheel', e => { if (!change && top() && top().wheel) top().wheel(e.deltaY); }, { passive: true });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   function start(first) {
@@ -187,15 +202,15 @@ const Engine = (() => {
   }
   // Nothing at all runs while the page is hidden: no frames, no updates, no sound. It carries on from the same moment after.
   function run() {
-    if (!next && !document.hidden && !paused) next = requestAnimationFrame(now => { last = now; frame(now); });
+    if (!next && !document.hidden) next = requestAnimationFrame(now => { last = now; frame(now); });
   }
   let slept = false;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { cancelAnimationFrame(next); next = 0; slept = true; Sound.sleep(); }
-    else if (slept) { slept = false; if (paused) render(); else { Sound.wake(true); run(); } }
+    else if (slept) { slept = false; Sound.wake(true); run(); }
   });
   // For testing: run some updates right now and draw the result.
   function skip(updates) { while (updates-- > 0) update(); render(); }
 
-  return { start, set, push, pop, tune, top, skip, pause, resume };
+  return { start, set, push, pop, tune, top, skip };
 })();

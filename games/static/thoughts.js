@@ -115,7 +115,7 @@ const Thoughts = (() => {
       }
       const tall = SHOW * ROW + 1, knob = Math.max(8, Math.round(tall * SHOW / list.length));
       r(g, '#d8d4e0', right - 10, y + LIST - 1, 3, tall); r(g, BLUE, right - 10, y + LIST - 1 + Math.round((tall - knob) * top / last), 3, knob);
-      Font.draw(g, Input.touch ? 'DRAG TO LOOK, TAP TWICE TO CHOOSE' : 'UP AND DOWN, OR LEFT AND RIGHT TO GO FASTER', x + W / 2, y + LIST + SHOW * ROW + 6, GRAY, 1, 0.5);
+      Font.draw(g, Input.touch ? 'DRAG TO LOOK, TAP TWICE TO CHOOSE' : Input.pair('up', 'down') + ', OR ' + Input.pair('left', 'right') + ' TO GO FASTER', x + W / 2, y + LIST + SHOW * ROW + 6, GRAY, 1, 0.5);
     }
     function answer(g, x, y, h) {
       const mid = x + W / 2, first = { right: 'YES! YOU WERE THINKING OF', wrong: 'NO, IT WAS', up: 'IT WAS' }[page] || 'THINKING OF', size = Font.width(plain(real.title), 2) < W - 16 ? 2 : 1;

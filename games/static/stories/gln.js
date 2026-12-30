@@ -23,7 +23,7 @@ AtHome.gln = (() => {
     ['TAKING CARE OF IT', 'DO NOT GET JUICE ON IT.', 'DO NOT LET THE DOG HAVE A TURN.', 'DO NOT SHAKE IT TO SEE IF THERE IS A GAME INSIDE.'],
     ['GAMES YOU COULD HAVE', 'OUT RAN', 'FANTASTIC PHONE', 'ALICE KID IN MIRACLE WHIRLED', 'HANG UP', 'EACH ONE SOLD SEPARATELY.'],
     ['IF SOMETHING IS WRONG', 'NO PICTURE: TURN ON THE TV.', 'A PICTURE, BUT NO GAME: SEE "HOW TO BEGIN," STEP 3.', 'STILL NO GAME: TURN THE PAGE.'],
-    ['ONE MORE THING', 'TAKE OUT ANY GAME, AND TURN IT ON. WHILE THE NAME IS ON THE SCREEN, HOLD UP, AND PRESS 1 AND 2 TOGETHER.', 'WE ARE NOT SAYING WHY.', ...(Input.touch ? [] : ['(YOUR KEYS: UP, X, AND Z.)'])],
+    ['ONE MORE THING', 'TAKE OUT ANY GAME, AND TURN IT ON. WHILE THE NAME IS ON THE SCREEN, HOLD UP, AND PRESS 1 AND 2 TOGETHER.', 'WE ARE NOT SAYING WHY.', ...(Input.touch ? [] : ['(YOUR KEYS: ' + ['up', 'fire'].map(Input.name).join(', ') + ', AND ' + Input.name('action') + '.)'])],
   ];
   function openManual() {
     const W = 214, H = 142; let n = 0, corner = null;
@@ -143,12 +143,13 @@ AtHome.gln = (() => {
     read, sleep,
     begin() { if (waiting()) Places.bedroom.enter(4, 4, 1); else Places.home.enter(5, 2, 0); },
     paper: () => !Today.grown('gln'),                // no computer until they've grown up
-    facts: w => (w.you.has.console ? { child: w.year - w.you.born < CHILD, got: got(w), opened: !!w.you.knows.opened, manual: heard(w) } : null),
+    // box: the present, or what it came in. by the next year that's been thrown out, and the manual with it. the machine says how to get in by then
+    facts: w => (w.you.has.console ? { child: w.year - w.you.born < CHILD, opened: !!w.you.knows.opened, box: got(w) && (!w.you.knows.opened || w.you.knows.opened === w.year), manual: heard(w) } : null),
     room(facts) {
       return {
-        solids: [...(!facts.got ? [] : [facts.opened ? boxes[+facts.manual] : present]), ...(facts.opened ? [machine] : []), ...(facts.child ? PARENTS.map(({ x, y, dir }, n) => ({ x0: x, y0: y, x1: x + 1, y1: y + 1, draw(g) { const [sx, sy] = at(x + 0.5, y + 0.5).map(Math.round); Mannequin.draw(g, lookOf(n), sx, sy, dir, pose(n)); } })) : [])],
+        solids: [...(!facts.box ? [] : [facts.opened ? boxes[+facts.manual] : present]), ...(facts.opened ? [machine] : []), ...(facts.child ? PARENTS.map(({ x, y, dir }, n) => ({ x0: x, y0: y, x1: x + 1, y1: y + 1, draw(g) { const [sx, sy] = at(x + 0.5, y + 0.5).map(Math.round); Mannequin.draw(g, lookOf(n), sx, sy, dir, pose(n)); } })) : [])],
         things: [
-          ...(!facts.got ? [] : [facts.opened ? { x: BX, y: BY, top: 40, get label() { return knows().searched && told() ? 'MANUAL' : 'LOOK'; }, act: look } : { x: BX, y: BY, top: 50, label: 'OPEN', act: open }]),
+          ...(!facts.box ? [] : [facts.opened ? { x: BX, y: BY, top: 40, get label() { return knows().searched && told() ? 'MANUAL' : 'LOOK'; }, act: look } : { x: BX, y: BY, top: 50, label: 'OPEN', act: open }]),
           ...(facts.opened ? [{ x: MX, y: 0, dir: 3, top: 44, get label() { return Cabinet.waiting(AT) ? 'RESUME' : 'PLAY'; }, get game() { return solved() ? GAME : undefined; }, act: place => play(place, facts) }] : []),
           ...(facts.child ? PARENTS.map(({ x, y }) => ({ x, y, label: 'ASK', act: ask })) : []),
         ],

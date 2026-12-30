@@ -3,7 +3,7 @@
 // SCREENS. Each is there for a few seconds, and the words stay where they are.
 //   Title.open()
 // Its pages:
-//   title     continue the saved game, if there is one, or start a new one
+//   title     continue the saved game, if there is one, or start a new one. or the settings (settings.js)
 //   stories   whose experience shall we play? each of Stories (story.js) is someone's
 //   look      the colors of their skin, shirt, and pants. they start as they are in the story
 //   sure      only if that story has been started: go on with it, or erase it and begin again. nothing is erased before this
@@ -115,8 +115,8 @@ const Title = (() => {
     // What there is to choose on each page: { text, more, y, size, pick }
     const rows = () => ({
       title: () => {
-        const fresh = { text: 'NEW GAME', y: last ? 118 : 100, size: 2, pick: () => turn('stories') };
-        return last ? [{ text: 'CONTINUE', more: saved(last), y: 88, size: 2, pick: () => resume(last) }, fresh] : [fresh];
+        const fresh = { text: 'NEW GAME', y: last ? 111 : 94, size: 2, pick: () => turn('stories') }, settings = { text: 'SETTINGS', y: last ? 129 : 116, size: 2, pick: () => Settings.open() };
+        return last ? [{ text: 'CONTINUE', more: saved(last), y: 84, size: 2, pick: () => resume(last) }, fresh, settings] : [fresh, settings];
       },
       stories: () => Object.entries(Stories).map(([id, { title }], n) => ({ text: title, y: 50 + n * 12, size: 1, pick: () => { chosen = id; if (Save.has(id)) turn('sure'); else begin(); } })),
       look: () => [color('skin', 48), color('shirt', 66), color('pants', 84), { text: 'START', y: 112, size: 2, x: 78, w: W - 92, pick: () => Engine.tune(() => Story.start(chosen, picked)) }],
@@ -176,8 +176,8 @@ const Title = (() => {
       fuzz(g, x, y, w, h);
       if (page === 'title') {
         name(g); choices(g);
-        const help = Input.touch ? 'TAP ONE' : rows().length > 1 ? 'UP AND DOWN, THEN Z' : 'PRESS Z';
-        r(g, 'rgba(12,11,24,.93)', mid - 50, 143, 100, 11); Font.draw(g, help, mid, 146, GRAY, 1, 0.5);
+        const help = Input.touch ? 'TAP ONE' : Input.pair('up', 'down') + ', THEN ' + Input.name('action'), wide = Math.max(100, Font.width(help) + 10);
+        r(g, 'rgba(12,11,24,.93)', mid - wide / 2, 145, wide, 11); Font.draw(g, help, mid, 148, GRAY, 1, 0.5);
       } else {
         r(g, SHADE, x, y, w, h);
         if (page === 'stories') {
@@ -189,7 +189,7 @@ const Title = (() => {
           Font.draw(g, 'HOW WILL ' + Cast[chosen].initials + ' LOOK?', mid, 12, GOLD, 2, 0.5);
           Mannequin.draw(g, model, 44, 126, calm.matches ? Dir.down : [1, 0, 3, 2][Math.floor(time / 1.2) % 4], 'stand', 0, 2);
           choices(g);
-          Font.draw(g, Input.touch ? 'TAP THE ARROWS' : 'LEFT AND RIGHT TO CHANGE', mid, 146, GRAY, 1, 0.5);
+          Font.draw(g, Input.touch ? 'TAP THE ARROWS' : Input.pair('left', 'right') + ' TO CHANGE', mid, 146, GRAY, 1, 0.5);
         } else {
           Font.draw(g, 'YOU HAVE BEEN HERE', mid, 24, GOLD, 2, 0.5);
           Font.draw(g, 'THIS STORY HAS A SAVED GAME:', mid, 50, LIGHT, 1, 0.5); Font.draw(g, saved(chosen), mid, 64, CYAN, 1, 0.5);

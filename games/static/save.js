@@ -7,6 +7,7 @@
 //   Save.peek(id, key)       something from anyone's game
 //   Save.read(key), Save.write(key, value)    from and to the game of Save.me. null: nothing there
 //   Save.use(id, fresh)      now it's this one's. fresh: from the beginning, and what was there is erased
+//   Save.common(key), Save.common(key, value)    something that's the same for everyone who plays here, such as the settings
 //   Save.watch(f)            f is called when it's someone else's, or a fresh one, for whatever keeps a copy of what it reads
 const Save = (() => {
   const KEYS = ['history', 'pixels', 'thoughts', 'look', 'letters'], kept = {}, watchers = [], name = (id, key) => 'static.' + id + '.' + key;      // kept: what's been written since the page opened
@@ -45,5 +46,6 @@ const Save = (() => {
     watchers.forEach(f => f());
   }
   const peek = (id, key) => get(name(id, key));
-  return { get me() { return me; }, last, peek, has: id => peek(id, 'history') !== null, read: key => peek(me, key), write: (key, value) => set(name(me, key), value), use, watch: f => { watchers.push(f); } };
+  const common = (key, ...value) => (value.length ? set('static.' + key, value[0]) : get('static.' + key));
+  return { common, get me() { return me; }, last, peek, has: id => peek(id, 'history') !== null, read: key => peek(me, key), write: (key, value) => set(name(me, key), value), use, watch: f => { watchers.push(f); } };
 })();

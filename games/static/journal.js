@@ -72,7 +72,7 @@ const Journal = (() => {
         });
         if (top > 0) for (let i = 0; i < 3; i++) r(g, GRAY, x + W - 14 - i, y + TOP - 6 + i, 1 + i * 2, 1);
         if (top < last) for (let i = 0; i < 3; i++) r(g, GRAY, x + W - 14 - i, y + TOP + SHOW * ROW + 4 - i, 1 + i * 2, 1);
-        Font.draw(g, Input.touch ? (last ? 'DRAG TO READ, TAP WHEN DONE' : 'TAP WHEN DONE') : (last ? 'UP AND DOWN TO READ, Z WHEN DONE' : 'Z WHEN DONE'), mid, y + H - 11, GRAY, 1, 0.5);
+        Font.draw(g, Input.touch ? (last ? 'DRAG TO READ, TAP WHEN DONE' : 'TAP WHEN DONE') : (last ? Input.pair('up', 'down') + ' TO READ, ' : '') + Input.name('action') + ' WHEN DONE', mid, y + H - 11, GRAY, 1, 0.5);
       },
     });
   }

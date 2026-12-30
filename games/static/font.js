@@ -43,5 +43,6 @@ const Font = (() => {
     }
     return lines;
   }
-  return { draw, width, wrap };
+  const fit = (text, max, most = 2) => (width(text, most) <= max ? most : 1);      // the biggest size it fits in, up to most
+  return { draw, width, wrap, fit };
 })();

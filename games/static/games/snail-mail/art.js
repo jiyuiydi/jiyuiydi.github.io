@@ -33,11 +33,11 @@ Games['snail-mail'].art = (() => {
       r(g, '#6a6a7c', x - q, y - n, q * 2, n * 2); r(g, '#6a6a7c', x - n, y - q, n * 2, q * 2);
       if (pad.x) r(g, '#c4c4d8', pad.x < 0 ? x - q : x + n, y - n, q - n, n * 2);
       if (pad.y) r(g, '#c4c4d8', x - n, pad.y < 0 ? y - q : y + n, n * 2, q - n);
-      for (const [name, key] of [['fire', 'X'], ['action', 'Z']]) {
+      for (const name of ['fire', 'action']) {
         const b = s[name], down = pad[name] ? 0 : 3, by = s.stick.y;
         disc(g, '#101018', b.x, by, s.r); disc(g, '#7a1c18', b.x, by, s.r - 2); disc(g, '#d8483c', b.x, by - down, s.r - 3);
         Font.draw(g, words[name], b.x + 1, by - down - (Input.touch ? 4 : 8), '#ffffff', 2, 0.5);
-        if (!Input.touch) Font.draw(g, key, b.x + 1, by - down + 5, '#ffc0b0', 1, 0.5);
+        if (!Input.touch) Font.draw(g, Input.name(name), b.x + 1, by - down + 5, '#ffc0b0', 1, 0.5);
       }
     },
     steer: (dx, dy) => (Math.hypot(dx, dy) < 6 ? [0, 0] : Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]),
