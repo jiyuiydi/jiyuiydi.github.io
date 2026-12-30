@@ -5,6 +5,7 @@
 //   Games['its-name'] = {
 //     title, buttons: { fire, action },   the words on the panel
 //     real,                               the title of the real game it's thinking of, from real-games.js
+//     genre, popularity,                  one of the genres in popularity.js, and how popular it is over the years, see there too
 //     parts: ['rules.js', ...],           the rest of its scripts, in order, from games/its-name/. the last one sets Games['its-name'].start
 //     space,                              an object they put everything in. they declare no other global names, because they may run again
 //     unfinished,                         optional: true while it's still being made, to tape WORK IN PROGRESS across its title. or how far down

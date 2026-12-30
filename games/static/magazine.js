@@ -79,6 +79,12 @@ const Magazine = (() => {
       for (let j = 0; j < H; j++) for (const x of [0, W - 10]) for (let i = 0; i < 10; i++) r(g, (i + j) % 12 < 6 ? '#e0b030' : '#1c1c1a', x + i, j, 1, 1);
       mid(g, 'FOURTH DOWN. LAST CITY.', 154, '#ff9a30'); mid(g, 'ONE BALL.', 163, '#ff9a30'); mid(g, 'COMING SOON. WE THINK.', 174, '#8a8a7a');
     },
+    function pavementPuncher(g) {
+      const { closeup } = art('pavement-puncher');
+      ['#4a2468', '#8a2c68', '#d04858', '#f88048', '#ffc060'].forEach((c, i) => r(g, c, 0, i * 26, W, 26)); closeup.panel(g, 0, 60, W, 74); r(g, '#1a1824', 0, 134, W, 50);
+      shadowed(g, 'PAVEMENT', 10, '#ffd040', '#1a1824', 4); shadowed(g, 'PUNCHER', 36, '#ffffff', '#1a1824', 4);
+      copy(g, 'THE ROAD HAS IT COMING.', 141, '#ffd040'); copy(g, 'COMING TO ARCADES IN 1991. ROADWORK ALWAYS TAKES LONGER THAN THEY SAY.', 153, '#ffffff');
+    },
   ];
   const painted = [];
   const page = n => { if (!painted[n]) { const c = makeCanvas(W, H), g = c.getContext('2d'); g.imageSmoothingEnabled = false; PAGES[n](g); painted[n] = c; } return painted[n]; };

@@ -8,8 +8,9 @@
   const BW = 12, BD = 10, DOOR_Y = 6;                // the back room, and where you come in
   let lights = false, steady = 0;                    // steady: when the tubes stop flickering
 
-  // Where the machines stand, see stations.js. There are two empty tiles between them, for the crowds
-  const CABINETS = [[3, 0, 1], [6, 0, 1], [9, 0, 1], [12, 0, 1], [0, 4, 0], [0, 7, 0], [0, 10, 0]].map(([x, y, dir]) => ({ x, y, dir })), DESKS = [{ x: 7, y: 0, dir: 1 }, { x: 0, y: 4, dir: 0 }];
+  // Where the machines stand, see stations.js. There are two empty tiles between them, for the crowds.
+  // The last four are a row in the middle of the floor. It's toward the lower left, to leave room behind it and on the way in
+  const CABINETS = [[3, 0, 1], [6, 0, 1], [9, 0, 1], [12, 0, 1], [0, 4, 0], [0, 7, 0], [0, 10, 0], [5, 6, 1], [6, 6, 1], [7, 6, 1], [8, 6, 1]].map(([x, y, dir]) => ({ x, y, dir })), DESKS = [{ x: 7, y: 0, dir: 1 }, { x: 0, y: 4, dir: 0 }];
 
   function ground(g) {
     for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) {

@@ -12,7 +12,7 @@
 //   - Whatever happens gradually is worked out from a year: how old someone is from when they were born, and how dusty a thing is from when it was moved.
 const History = (() => {
   const FIRST = 1970, LAST = 2030;
-  const ROOM = { arcade: 7, backRoom: 2, warehouse: 9 };       // how many machines fit in each
+  const ROOM = { arcade: 11, backRoom: 2, warehouse: 9 };       // how many machines fit in each
 
   // ---- the kinds of change. each is a function that changes the world w, or throws why it can't ----
   const take = (w, id, from) => { const list = w.rooms[from], n = list.indexOf(id); if (n < 0) throw id + ' is not in ' + from; list.splice(n, 1); };
@@ -30,7 +30,7 @@ const History = (() => {
 
   const gets = (id, what) => w => { if (!w.cast[id]) throw 'nobody is called ' + id; if (w.cast[id].has[what]) throw id + ' has a ' + what + ' already'; w.cast[id].has[what] = w.year; };      // someone at their house brings one home
 
-  // The machines, by their ids in stock.js. For now they're all here from the start, whatever year their real games are from
+  // The machines, by their ids in stock.js. For now these are all here from the start, whatever year their real games are from
   const CABINETS = ['start-crap', 'manga-man', 'vague', 'breadline', 'orange', 'teal', 'yellow'], PCS = ['vague-pc', 'start-crap-pc'];
 
   const CHANGES = [
@@ -40,7 +40,7 @@ const History = (() => {
     [1980, 'Pac-Man. everyone knows what an arcade is now', rename('arcade', 'ARCADE')],
     [1984, 'after the crash of 1983', move(CABINETS, 'arcade', 'warehouse'), move(PCS, 'backRoom', 'warehouse'), become('arcade', 'clothing store', 'CLOTHING/STORE'), become('gameStore', 'game store', 'VIDEO/GAMES')],      // with nowhere to play, people want something to play on at home
     [1986, 'a game machine comes home to GLN. nobody there knew that the games are sold separately', gets('gln', 'console')],
-    [1991, 'KOF has bought the machines, and opens again. Street Fighter II brings the crowds back', become('arcade', 'arcade', 'SUPER/ARCADE'), owns('arcade', 'kof'), move(CABINETS, 'warehouse', 'arcade'), move(PCS, 'warehouse', 'backRoom'), become('gameStore', 'empty shop', 'FOR/RENT')],
+    [1991, 'KOF has bought the machines, and opens again. Street Fighter II brings the crowds back', become('arcade', 'arcade', 'SUPER/ARCADE'), owns('arcade', 'kof'), move(CABINETS, 'warehouse', 'arcade'), arrive(['pavement-puncher', 'pavement-puncher-2', 'pavement-puncher-3', 'pavement-puncher-4'], 'arcade'), move(PCS, 'warehouse', 'backRoom'), become('gameStore', 'empty shop', 'FOR/RENT')],
     [1994, 'the first ones open', rename('arcade', 'INTERNET/CAFE')],
     [1999, 'StarCraft and Counter-Strike, on a row of PCs', rename('arcade', 'LAN/CENTER')],
     [2008, 'everyone has fast internet at home', rename('arcade', 'FOR/RENT'), owns('arcade', null)],

@@ -9,6 +9,7 @@
 //   Scores.draw(g, id)            just the table, on a 256 x 224 screen
 //   Scores.best(id)               the top one, { score, look }. the name is look.initials
 //   Scores.words(result)          the news about it, for someone who left without seeing the table
+//   Scores.luck(text)             0 to 1, always the same for the same text
 //   Scores.title(id), Scores.rank(id, score)    what the game is called, and what place a score of yours would have among everyone else's
 // Whoever holds the top score of a machine wears its badge (look.badges, see characters.js).
 // Your initials are those of whoever you're playing (cast.js), and the rest of the cast have scores like everyone else in town. Yours are among the
@@ -127,5 +128,5 @@ const Scores = (() => {
     return page;
   }
   Today.watch(award);
-  return { register, submit, screen, draw, best, words, title: id => (games[id] ? games[id].title : id), rank: (id, score) => 1 + (games[id] ? theirs(id).filter(t => t.score >= score).length : 0) };
+  return { register, submit, screen, draw, best, words, luck, title: id => (games[id] ? games[id].title : id), rank: (id, score) => 1 + (games[id] ? theirs(id).filter(t => t.score >= score).length : 0) };
 })();

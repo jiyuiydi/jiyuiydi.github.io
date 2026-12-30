@@ -3,6 +3,8 @@
 const Breadline = {};
 Games.breadline = {
   title: 'BREADLINE', real: 'Tetris', buttons: { fire: 'UNDO', action: 'BAKE' },
+  genre: 'PUZZLE',      // copied from disk to disk, then a craze with the Game Boy in 1989. it never went away, and teenagers took it up again
+  popularity: [[1984, 0.3], [1986, 1.5], [1988, 6], [1989, 13], [1990, 12], [1992, 6], [1996, 3.5], [2005, 3], [2007, 4], [2014, 3], [2019, 4.5], [2024, 5], [2030, 4]],
   parts: ['run.js', 'people.js', 'breadline.js'], space: Breadline,
 };
 // A point is a person fed. A very careful player feeds about 270

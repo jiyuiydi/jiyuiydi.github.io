@@ -5,7 +5,8 @@
 //
 // A life is a generator: every yield is one update (a 60th of a second), so what someone does reads top to bottom.
 // What they look for in a place (see place.js): exits, doors, and machines
-//   machines: [{ place, front: [x, y], dir, popular }]   place is its name. front is the tile you play from, dir is the way you face there
+//   machines: [{ place, front: [x, y], dir, title, genre, popularity }]   place is its name. front is the tile you play from, dir is the way you face
+//                                                         there. title is the same for machines with the same game. for the rest see popularity.js
 //
 // When the year changes, everyone starts over somewhere else: who knows what they did in between.
 //
@@ -191,12 +192,14 @@ const People = (() => {
   });
   const claim = (who, m, n) => { who.machine = m; who.spot = n; who.claim = m && spot(m, n); if (!m || !n) who.watching = null; };
 
-  function choose(who) {                             // somewhere loud or well liked
+  const popularity = m => (typeof m.popularity === 'number' ? m.popularity : Popularity.of(m.popularity, Today.year));
+  function choose(who) {                             // somewhere popular this year, that they like, or loud
     const open = machinesIn(rooms(who)).filter(m => freeSpot(who, m) !== undefined), lure = who.lure;
     who.lure = null;
     if (drawn(who) && open.includes(call.machine)) return call.machine;
     if (open.includes(lure)) return lure;
-    const likes = who.ways.plays || {}, pull = m => m.popular * (likes[m.game] || 1) * ((isPlayer(m.place, ...m.front) ? 1 : 0.3) + 1.5 * (m.buzz || 0));      // the player is always worth a look
+    const likes = who.ways.plays || {}, copies = m => open.filter(o => o.title === m.title).length,
+      pull = m => popularity(m) / copies(m) * (m.genre ? Popularity.interest(who, m.genre) : 1) * (likes[m.game] || 1) * ((isPlayer(m.place, ...m.front) ? 1 : 0.3) + 1.5 * (m.buzz || 0));      // the player is always worth a look
     let n = rand(0, open.reduce((sum, m) => sum + pull(m), 0));
     return open.find(m => (n -= pull(m)) < 0) || open[0];
   }
@@ -303,7 +306,7 @@ const People = (() => {
       everyone.push(who);
     };
     [['residential', 9, 5, runAround], ['residential', 6, 7, runAround], ['residential', 14, 4, goHome], ['residential', 12, 6, arcade], ['mainStreet', 7, 16, arcade],
-      ['mainStreet', 5, 22, runAround], ['arcade', 6, 5, arcade], ['arcade', 8, 6, arcade], ['arcade', 5, 7, arcade], ['arcade', 10, 6, arcade]].forEach((start, i) => add(Mannequin.kids[i], homes[i % homes.length], false, start));
+      ['mainStreet', 5, 22, runAround], ['arcade', 6, 5, arcade], ['arcade', 9, 5, arcade], ['arcade', 4, 5, arcade], ['arcade', 10, 6, arcade]].forEach((start, i) => add(Mannequin.kids[i], homes[i % homes.length], false, start));
     [['arcade', 9, 8, arcade], ['studio', 9, 4, work], ['mainStreet', 5, 13, arcade], ['studio', 3, 5, work]].forEach((start, i) => add(Mannequin.adults[i], null, true, start));
     const starts = [['mainStreet', 12, 19, arcade], ['residential', 16, 4, runAround], ['residential', 8, 4, runAround]];
     Object.keys(Cast).filter(id => id !== without && Today.around(id)).forEach((id, i) => add(Mannequin.look(id), homeOf(id), Today.grown(id), Today.grown(id) && starts[i][3] === runAround ? [...starts[i].slice(0, 3), work] : starts[i], id));

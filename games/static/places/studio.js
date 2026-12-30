@@ -34,10 +34,10 @@
     },
   };
   const desks = [
-    { x: 4, y: 0, dir: 1, game: 'vague', desk: Games.vague.art.desk, popular: 3 },
-    { x: 9, y: 0, dir: 1, desk: code, popular: 3, look: () => 'LINE 4,012 HAS A MISTAKE IN IT. SO DO THE NEXT 200 LINES, BUT IT IS THE SAME MISTAKE.' },
-    { x: 0, y: 3, dir: 0, game: 'start-crap', desk: Games['start-crap'].art.desk, popular: 3 },
-    { x: 0, y: 8, dir: 0, desk: drawing, popular: 3, look: () => 'SOMEONE IS DRAWING A CAT, ONE PIXEL AT A TIME.' },
+    { x: 4, y: 0, dir: 1, game: 'vague', desk: Games.vague.art.desk, popularity: 3 },
+    { x: 9, y: 0, dir: 1, desk: code, popularity: 3, look: () => 'LINE 4,012 HAS A MISTAKE IN IT. SO DO THE NEXT 200 LINES, BUT IT IS THE SAME MISTAKE.' },
+    { x: 0, y: 3, dir: 0, game: 'start-crap', desk: Games['start-crap'].art.desk, popularity: 3 },
+    { x: 0, y: 8, dir: 0, desk: drawing, popularity: 3, look: () => 'SOMEONE IS DRAWING A CAT, ONE PIXEL AT A TIME.' },
   ];
   const set = Stations('studio', desks);
 

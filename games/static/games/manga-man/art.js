@@ -4,6 +4,8 @@ const Manga = { INK: '#101018', PAPER: '#f4f1e4', RED: '#e0483c' };
 Games['manga-man'] = {
   title: 'MANGA MAN', real: 'Mega Man 2', buttons: { fire: 'SHOOT', action: 'JUMP' },
   felt: {}, reached: {},                             // kept until the page is closed: emotions gained, and the checkpoint in each level
+  genre: 'PLATFORMER',      // the second one, in 1988 and 1989, was the big one. then a new one every year, until too many. it came back in 2008 and in 2018
+  popularity: [[1986, 0.3], [1987, 1.5], [1989, 7], [1991, 6], [1993, 5], [1997, 3], [2005, 1.5], [2008, 3], [2012, 1.5], [2018, 3], [2030, 2]],
   parts: ['stage.js', 'anger.js', 'anger-map.js', 'manga-man.js'], space: Manga,
 };
 Scores.register('manga-man', { title: 'MANGA MAN', unit: 'POINTS', color: '#e0483c', top: 11600, step: 100 });

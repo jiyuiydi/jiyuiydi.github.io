@@ -3,6 +3,8 @@
 const Vague = {};
 Games.vague = {
   title: 'VAGUE', real: 'Rogue', buttons: { fire: 'DRINK', action: 'CHOOSE' },
+  genre: 'ROGUELIKE',      // never a craze. on campus first, then on PCs, then nearly forgotten, until the whole genre named after it took off
+  popularity: [[1979, 0.3], [1980, 1], [1984, 3], [1987, 2.5], [1993, 1], [2008, 1], [2011, 2], [2019, 3.5], [2025, 5]],
   parts: ['floor.js', 'things.js', 'run.js', 'vague.js'], space: Vague,
 };
 // A gold piece is a point. A careful player gets out with about 50

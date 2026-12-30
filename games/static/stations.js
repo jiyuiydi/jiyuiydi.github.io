@@ -11,15 +11,15 @@
 //   label           and what the button says, if not LOOK
 //   act             or, without a game, what happens instead of saying look: a function that gets the place
 //   box             what happens when you look at the box on a desk, in place of saying desk.about: a function that gets the place
-//   popular         how much it draws people in, see people.js
-// It gets: tile, the part you touch, machine, for people.js, and id, to tell it from another one with the same game.
+//   popularity, genre   how much it draws people in, see popularity.js. a game has its own. popularity can also be one number, for any year
+// It gets: tile, the part you touch, machine, for people.js, and id, to tell it from another one with the same game. Give each an id of its own if there are several in a room.
 function Stations(place, list) {
   const { at } = Iso;
   for (const c of list) {
     c.live = [0, 1].map(n => (c.desk ? Desk.build(c.x, c.y, c.dir, c.desk, n) : Machine.build(c.x, c.y, c.dir, c.art, n)));      // two pictures, for blinking
     c.tile = c.dir ? { x: c.x, y: c.y + 1 } : { x: c.x + 1, y: c.y };
-    c.machine = { place, front: c.dir ? [c.x, c.y + 2] : [c.x + 2, c.y], dir: c.dir ? 3 : 2, game: c.game, popular: c.popular || (c.game ? 5 : 1) };
-    c.id = place + ' ' + c.game;
+    c.machine = { place, front: c.dir ? [c.x, c.y + 2] : [c.x + 2, c.y], dir: c.dir ? 3 : 2, game: c.game, title: c.game || c.id || c, genre: c.genre || c.game && Games[c.game].genre, popularity: c.popularity || c.game && Games[c.game].popularity || 1 };
+    c.id = place + ' ' + (c.id || c.game);
   }
   const play = c => ({
     ...c.tile, game: c.game || c.reminds, top: c.desk ? (c.desk.paper ? 44 : 66) : 82, dir: c.machine.dir, get label() { return !c.game ? c.label || 'LOOK' : Cabinet.waiting(c.id) ? 'RESUME' : 'PLAY'; },
