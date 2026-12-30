@@ -1,6 +1,6 @@
 'use strict';
 // Castle Vacancy, as much of it as the rest of Static needs. The game itself is in the parts, and loads when it's played (see cabinet.js).
-// It's a cartridge for the Master Plan, see cartridges.js. dev-assets/play.html goes straight into it, for trying things out.
+// It's a cartridge for the ALLIN 01, see cartridges.js. dev-assets/play.html goes straight into it, for trying things out.
 const CastleVacancy = {};
 Games['castle-vacancy'] = {
   title: 'CASTLE VACANCY', real: 'Castlevania', buttons: { fire: 'WIND', action: 'STRIKE' },
@@ -24,3 +24,4 @@ Games['castle-vacancy'] = {
     },
   },
 };
+Games['castle-vacancy'].art = { closeup: Consoles.allin.closeup };

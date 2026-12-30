@@ -115,7 +115,7 @@ AtHome.gln = (() => {
     if (manual) faceY(g, BX + 0.5, BX + 0.88, BY + 0.96, 0, 9, (p, w, h) => { r(p, '#23232e', 0, 0, w, h); r(p, '#d8483c', 1, 1, w - 2, 3); r(p, '#f4f1e4', 1, 6, w - 2, 1); });
   });
   const boxes = [emptied(false), emptied(true)];
-  const machine = GamesAtHome.machine(borrowed);
+  const machine = GamesAtHome.machine('master-plan', borrowed);
   function open(place) {
     asked = 0; tried = false; missing = null; Today.did({ did: 'opened' }); Sound.hiss(0.5, 0.05);
     place.cheer('A MASTER PLAN! MY VERY OWN GAME MACHINE!');

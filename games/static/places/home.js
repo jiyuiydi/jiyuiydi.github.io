@@ -230,5 +230,6 @@ const AtHome = {}, Furniture = {};
     exits: [{ x: BW, y: BED_Y, dir: 0, to: 'home', at: [0, BED_Y, 0], unless: () => boxed() && missing() }],
     };
   }, () => { const own = AtHome[Today.world.me]; return { paper: !!(own && own.paper && own.paper()), child: !Today.grown() }; });
+  Furniture.living = { W, D, DOOR_X, ground: livingGround, solids: [tv, sofa, lamp, table] };      // for somebody else's (places/friend.js)
   Object.assign(Furniture, { sleep, shell, outside, calendarAt, openCalendar, bedIn, night, shelf, lookAtShelf, SHELF_Y, mine, missing });
 })();

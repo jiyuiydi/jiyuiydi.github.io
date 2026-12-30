@@ -34,10 +34,16 @@ const ClothingStore = (() => {
   });
 
   // The mirror on the wall, and the glass inside its frame
-  const FRAME = { x0: 10.75, x1: 14.25, z: 6, h: 58 }, GLASS = { x0: 10.875, x1: 14.125, z: 8, h: 54 };
+  const FRAME = { x0: 10.75, x1: 14.9375, z: 6, h: 58 }, GLASS = { x0: 10.875, x1: 14.8125, z: 8, h: 54 };
+  // A box that somebody left there, with its front to the mirror. It's from an ALLIN AV, and it's the color that it says it is, if you look at it the right way around
+  const CREAM = { top: '#fff6d8', x: '#c8b070', y: '#f3e5ab' }, BOX = { x0: 12.06, x1: 13.8, y0: 1, y1: 1.6, tall: 15 };      // far enough from the mirror that it doesn't hide its own reflection
+  const carton = solid(12, 1, 2, 1, 20, g => { box(g, BOX.x0, BOX.y0, BOX.x1, BOX.y1, 0, BOX.tall, CREAM); faceY(g, 12.5, 13.4, BOX.y1, 5, 6, (p, w, h) => { r(p, '#c8b070', 0, 0, w, h); r(p, '#fff6d8', 1, 1, w - 2, h - 2); }); flat(g, BOX.x0, 1.26, BOX.x1, 1.34, BOX.tall, '#e0c88a'); });
+  const flipped = solid(12, -2, 2, 1, 20, g => box(g, BOX.x0, -BOX.y1, BOX.x1, -BOX.y0, 0, BOX.tall, { ...CREAM, y(p, w, h) {
+    r(p, '#f3e5ab', 0, 0, w, h); p.save(); p.translate(w, 0); p.scale(-1, 1); Font.draw(p, 'ALLINAV', Math.round((w - 26) / 2), 4, '#c03a2a'); p.restore(); r(p, '#c8b070', 3, 11, w - 6, 1);
+  } }));
   const shine = g => faceY(g, GLASS.x0, GLASS.x1, 0, GLASS.z, GLASS.h, (p, w, h) => { r(p, 'rgba(150,215,240,.2)', 0, 0, w, h); for (let i = 0; i < h; i++) { r(p, 'rgba(255,255,255,.22)', 34 - (i >> 1), i, 5, 1); r(p, 'rgba(255,255,255,.16)', 42 - (i >> 1), i, 2, 1); } });
 
-  return (W, D, WALL, exit, EXIT_Y) => {
+  return (W, D, WALL, exit, EXIT_Y, boxed) => {      // boxed: is that box there?
     function ground(g) {
       const tile = (x, y) => flat(g, x, y, x + 1, y + 1, 0, (x + y) % 2 ? '#f0e4ec' : '#d8c4d4');
       for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) tile(x, y);
@@ -65,17 +71,18 @@ const ClothingStore = (() => {
     const things = [
       ...spots.flatMap((s, n) => tiles(s).map(([x, y]) => ({ x, y, top: 54, label: 'LOOK', act: say(WORDS[n]) }))),
       ...[8, 9, 10].map(y => ({ x: 1, y, dir: 2, top: 60, label: 'TALK', act: place => place.talkTo(VAL) })),
+      ...(boxed ? [12, 13].map(x => ({ x, y: 1, top: 26, label: 'LOOK', act: say('AN EMPTY BOX, IN A VERY PLAIN COLOR. SOMEBODY LEFT IT FACING THE MIRROR.') })) : []),
       ...[11, 12].map(x => ({ x, y: -1, dir: 3, label: 'MIRROR', act: say('LOOKING GOOD.') })),
       ...[[2, 1], [9, 1]].map(([x, y]) => ({ x, y, label: 'LOOK', act: say('A WOODEN FIGURE IN NEW CLOTHES. YOU WAIT FOR IT TO SAY HELLO, JUST IN CASE.') })),
     ];
     const stands = [[2, 1], [9, 1]].map(([x, y]) => ({ ...solid(x, y, 1, 1, 8, g => box(g, x + 0.12, y + 0.12, x + 0.88, y + 0.88, 0, 5, { top: '#ffffff', x: '#b89ab0', y: '#d8c0d0' })) }));
     const dressed = [[2, 1, tall, 1, 'yes0'], [9, 1, other, 1, 'pump0']].map(([x, y, look, dir, pose], n) => { const it = standing(x, y, look, dir, pose, 5); return { ...stands[n], draw(g) { stands[n].draw(g); it.draw(g); } }; });
     // What there is in front of the mirror, on its other side
-    const seen = [...spots.filter(s => s[1] < 5).map(([x, y, along, first]) => rack(x, -y - (along ? 1 : 2), along, first)), ...[[2, 1, tall, 3, 'yes0'], [9, 1, other, 3, 'pump0']].map(([x, y, look, dir, pose]) => { const it = standing(x, -y - 1, look, dir, pose, 5); return { ...it, draw(g) { box(g, x + 0.12, -y - 0.88, x + 0.88, -y - 0.12, 0, 5, { top: '#ffffff', x: '#b89ab0', y: '#d8c0d0' }); it.draw(g); } }; })];
+    const seen = [...(boxed ? [flipped] : []), ...spots.filter(s => s[1] < 5).map(([x, y, along, first]) => rack(x, -y - (along ? 1 : 2), along, first)), ...[[2, 1, tall, 3, 'yes0'], [9, 1, other, 3, 'pump0']].map(([x, y, look, dir, pose]) => { const it = standing(x, -y - 1, look, dir, pose, 5); return { ...it, draw(g) { box(g, x + 0.12, -y - 0.88, x + 0.88, -y - 0.12, 0, 5, { top: '#ffffff', x: '#b89ab0', y: '#d8c0d0' }); it.draw(g); } }; })];
     const behind = standing(0, 9, clerk, 0, 'stand');
     return {
       w: W, d: D, pad: 1, back: '#1a1018', still: true, indoors: true, ground,
-      solids: [...racks, counter, ...dressed, { ...behind, x0: 0, y0: 8, x1: 1, y1: 11 }],
+      solids: [...racks, ...(boxed ? [carton] : []), counter, ...dressed, { ...behind, x0: 0, y0: 8, x1: 1, y1: 11 }],
       things, exits: [exit], staff: [VAL], mirror: { ...GLASS, solids: seen, shine },
       browse: [...spots.flatMap(s => (s[2] ? [[s[0], s[1] + 1, 3], [s[0] + 1, s[1] + 1, 3]] : [[s[0] + 1, s[1], 2], [s[0] + 1, s[1] + 1, 2]])), [11, 0, 3], [12, 0, 3], [2, 9, 2]],
       arrive(place) {                                // only a shock to someone old enough to have known the arcade

@@ -11,7 +11,7 @@
 //   Talk.key(who)           what they're called in history: the id of one of the cast, or else their initials
 //   Talk.played(who), want(who), story(who)    what's behind the answers, and tellPlayed(who), tellWant(who): the answers
 //
-// Lending: someone who wants a game for the Master Plan pays quarters to borrow the player's own, once for each game. It stays with them until they're asked
+// Lending: someone who wants a game for a machine at home pays quarters to borrow the player's own, once for each game. It stays with them until they're asked
 // for it back, even for years. A loan is a deed (lend, in history.js), and the game is in their bag, so it can't be anywhere else.
 // Borrowing: some people have games of their own, and lend them for nothing. After a while they want them back. Whoever sees the player outside then comes
 // running, and asks more often every time.
@@ -41,6 +41,8 @@ const Talk = (() => {
   const loans = who => Today.world.you.loans.filter(l => l.to === key(who)), all = () => Object.keys(Today.world.cartridges), get = id => Today.world.cartridges[id];
   const holding = who => all().find(id => get(id).owner === Save.me && get(id).place === 'bag' && get(id).at === key(who)) || null;      // the player's game that they have right now
   const owned = who => all().filter(id => get(id).owner === key(who)), theirs = who => owned(who).filter(id => get(id).place === 'shelf' && get(id).at === key(who));      // theirs: those they have right now
+
+  const machineOf = id => Today.world.cast[id].machine;      // which of Consoles that one of the cast has, or null
 
   function tellPlayed(who) {
     const list = played(who), lent = [...new Set(loans(who).map(l => l.game))], own = theirs(who).map(id => get(id).game), pages = [];
@@ -76,7 +78,8 @@ const Talk = (() => {
       const here = playable(Today.year).includes(it.key);
       return { pages: [it.name + '. ' + (here ? ['I\'M SAVING UP MY QUARTERS.', 'I\'M GOING BACK AS SOON AS I CAN.', 'I ALMOST HAVE THE HANG OF IT.'][Math.floor(luck(who, 'here' + Today.year) * 3)] : 'BUT THE ARCADE IS CLOSED, AND NOBODY KNOWS WHERE THE MACHINES WENT.')] };
     }
-    const id = all().find(c => get(c).game === it.key && get(c).owner === Save.me), pages = [it.name + '! ' + (who.id && Today.world.cast[who.id].has.console ? 'I HAVE A MASTER PLAN, AND NEVER ENOUGH GAMES.' : who.adult ? 'I HAVE A MASTER PLAN AT HOME, AND NOTHING GOOD TO PLAY ON IT.' : 'MY COUSIN HAS A MASTER PLAN, AND NOT ONE GOOD GAME.')];
+    const id = all().find(c => get(c).game === it.key && get(c).owner === Save.me), kind = get(all().find(c => get(c).game === it.key)).console, { a } = Consoles[kind];
+    const pages = [it.name + '! ' + (who.id && machineOf(who.id) === kind ? 'I HAVE ' + a + ', AND NEVER ENOUGH GAMES.' : who.adult ? 'I HAVE ' + a + ' AT HOME, AND NOTHING GOOD TO PLAY ON IT.' : 'MY COUSIN HAS ' + a + ', AND NOT ONE GOOD GAME.')];
     if (!id) return { pages: [...pages, 'DO YOU HAVE IT? NO? OH WELL.'] };
     const { place, at } = get(id), pay = price(who, it.key);
     if (place === 'bag' && at === Save.me) return { pages: [...pages, 'WAIT, YOU HAVE IT WITH YOU? CAN I BORROW IT? I\'LL GIVE YOU ' + plural(pay) + '!'], offer: { id, pay } };
@@ -115,9 +118,13 @@ const Talk = (() => {
   }
   function tellBorrow(who) {                         // -> { pages, offer }, offer: the ids to choose from
     if (has(who)) return { pages: ['YOU ALREADY HAVE MY ' + Cartridges.title(has(who)) + '! ONE AT A TIME.'] };
-    const mine = all().filter(id => get(id).owner === Save.me && get(id).at === Save.me).map(id => get(id).game), list = theirs(who), offer = list.filter(id => !mine.includes(get(id).game)), names = and(list.map(Cartridges.title));
-    if (!list.length) return { pages: [who.id && Today.world.cast[who.id].has.console ? 'I HAVE A MASTER PLAN, BUT I DON\'T HAVE ANY GAMES. I KNOW. I KNOW.' : ['I DON\'T HAVE ANY. I WAS GOING TO ASK YOU.', 'NO. I WISH!', 'I ONLY HAVE A DECK OF CARDS, AND IT\'S MISSING A SEVEN.'][Math.floor(luck(who, 'nothing') * 3)]] };
-    if (!Today.world.you.has.console) return { pages: ['I HAVE ' + names + '. BUT DO YOU HAVE A MASTER PLAN TO PLAY IT ON? NO? THEN IT\'S JUST A BOX.'] };
+    const mine = all().filter(id => get(id).owner === Save.me && get(id).at === Save.me).map(id => get(id).game), list = theirs(who), mineIs = Today.world.you.machine, fits = list.filter(id => get(id).console === mineIs), offer = fits.filter(id => !mine.includes(get(id).game)), names = and(list.map(Cartridges.title));
+    if (!list.length) return { pages: [who.id && machineOf(who.id) ? 'I HAVE ' + Consoles[machineOf(who.id)].a + ', BUT I DON\'T HAVE ANY GAMES. I KNOW. I KNOW.' : ['I DON\'T HAVE ANY. I WAS GOING TO ASK YOU.', 'NO. I WISH!', 'I ONLY HAVE A DECK OF CARDS, AND IT\'S MISSING A SEVEN.'][Math.floor(luck(who, 'nothing') * 3)]] };
+    if (!fits.length) {                              // what now? there's one that everybody plays on (places/friend.js)
+      const { a } = Consoles[get(list[0]).console], host = Friend.host();
+      return { pages: ['I HAVE ' + names + '. BUT ' + (mineIs ? 'THAT\'S FOR ' + a + ', AND YOU HAVE ' + Consoles[mineIs].a + '. WRONG MACHINE!' : 'DO YOU HAVE ' + a + ' TO PLAY IT ON? NO? THEN IT\'S JUST A BOX.'),
+        ...(!host ? [] : [who.hosting ? 'BUT YOU\'RE ALREADY HERE. GO AHEAD AND PLAY!' : who.id === host ? 'COME OVER AND PLAY IT AT MY HOUSE! JUST KNOCK.' : 'GO AND KNOCK AT ' + Cast[host].initials + '\'S HOUSE. EVERYBODY PLAYS THERE.'])] };
+    }
     if (!offer.length) return { pages: ['I HAVE ' + names + '. BUT SO DO YOU!'] };
     return { pages: ['YOU CAN BORROW ' + (offer.length > 1 ? 'ONE OF THESE.' : 'THIS ONE.')], offer };
   }

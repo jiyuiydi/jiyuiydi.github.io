@@ -28,18 +28,21 @@ const Cartridges = (() => {
   }
 
   // ---- pictures ----
+  const SHELL = { 'master-plan': ['#2c2c38', '#4a4a58', '#d8483c'], allin: ['#a8a49e', '#dcd8d0', '#5a5860'] }, shell = id => SHELL[get(id).console];      // each machine's have their own: [plastic, where the light hits it, stripe]
   function small(g, id, x, y) {
-    r(g, INK, x + 1, y, 12, 14); r(g, '#3a3a48', x + 2, y + 1, 10, 12); r(g, '#5a5a6c', x + 2, y + 1, 10, 1);
-    r(g, PAPER, x + 3, y + 3, 8, 6); r(g, art(id).color, x + 4, y + 4, 6, 4); r(g, '#d8483c', x + 3, y + 10, 8, 1); r(g, '#c8a83c', x + 4, y + 12, 6, 1);
+    const [body, light, stripe] = shell(id);
+    r(g, INK, x + 1, y, 12, 14); r(g, body, x + 2, y + 1, 10, 12); r(g, light, x + 2, y + 1, 10, 1);
+    r(g, PAPER, x + 3, y + 3, 8, 6); r(g, art(id).color, x + 4, y + 4, 6, 4); r(g, stripe, x + 3, y + 10, 8, 1); r(g, '#c8a83c', x + 4, y + 12, 6, 1);
   }
   function front(g, id, x, y) {
-    r(g, INK, x, y, 72, 84); r(g, '#2c2c38', x + 1, y + 1, 70, 82); r(g, '#4a4a58', x + 1, y + 1, 70, 1);
+    const [body, light, stripe] = shell(id);
+    r(g, INK, x, y, 72, 84); r(g, body, x + 1, y + 1, 70, 82); r(g, light, x + 1, y + 1, 70, 1);
     for (let j = 4; j < 12; j += 3) r(g, INK, x + 8, y + j, 56, 1);
-    r(g, PAPER, x + 4, y + 14, 64, 56); r(g, '#d8483c', x + 4, y + 66, 64, 2);
+    r(g, PAPER, x + 4, y + 14, 64, 56); r(g, stripe, x + 4, y + 66, 64, 2);
     g.save(); g.beginPath(); g.rect(x + 5, y + 15, 62, 50); g.clip(); g.translate(x + 5, y + 15); art(id).label(g, 62, 50); g.restore();
     r(g, INK, x + 8, y + 76, 56, 8); for (let i = 10; i < 62; i += 4) r(g, '#c8a83c', x + i, y + 77, 2, 6);
   }
-  function edge(g, id, x, y, h) { r(g, INK, x, y, 7, h); r(g, art(id).color, x + 1, y + 1, 5, h - 2); r(g, PAPER, x + 2, y + 3, 3, Math.max(2, h >> 1)); r(g, '#d8483c', x + 1, y + h - 4, 5, 1); }
+  function edge(g, id, x, y, h) { r(g, INK, x, y, 7, h); r(g, art(id).color, x + 1, y + 1, 5, h - 2); r(g, PAPER, x + 2, y + 3, 3, Math.max(2, h >> 1)); r(g, shell(id)[2], x + 1, y + h - 4, 5, 1); }
 
   // ---- looking through a shelf ----
   function browse(who) {

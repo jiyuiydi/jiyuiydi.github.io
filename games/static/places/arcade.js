@@ -84,7 +84,7 @@
     ],
     exits: [toStreet, { x: -1, y: BACK_Y, dir: 2, to: 'backRoom', at: [BW - 1, DOOR_Y, 2], door: true }],
   }; };
-  Places.arcade = Place(({ use }) => (use === 'clothing store' ? ClothingStore(W, D, WALL, toStreet, EXIT_Y) : arcade()), () => ({ use: Today.world.buildings.arcade.use, machines: Today.world.rooms.arcade }));
+  Places.arcade = Place(({ use, allin }) => (use === 'clothing store' ? ClothingStore(W, D, WALL, toStreet, EXIT_Y, allin) : arcade()), () => ({ use: Today.world.buildings.arcade.use, allin: Object.values(Today.world.cast).some(it => it.machine === 'allin'), machines: Today.world.rooms.arcade }));
 
   // ---- the back room: wood panels and an old carpet. You come in from the right, just as you left the arcade ----
   function backGround(g) {

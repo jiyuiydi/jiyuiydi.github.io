@@ -60,12 +60,13 @@ const Cabinet = (() => {
   }
 
   const kept = new Map();                            // machine -> the game someone walked away from there, or is playing
-  function begin(name, crowd, at, free) {
+  function begin(name, crowd, at, free, before) {
     const it = { won: [], tension: 0, slot: null }, game = Games[name];
     const keep = (id, page) => { Inventory.add(id, page); if (!it.won.includes(id)) it.won.push(id); };
     const pay = then => { if (free) then(); else it.slot = Slot.open(then); };
     const start = () => game.start({ ...crowd, tension(power) { it.tension = power; crowd.tension(power); } }, keep, pay);
-    it.run = game.start && (!game.ready || game.ready()) ? start() : tuning(name, () => { if (kept.get(at) === it) it.run = start(); });
+    const go = () => (game.start && (!game.ready || game.ready()) ? start() : tuning(name, () => { if (kept.get(at) === it) it.run = start(); }));
+    it.run = before && before(() => { if (kept.get(at) === it) it.run = go(); }) || go();
     kept.set(at, it);
     return it;
   }
@@ -122,8 +123,9 @@ const Cabinet = (() => {
 
   // crowd: those three, and watchers() for audience.js. left(ids): called on the way out, with any mementos won
   // at: which machine this is, for when a game is on more than one. free: it takes no quarters. art: in place of the game's own art.closeup
-  function open(name, crowd = { victory() { }, loss() { }, tension() { }, watchers: () => [] }, left = () => { }, { at = name, art = (Games[name].art || {}).closeup, free = false } = {}) {
-    const it = kept.get(at) || begin(name, crowd, at, free), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
+  // before(then): optional, something to get through before a game that isn't waiting there, like a run of its own, or null, with its own words for the buttons. it calls then(). see contact.js
+  function open(name, crowd = { victory() { }, loss() { }, tension() { }, watchers: () => [] }, left = () => { }, { at = name, art = (Games[name].art || {}).closeup, free = false, before } = {}) {
+    const it = kept.get(at) || begin(name, crowd, at, free, before), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
     const pad = { x: 0, y: 0, action: true, fire: true, hit: {} };   // the buttons start held, so the press that opened this doesn't count
     let spot = null, shown = 0, shell = null;
     let mouse = null;                                // which of its buttons are down, once we know
@@ -242,7 +244,7 @@ const Cabinet = (() => {
           [4, 2, 1, 1].forEach((n, j) => r('#000', dx > 0 ? cx : cx - n + 1, cy + j * dy, n, 1));
         }
         const disc = (c, x, y, q) => { g.fillStyle = c; for (let j = -q; j <= q; j++) { const half = Math.round(Math.sqrt(q * q - j * j)); g.fillRect(x - half, y + j, half * 2 + 1, 1); } };
-        if (art && art.controls) art.controls(g, s, pad, game.buttons || {});
+        if (art && art.controls) art.controls(g, s, pad, it.run.words || game.buttons || {});
         else {
           const { stick } = s, tilt = Math.min(8, s.panel >> 3), bx = stick.x + pad.x * tilt, by = stick.y - 2 + pad.y * tilt;
           disc('#1d1b28', stick.x, stick.y, 13);

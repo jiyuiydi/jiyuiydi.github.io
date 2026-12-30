@@ -377,7 +377,8 @@ function Place(make, look = () => null) {
       : { x0: d.x + 1, x1: d.x + 1.01, y0: d.y, y1: d.y + 1, draw: g => Iso.faceX(g, d.x + 1, a, b, 0, DOOR.h, paint) };
   }
 
-  // The other side of the mirror: everyone again, as far behind the wall as they are in front of it, and only where there's glass
+  // The other side of the mirror: everyone again, as far behind the wall as they are in front of it, and only where there's glass. Everyone but GOAT,
+  // who has no reflection, since nobody else can see it. Nothing in the game says so
   const back = dir => (dir % 2 ? 4 - dir : dir);     // up and down trade places
   function reflect(g, { x0, x1, z, h, shine }, items) {
     const [sx, sy] = at(x0, 0, z + h).map(Math.round), w = Math.round((x1 - x0) * HALF_W);
@@ -404,7 +405,7 @@ function Place(make, look = () => null) {
     const person = (px, py, paint, [nx, ny] = [px, py]) => ({ x0: nx - 0.3, y0: ny - 0.3, x1: nx + 0.3, y1: ny + 0.3, draw: to => { const [sx, sy] = at(px, py); to.globalAlpha = 1 - gone(px) * 0.999; paint(to, Math.round(sx), Math.round(sy)); to.globalAlpha = 1; } });
     const pose = walking ? (player.steps + k) / (def.indoors ? 2 : 2.5) : Engine.top() === place || talking ? shocked ? 'dismay' : proud ? 'cheer' : 'stand' : 'play' + Math.floor(time * 7) % 3;
     const you = dir => (to, sx, sy) => Mannequin.draw(to, walking && !def.indoors ? Mannequin.running(Mannequin.you()) : Mannequin.you(), sx, sy, dir, pose), hop = (to, sx, sy) => Goat.draw(to, sx, sy, goat.hops, k, time);
-    if (def.mirror) reflect(g, def.mirror, [...def.mirror.solids, ...People.inside(place).map(p => person(p.x, -p.y, (to, sx, sy) => p.draw(to, sx, sy, back(p.dir)))), ...(Goat.met && !leap ? [person(gx, -gy, hop)] : []), person(x, -y, you(back(player.dir)))]);
+    if (def.mirror) reflect(g, def.mirror, [...def.mirror.solids, ...People.inside(place).map(p => person(p.x, -p.y, (to, sx, sy) => p.draw(to, sx, sy, back(p.dir)))), person(x, -y, you(back(player.dir)))]);
     Iso.paintInOrder(g, [
       ...def.solids, ...(def.moving ? def.moving(time) : []),
       ...lying().map(q => ({ x0: q.x + 0.3, y0: q.y + 0.3, x1: q.x + 0.32, y1: q.y + 0.32, draw(to) { const [sx, sy] = at(q.x + 0.5, q.y + 0.5).map(Math.round); Quarters.ground(to, sx, sy, time); } })),

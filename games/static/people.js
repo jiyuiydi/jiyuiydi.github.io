@@ -278,8 +278,9 @@ const People = (() => {
     }
   }
 
+  const selling = () => Today.world.buildings.gameStore.use === 'game store', SHOPPING = 0.12;      // SHOPPING: how often it's the store and not the arcade, when there are both
   function* browse(who) {                            // the arcade's gone, so have a look at what's there instead, or at the video game store
-    const shop = Today.world.buildings.gameStore.use === 'game store' && Math.random() < (who.adult ? 0.3 : 0.7) ? 'gameStore' : 'arcade';
+    const shop = selling() && (machinesIn(FUN).length || Math.random() < (who.adult ? 0.3 : 0.7)) ? 'gameStore' : 'arcade';
     yield* travel(who, shop);
     for (let n = Math.floor(rand(1, 4)); n > 0; n--) {
       const free = Places[shop].browse.filter(([x, y]) => !taken(who, x, y));
@@ -327,7 +328,7 @@ const People = (() => {
     while (true) {
       who.lure = null; who.working = false;
       who.pace = !who.adult && Math.random() < 0.75 ? RUN : WALK;
-      const fun = machinesIn(FUN).length, out = fun ? arcade : browse, often = fun ? who.ways.out || (who.adult ? 0.4 : 0.5) : who.adult ? 0.4 : 0.35;
+      const fun = machinesIn(FUN).length, out = fun && !(selling() && !owner(who) && Math.random() < SHOPPING) ? arcade : browse, often = fun ? who.ways.out || (who.adult ? 0.4 : 0.5) : who.adult ? 0.4 : 0.35;
       const heard = who.place === 'mainStreet' ? Math.min(0.4, noise() * 0.12) : 0;
       if (!FUN.includes(who.place) && Math.random() < often + heard) yield* out(who);
       else yield* owner(who) && fun ? arcade(who) : who.home && Math.random() < (who.ways.home || 0.35) ? goHome(who) : who.adult ? work(who) : runAround(who);

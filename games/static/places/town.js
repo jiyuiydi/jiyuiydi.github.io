@@ -60,8 +60,9 @@
   const knock = ({ initials }, door, id) => place => {
     const age = Today.age(id);
     if (!Today.around(id)) { place.say(age < 0 ? 'NOBODY ANSWERS.' : age < 1 ? '"SHH! THE BABY IS ASLEEP."' : '"SHH! ' + initials + ' IS TAKING A NAP."'); return; }
-    const who = People.behind(door), { console } = Today.world.cast[id].has;
-    if (console && Today.year < console + 3 && who.includes(initials)) { place.say('"IT IS ' + initials + '. THERE IS A SNAIL IN MY GAME MACHINE!"'); return; }
+    if (Friend.host() === id) { Friend.visit(); return; }      // everyone's welcome (places/friend.js)
+    const who = People.behind(door), { has: { console }, machine } = Today.world.cast[id];
+    if (machine === 'master-plan' && Today.year < console + 3 && who.includes(initials)) { place.say('"IT IS ' + initials + '. THERE IS A SNAIL IN MY GAME MACHINE!"'); return; }
     place.say(who.includes(initials) ? '"IT IS ' + initials + '. HOLD ON, I CAN\'T PAUSE THIS!"' : who.length ? '"' + initials + ' IS OUT. WE ARE JUST WATCHING TV."' : 'NOBODY ANSWERS. THE MAILBOX SAYS "' + initials + '."');
   };
   const hedge = (x, y, w, d) => solid(x, y, w, d, 17, g => {
@@ -160,8 +161,8 @@
       }
       upstairs(p, h, '#c06a94'); door(p, 44, h, '#7a5ad8'); r('#b9dcea', 49, h - 51, 14, 20);
     });
-    // The video game store. open: or else it's empty, with paper on the windows
-    const gameStore = (open, sign) => shop(8, 5, 104, open ? '#2c3f8c' : '#7c7a88', open ? '#1c2a62' : '#565462', (p, w, h) => {
+    // The video game store. open: or else it's empty, with paper on the windows. old: before the crash, with other things in the window
+    const gameStore = (open, sign, old) => shop(8, 5, 104, open ? '#2c3f8c' : '#7c7a88', open ? '#1c2a62' : '#565462', (p, w, h) => {
       const r = (c, x, y, k, j) => { p.fillStyle = c; p.fillRect(x, y, k, j); };
       if (open) { for (let j = 4; j < h; j += 8) for (let i = j % 16 ? 2 : 6; i < w; i += 8) r('#3a50a4', i, j, 2, 2); } else for (let j = 5; j < h; j += 6) r('#716f7d', 0, j, w, 1);
       r('#101018', 5, 6, w - 10, 30); r(open ? '#ffcf5a' : '#d8d4c4', 6, 7, w - 12, 28);
@@ -171,13 +172,15 @@
         r('#101018', x, h - 48, 18, 32); r(open ? '#7fb4cf' : '#cbbf9c', x + 1, h - 47, 16, 30);
         if (!open) { r('#b8ac8a', x + 1, h - 38, 16, 1); r('#b8ac8a', x + 9, h - 47, 1, 30); continue; }
         r('#b9dcea', x + 1, h - 47, 16, 9); r('#e8dcc0', x + 1, h - 21, 16, 4);
-        if (x < 30) { r('#23232e', x + 3, h - 27, 12, 6); r('#d8483c', x + 3, h - 25, 12, 1); r('#f4f1e4', x + 5, h - 36, 8, 7); r('#d8483c', x + 6, h - 34, 6, 2); } else { r('#dcd2b8', x + 4, h - 36, 11, 10); r('#2c2a8a', x + 5, h - 35, 9, 7); r('#a8a8ff', x + 6, h - 34, 4, 1); r('#aea48a', x + 3, h - 25, 13, 4); }
+        if (old && x < 30) { r('#101018', x + 3, h - 28, 12, 7); r('#a86a38', x + 3, h - 24, 12, 2); r('#c8ccd8', x + 5, h - 27, 1, 2); r('#c8ccd8', x + 12, h - 27, 1, 2); r('#2f7a48', x + 5, h - 37, 8, 8); r('#c87a28', x + 7, h - 36, 5, 5); r('#ffcf5a', x + 8, h - 35, 3, 3); }
+        else if (old) { r('#8a5a34', x + 3, h - 37, 13, 16); r('#101018', x + 5, h - 35, 9, 9); r('#f08040', x + 8, h - 32, 3, 3); }
+        else if (x < 30) { r('#23232e', x + 3, h - 27, 12, 6); r('#d8483c', x + 3, h - 25, 12, 1); r('#f4f1e4', x + 5, h - 36, 8, 7); r('#d8483c', x + 6, h - 34, 6, 2); } else { r('#dcd2b8', x + 4, h - 36, 11, 10); r('#2c2a8a', x + 5, h - 35, 9, 7); r('#a8a8ff', x + 6, h - 34, 4, 1); r('#aea48a', x + 3, h - 25, 13, 4); }
       }
       door(p, 28, h, open ? '#d8483c' : '#5a5868'); if (open) r('#b9dcea', 33, h - 51, 14, 20);
     });
     const FRONT = { 'clothing store': storeSaying }, fronts = {}, front = () => { const { use, sign } = Today.world.buildings.arcade; return fronts[use + sign] = fronts[use + sign] || (FRONT[use] || arcadeSaying)(sign); };
     const arcade = { ...front(), draw(g) { front().draw(g); } };      // it changes with the years
-    const shops = {}, shopNow = () => { const { use, sign } = Today.world.buildings.gameStore; return shops[use + sign] = shops[use + sign] || gameStore(use === 'game store', sign); }, games = { ...shopNow(), draw(g) { shopNow().draw(g); } };
+    const shops = {}, shopNow = () => { const { use, sign, stock } = Today.world.buildings.gameStore; return shops[use + sign] = shops[use + sign] || gameStore(use === 'game store', sign, stock !== 'systems'); }, games = { ...shopNow(), draw(g) { shopNow().draw(g); } };
     const warehouse = shop(29, 7, 104, '#8a98a4', '#5a6670', (p, w, h) => {
       const r = (c, x, y, k, j) => { p.fillStyle = c; p.fillRect(x, y, k, j); };
       for (let i = 0; i < w; i += 6) { r('#98a6b2', i, 0, 3, h); r('#74818c', i + 5, 0, 1, h); }

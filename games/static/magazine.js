@@ -28,6 +28,19 @@ const Magazine = (() => {
       copy(g, 'TWO BUTTONS! COUNT THEM!', 150, INK); copy(g, 'ASK YOUR PARENTS TODAY.', 160, '#c03a2a');
       mid(g, 'GAMES SOLD SEPARATELY.', 174, '#b8bccc');       // easy to miss
     },
+    function allin(g) {                              // the machine that isn't one of those
+      r(g, '#f0e8d0', 0, 0, W, H); r(g, '#c8c4bc', 0, 8, W, 26); for (let j = 10; j < 34; j += 3) r(g, '#b4b0a8', 0, j, W, 1); r(g, '#c8c4bc', 20, 12, 108, 19); mid(g, 'ALLIN 01', 14, '#c03a2a', 3);
+      ['VCR', 'COMPUTER', 'ROBOT'].forEach((part, n) => mid(g, 'IT\'S PART ' + part + '.', 41 + n * 10, n === 2 ? '#c03a2a' : INK));
+      const x = 14, y = 92;                          // the machine
+      for (let j = 0; j < 10; j++) r(g, '#dcd8d0', x + 6 - (j >> 1), y - 10 + j, 72 + (j >> 1) * 2, 1); for (let i = 0; i < 6; i++) r(g, '#a8a49e', x + 56 + i * 4, y - 8, 2, 6);
+      r(g, '#c4c0ba', x, y, 84, 20); r(g, '#f0ece4', x, y, 84, 1); r(g, '#8a868c', x + 5, y + 3, 56, 14); r(g, '#dcd8d0', x + 6, y + 3, 54, 12); r(g, '#a8a49e', x + 6, y + 14, 54, 1); r(g, '#5a5860', x, y + 20, 84, 12); r(g, '#3a3840', x, y + 20, 84, 1);
+      r(g, '#ff3a2a', x + 6, y + 25, 3, 2); r(g, '#c4c0ba', x + 14, y + 24, 12, 4); r(g, '#c4c0ba', x + 30, y + 24, 12, 4); r(g, INK, x + 4, y + 32, 10, 2); r(g, INK, x + 70, y + 32, 10, 2);
+      const q = 110, s = 72;                         // and the robot part
+      r(g, '#8a868c', q, s + 46, 26, 8); r(g, '#c4c0ba', q, s + 44, 26, 4); r(g, '#5a5860', q + 11, s + 14, 4, 30); r(g, '#8a868c', q - 4, s + 24, 34, 4); for (const k of [-4, 26]) r(g, '#5a5860', q + k, s + 24, 4, 11);
+      r(g, '#c4c0ba', q + 1, s, 24, 14); r(g, '#f0ece4', q + 1, s, 24, 1); for (const k of [3, 14]) { r(g, INK, q + k, s + 3, 9, 8); r(g, '#ff5a4a', q + k + 3, s + 5, 3, 3); }
+      price(g, 74, 144, '720');                      // the same as in the store
+      copy(g, 'WHAT DOES THE REST OF IT DO?', 160, INK); mid(g, 'WE\'D RATHER NOT SAY.', 169, '#8a7c5c');
+    },
     function beige(g) {
       r(g, '#dcd2b8', 0, 0, W, H); r(g, '#f0e8d2', 6, 6, W - 12, H - 12); mid(g, 'BEIGE 286', 14, '#5a5444', 3);
       copy(g, 'THE COLOR OF THE FUTURE.', 36, '#8a7c5c');
