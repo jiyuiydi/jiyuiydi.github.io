@@ -2,7 +2,7 @@
 // Every machine that can be moved from place to place, by its id in history.js. Where each one is comes from there.
 //   Stock[id]     { name, game }          one of Games, or { name, art, look } without a game yet. desk: it's a PC on a desk
 //   Stock.in(room, cabinets, desks, off)  the machines in a room now, ready for Stations(). each goes to the next free spot of its kind: { x, y, dir }
-//                                         off: they're unplugged, and there's only something to say about them
+//                                         off: they're unplugged, and there's only something to say about them, but you can still guess what they remind you of
 // Those without a game yet do have high scores: scores is [badge color, the top one, whose it is if not the usual kid's]
 const Stock = {
   'start-crap': { name: 'START CRAP', game: 'start-crap' },
@@ -30,6 +30,6 @@ Object.defineProperty(Stock, 'in', { value(room, cabinets, desks = [], off = fal
   return Today.world.rooms[room].map(id => {
     const { game, desk, look } = Stock[id], art = Stock[id].art || Games[game].art, spot = free[desk ? 'desk' : 'cabinet'].shift();
     if (!off) return { ...spot, game, look, ...(desk ? { desk: art.desk } : { art }) };
-    return { ...spot, look: () => dusty(id), ...(desk ? { desk: { ...art.desk, screen() { }, poster() { }, about: 'THE BOX IS EMPTY. SO IS THE POSTER HOOK.' } } : { art: { ...art, screen() { }, sign: dim(art.sign) } }) };
+    return { ...spot, reminds: game, look: () => dusty(id), ...(desk ? { desk: { ...art.desk, screen() { }, poster() { }, about: 'THE BOX IS EMPTY. SO IS THE POSTER HOOK.' } } : { art: { ...art, screen() { }, sign: dim(art.sign) } }) };
   });
 } });

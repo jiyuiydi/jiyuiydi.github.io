@@ -2,6 +2,7 @@
 // What year it is, the world as it is then, and what the player has done. The calendar at home sets the year (places/home.js).
 //
 //   Today.year                the year. setting it goes there, forward or back
+//   Today.next                the year the arcade gets its next sign, or undefined after the last one. sleeping goes there
 //   Today.world               everything that's true then, from history.js. only for looking at: it's made new after every change
 //   Today.did({ did, ... })   the player does something, this year. see DEEDS in history.js
 //   Today.deeds()             all of it, in the order of the years, later ones too. for the journal (journal.js)
@@ -45,6 +46,7 @@ const Today = (() => {
     FIRST, LAST, did,
     get year() { return year; },
     set year(y) { y = within(y); if (y !== year) { year = y; change(); } },
+    get next() { return History.eras.find(y => y > year); },
     get world() { return world; },
     GROWN, age, grown: id => age(id) >= GROWN, around: id => age(id) >= AROUND, knew: () => world.buildings.arcade.since - world.you.born >= AROUND,
     begin(y) { year = within(y); deeds = []; change(); },

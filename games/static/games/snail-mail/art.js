@@ -5,8 +5,9 @@ Games['snail-mail'] = {
   title: 'SNAIL MAIL', real: 'Snail Maze', buttons: { fire: '1', action: '2' },
   parts: ['maze.js', 'snail-mail.js'], space: SnailMail,
 };
+// GOAT has it, and brings it along (stories/gln.js)
 Mementos['snail-stamp'] = {
-  name: 'A SNAIL STAMP', from: 'FROM SNAIL MAIL', says: 'IT WAS IN THERE THE WHOLE TIME.', colors: { w: '#f4f1e4', b: '#4a90d8', g: '#8cb42c', y: '#ffcf5a', d: '#8a5424' },
+  name: 'A SNAIL STAMP', from: 'FROM SNAIL MAIL', says: 'THE MANUAL KNEW: THERE IS A SECRET GAME INSIDE THE MASTER PLAN!', colors: { w: '#f4f1e4', b: '#4a90d8', g: '#8cb42c', y: '#ffcf5a', d: '#8a5424' },
   picture: 'w.wwww.w/wbbbbbbw/.bbyybg./wbydybgw/wbyyybgw/.ggggggw/wbbbbbbw/w.wwww.w',
 };
 

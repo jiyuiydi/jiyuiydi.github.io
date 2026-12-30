@@ -70,7 +70,7 @@
   const screen = ({ x, y, dir }) => [...(dir ? at(x + 0.6, y + 1.2, 34) : at(x + 1.2, y + 0.6, 34)), 32];
   const poster = ({ x, y, dir }) => [...(dir ? at(x + 1.3, y, 58) : at(x, y + 1.3, 58)), 34];
 
-  const toStreet = { x: W, y: EXIT_Y, dir: 0, to: 'mainStreet', at: [4, 16, 0] };
+  const toStreet = { x: W, y: EXIT_Y, dir: 0, to: 'mainStreet', at: [4, 23, 0] };
   const arcade = () => { const cabinets = Stock.in('arcade', CABINETS), front = Stations('arcade', cabinets); return {
     w: W, d: D, pad: 1, back: '#0c0b14', still: true, indoors: true, ground, left: to => to === 'backRoom' ? '' : Cabinet.drop(),
     over: dark([...cabinets.flatMap(c => [screen(c), floor(c)]), [...at(SWITCH_X + 0.5, 0, 34), 11], [...at(W - 0.5, EXIT_Y + 0.5), 34, 0.5], [...at(0, BACK_Y + 0.5, 34), 30, 1.3]]),

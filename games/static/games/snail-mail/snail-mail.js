@@ -1,14 +1,14 @@
 'use strict';
 // The game machine being turned on, and the game that's hidden in it. While the name is on the screen, hold up, and press 1 and 2 together. Otherwise it asks
-// for a game, and there isn't one. The mazes and the snail are in maze.js.
-Games['snail-mail'].start = (crowd, keep) => {
+// for a game, and there isn't one, and crowd.empty() is told about that (stories/gln.js). The mazes and the snail are in maze.js.
+Games['snail-mail'].start = crowd => {
   const W = 256, H = 224, TOP = 26, NAME = 3.6, CLOSE = 0.5, { LETTERS } = SnailMail;      // NAME: how long the name is up. CLOSE: together means this many seconds apart, or less
   const INK = '#101018', LIGHT = '#f4f1e4', GOLD = '#ffcf5a', RED = '#d8483c', GREEN = '#8cb42c';
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }, say = (g, text, y, color = LIGHT, size = 1) => Font.draw(g, text, W / 2, y, color, size, 0.5);
   const disc = (g, c, x, y, q) => { for (let j = -q; j <= q; j++) { const k = Math.round(Math.sqrt(q * q - j * j)); r(g, c, x - k, y + j, k * 2 + 1, 1); } };
   let page = 'name', since = 0, time = 0, n = 0, run = null, field = null, walls = null, uneasy = false, over = false;
   const last = { up: -9, fire: -9, action: -9 };     // when each was last held
-  const turn = to => { page = to; since = 0; }, found = () => Inventory.has('snail-stamp');
+  const turn = to => { page = to; since = 0; }, found = () => sent() > 0;      // found: do they know how to get in?
   const sent = () => Save.read('letters') || 0;      // how many have ever been delivered. this is saved, because GLN's story waits for all of them. GOAT is in there, behind the last one
 
   function power() { turn('name'); last.up = last.fire = last.action = -9; Sound.tone(262, 262, 0.18, 0.04); Sound.tone(392, 392, 0.5, 0.03, 'triangle'); Sound.tone(523, 523, 0.9, 0.03, 'triangle'); }
@@ -25,7 +25,7 @@ Games['snail-mail'].start = (crowd, keep) => {
     if (page === 'name') {
       if (pad.y < 0) last.up = time; if (pad.fire) last.fire = time; if (pad.action) last.action = time;
       if (since > 0.3 && Object.values(last).every(t => time - t < CLOSE)) { crowd.victory(0.6); [523, 659, 784, 1047].forEach((t, i) => Sound.tone(t, t, 0.15 + i * 0.12, 0.03)); turn('title'); return; }
-      if (since > NAME) { turn('empty'); Sound.tone(160, 120, 0.4, 0.04); }
+      if (since > NAME) { turn('empty'); if (crowd.empty) crowd.empty(); Sound.tone(160, 120, 0.4, 0.04); }
     } else if (page === 'empty') { if (since > 0.4 && (pad.hit.action || pad.hit.fire)) power(); }
     else if (page === 'title') { if (since > 0.8 && (pad.hit.action || pad.hit.fire)) begin(sent() < LETTERS ? sent() : 0); }
     else if (page === 'maze') {
@@ -34,7 +34,7 @@ Games['snail-mail'].start = (crowd, keep) => {
       if (run.slime.size > was) Sound.tone(190 + was % 3 * 30, 150, 0.05, 0.015, 'triangle');
       const close = run.away && run.left < run.maze.time * 0.25 && !run.home && !run.late;
       if (close !== uneasy) { uneasy = close; crowd.tension(close ? 0.6 : 0); }
-      if (run.home) { if (!found()) keep('snail-stamp'); if (n + 1 > sent()) Save.write('letters', n + 1); crowd.tension(0); uneasy = false; crowd.victory(n === LETTERS - 1 ? 1 : 0.5); [660, 880, 1320].forEach((t, i) => Sound.tone(t, t * 1.01, 0.12 + i * 0.1, 0.04)); turn('home'); }
+      if (run.home) { if (n + 1 > sent()) Save.write('letters', n + 1); crowd.tension(0); uneasy = false; crowd.victory(n === LETTERS - 1 ? 1 : 0.5); [660, 880, 1320].forEach((t, i) => Sound.tone(t, t * 1.01, 0.12 + i * 0.1, 0.04)); turn('home'); }
       else if (run.late) { crowd.tension(0); uneasy = false; crowd.loss(0.4); Sound.tone(300, 110, 0.7, 0.04); turn('late'); }
     } else if (page === 'home') { if (since > 1.6) { if (n === LETTERS - 1) turn('done'); else begin(n + 1); } }
     else if (page === 'late') { if (since > 0.6 && (pad.hit.action || pad.hit.fire)) { run.again(); turn('maze'); } }

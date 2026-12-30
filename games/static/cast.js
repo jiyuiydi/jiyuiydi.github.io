@@ -21,10 +21,10 @@ const Cast = {
   rat: { initials: 'RAT', born: 1975, look: { skin: 'WALNUT', shirt: 'PURPLE', pants: 'JEANS', shorts: true }, house: 0, skill: 0.55, ways: { out: 0.9, home: 0.1, plays: { 'manga-man': 1.5, vague: 1.5, breadline: 1.5 }, nerve: 0.9, calm: 0.15, with: ['gln', 'ckh'] } },
   kof: { initials: 'KOF', born: 1949, look: { skin: 'OAK', shirt: 'RED', pants: 'JEANS', shorts: true }, house: null, skill: 0.4, ways: { out: 0.75, home: 0.2, plays: { vague: 2, breadline: 2 }, nerve: 0.9, calm: 0.2, with: [] } },
   ckh: { initials: 'CKH', born: 1983, look: { skin: 'BIRCH', shirt: 'CHARCOAL', pants: 'BROWN', shorts: true }, house: 1, skill: 0.35, ways: { out: 0.45, home: 0.5, plays: { 'manga-man': 3 }, nerve: 1.2, calm: 0.12, with: ['gln'] } },
-  gln: { initials: 'GLN', born: 1982, look: { skin: 'CHERRY', shirt: 'FOREST', pants: 'GRAY', shorts: false }, house: 2, skill: 0.45, ways: { out: 0.55, home: 0.45, plays: { 'start-crap': 3 }, nerve: 0.7, calm: 0.3, with: ['ckh'] } },
+  gln: { initials: 'GLN', born: 1982, look: { skin: 'BIRCH', shirt: 'FOREST', pants: 'GRAY', shorts: false }, house: 2, skill: 0.45, ways: { out: 0.55, home: 0.45, plays: { 'start-crap': 3 }, nerve: 0.7, calm: 0.3, with: ['ckh'] } },
 };
 
-const UPSTAIRS = 18;                                 // the tile on the main street with the door to the place over the arcade
+const UPSTAIRS = 25;                                 // the tile on the main street with the door to the place over the arcade
 // The houses on the residential street, from the left. x: where one starts. door: the tile its door is on
 const Houses = [
   { x: 2, door: 4, floors: 1, wall: '#ead9b0', side: '#c2ab82', roof: '#a5483c', line: '#873a34' },

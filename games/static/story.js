@@ -5,6 +5,7 @@
 //   Story.start(id, look) from the beginning. their saved game is gone, and everyone else's stays. look: the colors picked for them (characters.js)
 //   Story.go(id)         carries on with theirs
 //   Story.year(id)       the year it is in their saved game, or null if there isn't one
+//   Story.night(then, later)    everything goes dark, and then it's later: the next day, if that doesn't say. then: called before it gets light again
 //   Story.card(title, lines)   a story has come to its end, or a chapter of it has. it goes on after a button
 // How each one meets GOAT: the arcade rat in the bedroom (places/home.js), the arcade savior upstairs from the arcade (places/loft.js), and GLN in the living room
 // (stories/gln.js).
@@ -14,7 +15,7 @@ const Stories = {
   rat: { title: 'ARCADE RAT', year: 1982, begin: bedroom },
   kof: { title: 'ARCADE SAVIOR', year: 1982, begin: () => Places.loft.enter(4, 3, 1) },
   ckh: { title: 'INHERIT A BROKEN LAST-GEN CONSOLE', year: 1989, begin: bedroom },
-  gln: { title: 'PARENT DIDN\'T KNOW GAMES SOLD SEPARATELY', year: 1986, begin: () => Places.home.enter(5, 2, 0) },
+  gln: { title: 'PARENT DIDN\'T KNOW GAMES SOLD SEPARATELY', year: 1986, begin: () => AtHome.gln.begin() },
 };
 
 const Story = (() => {
@@ -40,5 +41,26 @@ const Story = (() => {
       },
     });
   }
-  return { card, start: (id, look) => play(id, true, look), go: id => play(id, false), year: id => (Save.has(id) ? Save.peek(id, 'history').year : null) };
+  function night(then, later = 'THE NEXT DAY') {
+    const DARK = 0.8, LONG = 3.4; let time = 0, done = false;
+    [523, 440, 349, 262].forEach((n, i) => setTimeout(() => Sound.tone(n, n, 0.5, 0.03, 'triangle'), i * 260));
+    Engine.push({
+      pixel: (w, h) => Math.max(1, Math.floor(Math.min(w / 220, h / 150) * 2) / 2),
+      update(dt) {
+        time += dt; if (time > DARK && ['action', 'fire', 'cancel'].some(Input.hit)) time = Math.max(time, LONG);
+        if (time < LONG || done) return;
+        done = true; [392, 523, 659].forEach((n, i) => Sound.tone(n, n, 0.2 + i * 0.15, 0.03, 'triangle')); Engine.pop(); Engine.tune(then);
+      },
+      pointer(type) { if (type === 'down' && time > DARK) time = LONG; },
+      draw(g, w, h) {
+        const r = (c, x, y, a, b) => { g.fillStyle = c; g.fillRect(x, y, a, b); }, x = w >> 1, y = (h >> 1) - 22;
+        r(`rgba(8,8,28,${Math.min(1, time / DARK)})`, 0, 0, w, h);
+        if (time < DARK) return;
+        for (let i = 0; i < 40; i++) if ((i + Math.floor(time * 2)) % 9) r('#a8b0e8', i * i * 37 % w, i * i * 11 % 97 * h / 97 | 0, 1, 1);
+        for (let j = -12; j <= 12; j++) { const k = Math.round(Math.sqrt(144 - j * j)), cut = Math.round(Math.sqrt(Math.max(0, 121 - (j + 3) ** 2))); r('#ffe8a8', x - k, y + j, k * 2, 1); if (cut) r('#08081c', x + 6 - cut, y + j, cut * 2, 1); }      // the moon
+        if (time > 1.5) Font.draw(g, later, x, y + 28, '#f4f1e4', 2, 0.5);
+      },
+    });
+  }
+  return { card, night, start: (id, look) => play(id, true, look), go: id => play(id, false), year: id => (Save.has(id) ? Save.peek(id, 'history').year : null) };
 })();

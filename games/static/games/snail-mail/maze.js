@@ -7,10 +7,11 @@
 Object.assign(SnailMail, (() => {
   // wander: how often the digging starts again from somewhere it has been. more of it makes more forks, and more wrong turns. the last seed is the most
   // tempting out of 1500: 15 wrong turns along the way that go on for three squares or more. somebody who guesses at every fork needs around 52 seconds,
-  // and it would be 60 without the slime
+  // and it would be 60 without the slime. the middle one was picked the same way: all 9 of its wrong turns go on for three squares or more, and guessing
+  // takes around 23 seconds
   const LEVELS = [
     { w: 6, h: 4, seed: 1986, wander: 0, time: 22 },
-    { w: 10, h: 7, seed: 33662, wander: 0, time: 34 },
+    { w: 11, h: 8, seed: 12211098, wander: 0.25, time: 34 },
     { w: 17, h: 12, seed: 8768319, wander: 0.1, time: 55 },
   ];
   const SLOW = 3.4, FAST = 7, DX = Dir.dx, DY = Dir.dy;      // squares a second

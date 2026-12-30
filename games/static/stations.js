@@ -6,7 +6,9 @@
 //   art             a cabinet, see machine.js
 //   desk            a desk, see desk.js
 // and maybe
-//   game            one of Games. without it, look is what you find out instead: a function that returns text
+//   game            one of Games, to play. without it, look is what you find out instead: a function that returns text
+//   reminds         without a game to play here: the one of Games it still makes you think of (thoughts.js), such as one that's unplugged
+//   label           and what the button says, if not LOOK
 //   act             or, without a game, what happens instead of saying look: a function that gets the place
 //   box             what happens when you look at the box on a desk, in place of saying desk.about: a function that gets the place
 //   popular         how much it draws people in, see people.js
@@ -20,10 +22,10 @@ function Stations(place, list) {
     c.id = place + ' ' + c.game;
   }
   const play = c => ({
-    ...c.tile, game: c.game, top: c.desk ? 66 : 82, dir: c.machine.dir, get label() { return !c.game ? 'LOOK' : Cabinet.waiting(c.id) ? 'RESUME' : 'PLAY'; },
+    ...c.tile, game: c.game || c.reminds, top: c.desk ? (c.desk.paper ? 44 : 66) : 82, dir: c.machine.dir, get label() { return !c.game ? c.label || 'LOOK' : Cabinet.waiting(c.id) ? 'RESUME' : 'PLAY'; },
     act: room => c.game ? Cabinet.open(c.game, People.crowd(c.machine), won => room.receive(won, c.x + 0.5 + (c.dir ? 0 : 0.6), c.y + 0.5 + (c.dir ? 0.6 : 0), 36), { at: c.id, free: !!c.desk, ...(c.desk && { art: Desk.closeup(c.desk) }) }) : c.act ? c.act(room) : room.say(c.look()),
   });
-  const box = c => ({ x: c.x + 1, y: c.y + 1, game: c.game, top: 52, dir: c.machine.dir, label: 'LOOK', act: room => (c.box ? c.box(room) : room.say(c.desk.about)) });      // on the near half of a desk
+  const box = c => ({ x: c.x + 1, y: c.y + 1, game: c.game || c.reminds, top: c.desk.paper ? 44 : 52, dir: c.machine.dir, label: 'LOOK', act: room => (c.box ? c.box(room) : room.say(c.desk.about)) });      // on the near half of a desk
   const sparks = c => {                               // something worth cheering just happened on this one
     const s = People.spark(c.machine), { x, y } = c.tile;
     const [x0, y0] = c.dir ? [x, y + 1] : [x + 1, y];

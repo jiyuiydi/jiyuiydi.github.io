@@ -77,7 +77,7 @@ function Place(make, look = () => null) {
     flying = flying.filter(f => f.t < 1);
   }
   function say(text) { message = { text, left: 1.5 + text.length * 0.06 }; }
-  function shock(text) { say(text); shocked = 2.4; [[230, 120, 0.8], [180, 98, 0.95]].forEach(([from, to, s]) => Sound.tone(from, to, s, 0.03, 'sawtooth')); }
+  function shock(text) { say(text); shocked = 2.4; Sound.groan(1); }
   function cheer(text) { say(text); proud = 1.6; [523, 659, 784].forEach((n, i) => Sound.tone(n, n, 0.2 + i * 0.12, 0.03)); }
   const lying = () => Quarters.lying().filter(q => Places[q.place] === place);
   // GOAT talks like a computer in an old movie: green, and one letter at a time
@@ -88,18 +88,21 @@ function Place(make, look = () => null) {
     if (now !== before && now <= message.text.length && message.text[now - 1] !== ' ') Sound.tone(880, 880, 0.03, 0.02, 'square');
   }
 
-  // GOAT leaps from (x, y, z), over to the floor beside the player, and stays for good
-  function meetGoat(x, y, z) {
+  // GOAT leaps from (x, y, z), over to the floor beside the player, and stays for good. brings: a memento it has with it, which is in the bag when it lands.
+  // Nothing is said about that one, so it doesn't take anything away from GOAT. toward: the direction from the player to land in, if there's room
+  function meetGoat(x, y, z, { brings, toward } = {}) {
     if (Goat.met || leap) return;
-    const side = [1, 3, 2].map(n => (player.dir + n) % 4).find(n => canStand(player.x + Dir.dx[n], player.y + Dir.dy[n]));
+    const side = [...(toward === undefined ? [] : [toward]), ...[1, 3, 2].map(n => (player.dir + n) % 4)].find(n => canStand(player.x + Dir.dx[n], player.y + Dir.dy[n]));
     goat.x = goat.px = player.x + (side === undefined ? 0 : Dir.dx[side]); goat.y = goat.py = player.y + (side === undefined ? 0 : Dir.dy[side]);
-    leap = { from: [x, y, z], t: 0 }; message = null;
+    leap = { from: [x, y, z], t: 0, brings }; message = null;
     Sound.hiss(0.35, 0.05); Sound.tone(200, 1100, 0.5, 0.05, 'triangle');
   }
   function leaping(dt) {
     leap.t += dt / 1.2;
     if (leap.t < 1) return;
+    const { brings } = leap;
     leap = null; Goat.meet();
+    if (brings && !Inventory.has(brings)) { Inventory.add(brings); Inventory.landed(); }
     Sound.tone(180, 90, 0.12, 0.08); talk('I\'M COMING WITH YOU.');
   }
   function drawLeap(g) {

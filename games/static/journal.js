@@ -9,6 +9,11 @@ const Journal = (() => {
   const plain = text => text.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const TEXT = {
     goat: () => 'MET GOAT. IT CAME OUT OF ' + ({ kof: 'A BROKEN ARCADE GAME.', gln: 'THE TV, AFTER THE LAST LETTER.' }[Save.me] || 'A BOX.'),
+    read: () => 'READ ABOUT THE MASTER PLAN IN A MAGAZINE. I NEED ONE!',
+    wished: () => 'ASKED FOR A MASTER PLAN. THEY SAID OK! AND THEN THEY SAID GO TO BED.',
+    slept: () => '',                                 // it's in between the others
+    strolled: () => '',
+    bored: () => 'GOAT SAYS THIS TOWN ISN\'T MUCH FUN RIGHT NOW, AND WE SHOULD SLEEP FOR A FEW YEARS.',
     opened: () => 'GOT A MASTER PLAN! MY VERY OWN GAME MACHINE!',
     searched: () => 'LOOKED FOR THE GAMES. THERE WERE NO GAMES.',
     told: () => 'ASKED WHERE THE GAMES ARE. NOBODY KNEW THEY ARE EXTRA.',

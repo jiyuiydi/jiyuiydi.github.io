@@ -90,6 +90,7 @@
       const others = Object.entries(Cast).filter(([id, { house }]) => id !== me && house !== null).map(([id, it]) => ({ ...it, id, x: Houses[it.house].door }));
       return {
         w, d, pad: 24, back: GRASS, fade: { from: w - 2, to: w + 2 },
+        arrive(place) { const own = AtHome[me]; if (own && own.street) own.street(place); },
         ground: groundOf(w, d, 24, kind),
         solids: [
           hedge(0, 0, 1, 11), tree(1, 1), house(Houses[0]),
@@ -98,15 +99,16 @@
         ],
         things: others.map(it => ({ x: it.x, y: 2, dir: 3, label: 'KNOCK', act: knock(it, it.x, it.id) })),
         doors: others.map(({ x }) => ({ x, y: 2, dir: 3, inside: '#e0aa5a' })),
-        exits: [...(Cast[me].house === null ? [] : [{ x: Houses[Cast[me].house].door, y: 2, dir: 3, to: 'home', at: [5, 8, 3], door: true }]), ...[4, 5, 6, 7, 8, 9, 10].map(y => ({ x: w, y, dir: 0, to: 'mainStreet', at: [2, y + 3, 0] }))],
+        exits: [...(Cast[me].house === null ? [] : [{ x: Houses[Cast[me].house].door, y: 2, dir: 3, to: 'home', at: [5, 8, 3], door: true }]), ...[4, 5, 6, 7, 8, 9, 10].map(y => ({ x: w, y, dir: 0, to: 'mainStreet', at: [2, y + 10, 0] }))],
       };
     }, () => Today.world.me);
   }
 
   // ---- main street: shops on the west side, road along y ----
   {
-    const w = 14, d = 31;
-    const kind = (x, y) => x < 4 ? (y >= 8 && y <= 12 ? ['road', y === 10 ? 'x' : ''] : y === 7 || y === 13 ? ['walk'] : ['grass'])
+    const w = 14, d = 38, STROLL = 12;               // STROLL: after this many steps, or going in somewhere, they've seen the main street
+    let steps = 0;                                   // how many they had taken here when they came
+    const kind = (x, y) => x < 4 ? (y >= 15 && y <= 19 ? ['road', y === 17 ? 'x' : ''] : y === 14 || y === 20 ? ['walk'] : ['grass'])
       : x < 6 || x === 11 || x === 12 ? ['walk'] : x < 11 ? ['road', x === 8 ? 'y' : ''] : ['grass'];
 
     const shop = (y, deep, tall, wall, side, paint) => solid(0, y, 4, deep, tall + 6, g => {
@@ -127,7 +129,7 @@
     const upstairs = (p, h, color) => {              // the door to the stairs, to the place over the arcade. on tile UPSTAIRS
       door(p, 12, h, color); p.fillStyle = '#f0d070'; p.fillRect(14, h - 54, 20, 16); p.fillStyle = '#2c2430'; p.fillRect(15, h - 53, 18, 14); p.fillStyle = '#f0d070'; Font.draw(p, 'UP', 17, h - 51, '#f0d070', 2); for (const y of [51, 47]) p.fillRect(29, h - y, 2, 2);   // a square P: the round one looks like an F on this slope
     };
-    const arcadeSaying = sign => shop(14, 6, 128, '#3d3566', '#292447', (p, w, h) => {
+    const arcadeSaying = sign => shop(21, 6, 128, '#3d3566', '#292447', (p, w, h) => {
       p.fillStyle = '#4a4180'; for (let j = 6; j < 58; j += 8) p.fillRect(0, j, w, 2);
       p.fillStyle = '#17132c'; p.fillRect(3, 16, w - 6, 28);
       p.fillStyle = '#ff5fa2'; p.fillRect(3, 16, w - 6, 2); p.fillRect(3, 42, w - 6, 2); p.fillRect(3, 16, 2, 28); p.fillRect(w - 5, 16, 2, 28);
@@ -141,7 +143,7 @@
       door(p, 44, h, '#ff5fa2');
       p.fillStyle = '#2a2550'; p.fillRect(49, h - 51, 14, 20);
     });
-    const storeSaying = sign => shop(14, 6, 128, '#f0b0cc', '#b87898', (p, w, h) => {      // the same building in new clothes
+    const storeSaying = sign => shop(21, 6, 128, '#f0b0cc', '#b87898', (p, w, h) => {      // the same building in new clothes
       const r = (c, x, y, k, j) => { p.fillStyle = c; p.fillRect(x, y, k, j); };
       for (let j = 8; j < h; j += 14) for (let i = j % 28 ? 4 : 14; i < w; i += 20) r('#f8c8dc', i, j, 6, 2);
       r('#ffffff', 2, 15, w - 4, 30); r('#7a5ad8', 3, 16, w - 6, 28); words(p, sign, w, '#ffe08a');
@@ -152,9 +154,25 @@
       }
       upstairs(p, h, '#c06a94'); door(p, 44, h, '#7a5ad8'); r('#b9dcea', 49, h - 51, 14, 20);
     });
+    // The video game store. open: or else it's empty, with paper on the windows
+    const gameStore = (open, sign) => shop(8, 5, 104, open ? '#2c3f8c' : '#7c7a88', open ? '#1c2a62' : '#565462', (p, w, h) => {
+      const r = (c, x, y, k, j) => { p.fillStyle = c; p.fillRect(x, y, k, j); };
+      if (open) { for (let j = 4; j < h; j += 8) for (let i = j % 16 ? 2 : 6; i < w; i += 8) r('#3a50a4', i, j, 2, 2); } else for (let j = 5; j < h; j += 6) r('#716f7d', 0, j, w, 1);
+      r('#101018', 5, 6, w - 10, 30); r(open ? '#ffcf5a' : '#d8d4c4', 6, 7, w - 12, 28);
+      sign.split('/').forEach((line, i) => Font.draw(p, line, Math.round((w - Font.width(line, 2)) / 2) | 1, 10 + i * 12, open ? '#c8283c' : '#5a5868', 2));
+      if (open) for (let i = 0; i < w; i += 8) { r(i % 16 ? '#ffffff' : '#d8483c', i, 41, 8, 7); r(i % 16 ? '#d0d0dc' : '#a03028', i, 46, 8, 2); }
+      for (const x of [5, 57]) {
+        r('#101018', x, h - 48, 18, 32); r(open ? '#7fb4cf' : '#cbbf9c', x + 1, h - 47, 16, 30);
+        if (!open) { r('#b8ac8a', x + 1, h - 38, 16, 1); r('#b8ac8a', x + 9, h - 47, 1, 30); continue; }
+        r('#b9dcea', x + 1, h - 47, 16, 9); r('#e8dcc0', x + 1, h - 21, 16, 4);
+        if (x < 30) { r('#23232e', x + 3, h - 27, 12, 6); r('#d8483c', x + 3, h - 25, 12, 1); r('#f4f1e4', x + 5, h - 36, 8, 7); r('#d8483c', x + 6, h - 34, 6, 2); } else { r('#dcd2b8', x + 4, h - 36, 11, 10); r('#2c2a8a', x + 5, h - 35, 9, 7); r('#a8a8ff', x + 6, h - 34, 4, 1); r('#aea48a', x + 3, h - 25, 13, 4); }
+      }
+      door(p, 28, h, open ? '#d8483c' : '#5a5868'); if (open) r('#b9dcea', 33, h - 51, 14, 20);
+    });
     const FRONT = { 'clothing store': storeSaying }, fronts = {}, front = () => { const { use, sign } = Today.world.buildings.arcade; return fronts[use + sign] = fronts[use + sign] || (FRONT[use] || arcadeSaying)(sign); };
     const arcade = { ...front(), draw(g) { front().draw(g); } };      // it changes with the years
-    const warehouse = shop(22, 7, 104, '#8a98a4', '#5a6670', (p, w, h) => {
+    const shops = {}, shopNow = () => { const { use, sign } = Today.world.buildings.gameStore; return shops[use + sign] = shops[use + sign] || gameStore(use === 'game store', sign); }, games = { ...shopNow(), draw(g) { shopNow().draw(g); } };
+    const warehouse = shop(29, 7, 104, '#8a98a4', '#5a6670', (p, w, h) => {
       const r = (c, x, y, k, j) => { p.fillStyle = c; p.fillRect(x, y, k, j); };
       for (let i = 0; i < w; i += 6) { r('#98a6b2', i, 0, 3, h); r('#74818c', i + 5, 0, 1, h); }
       r('#3a4048', 6, 10, w - 12, 19); r('#d8b83a', 7, 11, w - 14, 17); Font.draw(p, 'WAREHOUSE', w / 2 | 1, 15, '#23262c', 2, 0.5);
@@ -163,21 +181,24 @@
       pane(p, 12, h - 50, 20, 16, '#4a5058'); r('#a06a48', 36, 36, 2, 14); r('#a06a48', 100, 30, 1, 9);
       door(p, 44, h, '#5a6a7a');
     });
-    const solids = [studio, arcade, warehouse, barricade(4, 0, 9, 1), barricade(4, d - 1, 9, 1), hedge(13, 0, 1, d)], stairs = Object.keys(Cast).find(id => Cast[id].house === null);
-    Places.mainStreet = Place(mine => ({             // mine: the player lives upstairs
+    const solids = [studio, games, arcade, warehouse, barricade(4, 0, 9, 1), barricade(4, d - 1, 9, 1), hedge(13, 0, 1, d)], stairs = Object.keys(Cast).find(id => Cast[id].house === null);
+    Places.mainStreet = Place(({ mine, open }) => ({      // mine: the player lives upstairs. open: the video game store is
+      arrive(place) { steps = place.player.steps; },
+      left(to) { if (to !== 'residential' || Places.mainStreet.player.steps - steps >= STROLL) Today.did({ did: 'strolled' }); },
       w, d, pad: 24, back: GRASS, fade: { from: 3, to: -6 },
       ground: groundOf(w, d, 24, kind),
-      open: (x, y) => x >= 4 || x >= 2 && y >= 7 && y <= 13,      // the side road goes a little way back between the shops
+      open: (x, y) => x >= 4 || x >= 2 && y >= 14 && y <= 20,      // the side road goes a little way back between the shops
       solids,
-      things: mine ? [] : [{ x: 3, y: UPSTAIRS, dir: 2, label: 'KNOCK', act: knock(Cast[stairs], 3, stairs) }],
-      doors: [{ x: 3, y: 16, dir: 2, inside: '#1c1838' }, { x: 3, y: 3, dir: 2, inside: '#e8dcb4' }, ...(mine ? [] : [{ x: 3, y: UPSTAIRS, dir: 2, inside: '#e0aa5a' }])],
+      things: [...(mine ? [] : [{ x: 3, y: UPSTAIRS, dir: 2, label: 'KNOCK', act: knock(Cast[stairs], 3, stairs) }]), ...(open ? [] : [{ x: 3, y: 10, dir: 2, label: 'LOOK', act: place => place.say('IT IS EMPTY IN THERE. THE SIGN SAYS "FOR RENT."') }])],
+      doors: [{ x: 3, y: 23, dir: 2, inside: '#1c1838' }, { x: 3, y: 3, dir: 2, inside: '#e8dcb4' }, ...(open ? [{ x: 3, y: 10, dir: 2, inside: '#f4ecd0' }] : []), ...(mine ? [] : [{ x: 3, y: UPSTAIRS, dir: 2, inside: '#e0aa5a' }])],
       exits: [
         ...(mine ? [{ x: 3, y: UPSTAIRS, dir: 2, to: 'loft', at: [6, 7, 3], door: true }] : []),
-        { x: 3, y: 16, dir: 2, to: 'arcade', at: [14, 6, 2], door: true },
+        { x: 3, y: 23, dir: 2, to: 'arcade', at: [14, 6, 2], door: true },
         { x: 3, y: 3, dir: 2, to: 'studio', at: [12, 5, 2], door: true },
-        { x: 3, y: 25, dir: 2, to: 'warehouse', at: [16, 6, 2], door: true },
-        ...[7, 8, 9, 10, 11, 12, 13].map(y => ({ x: 1, y, dir: 2, to: 'residential', at: [30, y - 3, 2] })),
+        ...(open ? [{ x: 3, y: 10, dir: 2, to: 'gameStore', at: [11, 5, 2], door: true }] : []),
+        { x: 3, y: 32, dir: 2, to: 'warehouse', at: [16, 6, 2], door: true },
+        ...[14, 15, 16, 17, 18, 19, 20].map(y => ({ x: 1, y, dir: 2, to: 'residential', at: [30, y - 10, 2] })),
       ],
-    }), () => Cast[Today.world.me].house === null);
+    }), () => ({ mine: Cast[Today.world.me].house === null, open: Today.world.buildings.gameStore.use === 'game store' }));
   }
 })();

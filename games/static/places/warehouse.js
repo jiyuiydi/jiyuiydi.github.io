@@ -36,7 +36,7 @@
         ...[12, 13].map(x => ({ x, y: 9, label: 'LOOK', top: 64, act: place => place.say('THE LABEL SAYS "FRAGILE." THE HANDWRITING SAYS "HURRY."') })),
         { x: 4, y: 9, label: 'LOOK', top: 40, act: place => place.say('PACKING PEANUTS. NOT THE EATING KIND.') },
       ],
-      exits: [{ x: W, y: EXIT_Y, dir: 0, to: 'mainStreet', at: [4, 25, 0] }],
+      exits: [{ x: W, y: EXIT_Y, dir: 0, to: 'mainStreet', at: [4, 32, 0] }],
       arrive(place) {
         const { rooms, you } = Today.world;
         if (!rooms.warehouse.length || you.knows.found) return;

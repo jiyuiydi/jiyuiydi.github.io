@@ -60,7 +60,7 @@ const Mannequin = (() => {
   // arm: which one does those, 1 or -1.
   const TENSE = 8, tense = k => { const n = Math.round(Math.min(1, k) * TENSE); return n > 0 ? 'tense' + n : 'stand'; };      // k: how tense, 0 to 1
   function pose(look, phase, arm) {
-    const moving = typeof phase === 'number' ? 1 : 0, a = moving * phase * Math.PI * 2 || 0, parts = [], fret = String(phase).startsWith('tense') ? phase.slice(5) / TENSE : 0, chin = look.head[3] > 5 ? [1.7, 3.5] : [1.5, 3.8];      // chin: how the arms bend to reach the mouth
+    const moving = typeof phase === 'number' ? 1 : 0, a = moving * phase * Math.PI * 2 || 0, parts = [], fret = String(phase).startsWith('tense') ? phase.slice(5) / TENSE : 0, big = look.head[3] > 5, chin = big ? [1.7, 3.5] : [1.5, 3.8];      // chin: how the arms bend to reach the mouth. big: a kid's head, which arms have to go around
     const limb = (from, length, angle, out = 0) => [from[0] + Math.sin(angle) * length, from[1] + out, from[2] - Math.cos(angle) * length];
     const legs = [-1, 1].map(side => {
       const s = a + (side > 0 ? Math.PI : 0), thigh = 0.6 * look.swing * Math.sin(s) * moving, bend = moving * (0.12 + 0.95 * Math.max(0, Math.cos(s)));
@@ -81,9 +81,9 @@ const Mannequin = (() => {
     [-1, 1].forEach(side => {
       const s = a + (side > 0 ? 0 : Math.PI), swing = 0.55 * look.swing * Math.sin(s) * moving, shoulder = [0, side * 6, 32.5];
       const jab = phase === (side < 0 ? 'play1' : 'play2') ? 0.35 : 0;
-      const alone = side === arm && ONE_ARM[phase], out = alone ? side * 3.5 : phase === 'dismay' ? side * 4 : side * fret;             // held away from the body, to be seen past the head
-      const [upper, lower] = alone ? alone : phase === 'cheer' ? [2.6, 2.9] : phase === 'dismay' ? [2, 3.9] : fret ? [chin[0] * fret, 0.15 + (chin[1] - 0.15) * fret] : String(phase).startsWith('play') ? [0.8 - jab, 1.5 + jab] : [swing, swing + 0.15 + (run ? 1.35 : 0.35 * moving)];
-      const elbow = limb(shoulder, 8, upper, out), hand = limb(elbow, 7, lower, phase === 'dismay' ? -out : fret ? side * -5 * fret : out / 2);
+      const alone = side === arm && ONE_ARM[phase], out = alone ? side * 3.5 : phase === 'dismay' ? side * (big ? 5.5 : 4) : side * fret;             // held away from the body, to be seen past the head
+      const [upper, lower] = alone ? alone : phase === 'cheer' ? [2.6, 2.9] : phase === 'dismay' ? (big ? [2.2, 3.5] : [2, 3.9]) : fret ? [chin[0] * fret, 0.15 + (chin[1] - 0.15) * fret] : String(phase).startsWith('play') ? [0.8 - jab, 1.5 + jab] : [swing, swing + 0.15 + (run ? 1.35 : 0.35 * moving)];
+      const elbow = limb(shoulder, 8, upper, out), hand = limb(elbow, 7, lower, phase === 'dismay' ? (big ? -out * 0.6 : -out) : fret ? side * -5 * fret : out / 2);
       add(shoulder, elbow, 2, 1.6, shirt); add(elbow, hand, 1.7, 1.4, look.sleeves ? shirt : wood); add(hand, limb(hand, 1.5, lower + 0.15), 1.8, 1.4);
     });
     return parts;

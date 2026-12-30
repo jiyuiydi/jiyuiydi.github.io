@@ -1,7 +1,7 @@
 'use strict';
 // What the player has kept. Mementos stand on the shelf in the bedroom, see places/home.js.
 //
-//   Mementos['its-id'] = { name, from, says, colors, picture }   what there is to find. picture is 8 x 8, a dot is clear, a letter is one of the colors
+//   Mementos['its-id'] = { name, from, says, colors, picture }   what there is to find. says fits in two lines. picture is 8 x 8, a dot is clear, a letter is one of the colors
 //   Inventory.add(id, page)    keeps one. page: optional, anything worth remembering about this one. finding another adds its page to the first
 //   Inventory.any(), all(), has(id), pages(id)    all: the ids, oldest first
 //   Inventory.icon(g, x, y)    the bag, as { x, y, w, h } to tap, or null while there's nothing in it
@@ -42,11 +42,11 @@ const Inventory = (() => {
         r(g, '#101018', x - 2, y - 2, w + 4, h + 4); r(g, '#8a5424', x, y, w, h); r(g, '#f4ecd8', x + 4, y + 4, w - 8, h - 8);
         Font.draw(g, 'YOUR MEMENTOS', W / 2, y + 12, '#4a3424', 2, 0.5);
         list.slice(0, 3).forEach(({ id, pages }, n) => {
-          const it = Mementos[id], top = y + 32 + n * 34;
+          const it = Mementos[id], top = y + 32 + n * 34, says = Font.wrap(pages.length > 1 ? 'WRITTEN ' + pages.length + ' TIMES' : it.says, w - 56), up = says.length > 1 ? 3 : 0;
           r(g, '#20283a', x + 14, top, 28, 28); picture(g, id, x + 16, top + 2, 3);
-          Font.draw(g, it.name, x + 50, top + 3, '#20283a');
-          Font.draw(g, it.from, x + 50, top + 12, '#8a7c68');
-          Font.draw(g, pages.length > 1 ? 'WRITTEN ' + pages.length + ' TIMES' : it.says, x + 50, top + 21, '#8a7c68');
+          Font.draw(g, it.name, x + 50, top + 3 - up, '#20283a');
+          Font.draw(g, it.from, x + 50, top + 12 - up, '#8a7c68');
+          says.forEach((line, j) => Font.draw(g, line, x + 50, top + 21 - up + j * 7, '#8a7c68'));
         });
         Font.draw(g, 'THEY LOOK GOOD ON YOUR BEDROOM SHELF.', W / 2, y + h - 14, '#8a7c68', 1, 0.5);
       },

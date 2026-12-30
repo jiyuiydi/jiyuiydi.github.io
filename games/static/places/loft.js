@@ -2,7 +2,7 @@
 // The place over the arcade, up the stairs from the main street, where the arcade savior lives (cast.js). It has some of the same furniture as a bedroom (places/home.js),
 // and a cabinet that somebody threw out. GOAT is stuck in that one.
 (() => {
-  const { at, flat, faceX, faceY, box, solid } = Iso, { shell, outside, calendarAt, openCalendar, bedIn, night, shelf, lookAtShelf, SHELF_Y, mine, missing } = Furniture;
+  const { at, flat, faceX, faceY, box, solid } = Iso, { sleep, shell, outside, calendarAt, openCalendar, bedIn, night, shelf, lookAtShelf, SHELF_Y, mine, missing } = Furniture;
   const W = 12, D = 8, EXIT_X = 6, CAL_X = 8, OLD_X = 10;
   const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); }, say = text => place => place.say(text);
 
@@ -51,7 +51,7 @@
       ...[3, 4].map(x => ({ x, y: 0, dir: 3, top: 44, label: 'JOURNAL', act: () => Journal.open() })),
       ...[SHELF_Y, SHELF_Y + 1].map(y => ({ x: 0, y, dir: 2, label: 'SHELF', act: lookAtShelf })),
       { x: -1, y: 2, dir: 2, top: 78, label: 'LOOK', act: lookDown },
-      ...[1, 2].map(x => ({ x, y: 2, label: 'SLEEP', top: 40, act: say('NOT TIRED. THERE ARE GAMES TO PLAY.') })),
+      ...[[1, 2], [2, 2], [2, 1], [1, 1]].map(([x, y]) => ({ x, y, label: 'SLEEP', top: 40, act: sleep })),
       { x: 10, y: 5, label: 'EAT', top: 46, act: say('COLD PIZZA. THE BOTTOM BOX IS HOLDING UP THE OTHERS.') },
     ],
     exits: [{ x: EXIT_X, y: D, dir: 1, to: 'mainStreet', at: [4, UPSTAIRS, 0], unless: missing }],

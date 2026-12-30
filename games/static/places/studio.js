@@ -1,5 +1,5 @@
 'use strict';
-// The game studio, next door to the arcade: one bright room with four PCs. The grown-ups work here, and children don't come in.
+// The game studio, at the far end of the main street: one bright room with four PCs. The grown-ups work here, and children don't come in.
 // Two of the desks have a game on them to play. On the other two, something is still being made.
 (() => {
   const { at, flat, faceX, faceY, box, solid } = Iso;

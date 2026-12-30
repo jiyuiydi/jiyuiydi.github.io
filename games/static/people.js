@@ -20,7 +20,7 @@
 const People = (() => {
   const STEP = 1 / 60, RUN = 0.15, WALK = 0.25, HURRY = 0.19, FAR = 8;     // FAR: how many tiles they go on past an open edge, until the static has hidden them
   const everyone = [], rand = (a, b) => a + Math.random() * (b - a), pick = list => list[Math.floor(Math.random() * list.length)];
-  const PARENT = { residential: 'mainStreet', studio: 'mainStreet', arcade: 'mainStreet', backRoom: 'arcade' };      // how the places hang together, from the main street out
+  const PARENT = { residential: 'mainStreet', studio: 'mainStreet', gameStore: 'mainStreet', arcade: 'mainStreet', backRoom: 'arcade' };      // how the places hang together, from the main street out
   const FUN = ['arcade', 'backRoom'], WORK = ['studio'], rooms = who => (who.working ? WORK : FUN);               // where the machines are. only adults go to WORK
   const machinesIn = names => names.flatMap(name => Places[name].machines);
   let here = null, clock = 0, call = null, year = null, without = null;    // here: the place the player is in. year: the one they're living in. without: who the player is
@@ -234,10 +234,11 @@ const People = (() => {
     }
   }
 
-  function* browse(who) {                            // the arcade's gone, so have a look at what's there instead
-    yield* travel(who, 'arcade');
+  function* browse(who) {                            // the arcade's gone, so have a look at what's there instead, or at the video game store
+    const shop = Today.world.buildings.gameStore.use === 'game store' && Math.random() < (who.adult ? 0.3 : 0.7) ? 'gameStore' : 'arcade';
+    yield* travel(who, shop);
     for (let n = Math.floor(rand(1, 4)); n > 0; n--) {
-      const free = Places.arcade.browse.filter(([x, y]) => !taken(who, x, y));
+      const free = Places[shop].browse.filter(([x, y]) => !taken(who, x, y));
       if (!free.length) return;
       const [x, y, dir] = pick(free);
       if (yield* go(who, x, y)) { who.dir = dir; yield* stay(who, rand(2, 7)); }
@@ -282,7 +283,7 @@ const People = (() => {
     while (true) {
       who.lure = null; who.working = false;
       who.pace = !who.adult && Math.random() < 0.75 ? RUN : WALK;
-      const fun = machinesIn(FUN).length, out = fun ? arcade : browse, often = fun ? who.ways.out || (who.adult ? 0.4 : 0.5) : who.adult ? 0.4 : 0.15;
+      const fun = machinesIn(FUN).length, out = fun ? arcade : browse, often = fun ? who.ways.out || (who.adult ? 0.4 : 0.5) : who.adult ? 0.4 : 0.35;
       const heard = who.place === 'mainStreet' ? Math.min(0.4, noise() * 0.12) : 0;
       if (!FUN.includes(who.place) && Math.random() < often + heard) yield* out(who);
       else yield* owner(who) && fun ? arcade(who) : who.home && Math.random() < (who.ways.home || 0.35) ? goHome(who) : who.adult ? work(who) : runAround(who);
@@ -295,16 +296,16 @@ const People = (() => {
     const homes = Places.residential.doors.map(door => ({ place: 'residential', door }));
     const homeOf = id => (Cast[id].house === null ? { place: 'mainStreet', door: Places.mainStreet.doors.find(d => d.y === UPSTAIRS) } : homes.find(h => h.door.x === Houses[Cast[id].house].door));
     const closed = !machinesIn(FUN).length, add = (look, home, adult, [place, x, y, first], id = null) => {
-      if (closed && first === arcade) { if (place === 'arcade') [place, x, y] = ['mainStreet', 12, 4 + everyone.length]; first = adult ? work : runAround; }
+      if (closed && first === arcade) { if (place === 'arcade') [place, x, y] = ['mainStreet', 12, 11 + everyone.length]; first = adult ? work : runAround; }
       const ways = id ? Cast[id].ways : {};
       const who = { id, ways, look, home, adult, place, x, y, px: x, py: y, k: 1, dir: 1, steps: 0, mode: 'stand', pace: WALK, keen: 0, tense: 0, nerve: ways.nerve || 0.5 + 0.8 * (everyone.length * 5 % 14) / 13, calm: ways.calm || (adult ? rand(0.32, 0.6) : rand(0.12, 0.36)) };
       who.life = life(who, first);
       everyone.push(who);
     };
-    [['residential', 9, 5, runAround], ['residential', 6, 7, runAround], ['residential', 14, 4, goHome], ['residential', 12, 6, arcade], ['mainStreet', 7, 9, arcade],
-      ['mainStreet', 5, 15, runAround], ['arcade', 6, 5, arcade], ['arcade', 8, 6, arcade], ['arcade', 5, 7, arcade], ['arcade', 10, 6, arcade]].forEach((start, i) => add(Mannequin.kids[i], homes[i % homes.length], false, start));
-    [['arcade', 9, 8, arcade], ['studio', 9, 4, work], ['mainStreet', 5, 6, arcade], ['studio', 3, 5, work]].forEach((start, i) => add(Mannequin.adults[i], null, true, start));
-    const starts = [['mainStreet', 12, 12, arcade], ['residential', 16, 4, runAround], ['residential', 8, 4, runAround]];
+    [['residential', 9, 5, runAround], ['residential', 6, 7, runAround], ['residential', 14, 4, goHome], ['residential', 12, 6, arcade], ['mainStreet', 7, 16, arcade],
+      ['mainStreet', 5, 22, runAround], ['arcade', 6, 5, arcade], ['arcade', 8, 6, arcade], ['arcade', 5, 7, arcade], ['arcade', 10, 6, arcade]].forEach((start, i) => add(Mannequin.kids[i], homes[i % homes.length], false, start));
+    [['arcade', 9, 8, arcade], ['studio', 9, 4, work], ['mainStreet', 5, 13, arcade], ['studio', 3, 5, work]].forEach((start, i) => add(Mannequin.adults[i], null, true, start));
+    const starts = [['mainStreet', 12, 19, arcade], ['residential', 16, 4, runAround], ['residential', 8, 4, runAround]];
     Object.keys(Cast).filter(id => id !== without && Today.around(id)).forEach((id, i) => add(Mannequin.look(id), homeOf(id), Today.grown(id), Today.grown(id) && starts[i][3] === runAround ? [...starts[i].slice(0, 3), work] : starts[i], id));
   }
   function update(place) {
@@ -345,7 +346,7 @@ const People = (() => {
   const crowd = m => ({
     victory: power => victory(m, power),
     tension: power => tension(m, power),
-    loss(power) { loss(m, power); for (const [from, to, seconds] of [[230, 120, 0.8], [180, 98, 0.95], [275, 150, 0.65]]) Sound.tone(from, to, seconds + power * 0.3, 0.012 + power * 0.012, 'sawtooth'); },
+    loss(power) { loss(m, power); Sound.groan(power); },
     watchers: () => everyone.filter(p => p.watching === m).map(p => {
       const now = phase(p), over = SPOTS[p.spot] ? SPOTS[p.spot][0] : 0;
       return { who: p, look: p.look, adult: p.adult, side: over < 0 ? -1 : 1, phase: typeof now === 'number' ? 'stand' : now, lift: lift(p) };

@@ -6,10 +6,31 @@
 //   box(p, w, h)        10 x 13, the front of the box. spine is the color of its side
 //   screen(p, w, h, n)  14 x 10. n is 0 or 1, for blinking
 //   about               what you notice when you look at the box
+//   paper               true for a desk without a PC or a box: a notebook, and a lot of loose papers. then it only needs a poster
 const Desk = (() => {
   const { flat, faceX, faceY, solid } = Iso;
   const HIGH = 22, TALL = 84, WOOD = '#a06a3c', LIGHT = '#bc8450', DARK = '#6a4024', BEIGE = '#dcd2b8', PALE = '#f0e8d2', SHADE = '#aea48a', GRAY = '#7c7462';
   const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); };
+
+  // A game that's being made without a computer: an open notebook with a pencil, drawings all over the desk, and two more taped to the wall
+  function papers(front, top, block) {
+    const PAPER = '#f8f4e6', EDGE = '#c4bca4', INK = '#5a6494', RED = '#d8483c', GREEN = '#48a058', BLUE = '#4a8ae0';
+    const sheet = (a, u, w, d, z, c = PAPER) => { top(a - 0.5, a + w + 0.5, u - 0.5, u + d + 0.5, z, EDGE); top(a, a + w, u, u + d, z, c); };
+    const taped = (a, z, w, h, paint) => front(a, a + w, 0, z, h, (p, pw, ph) => { r(p, EDGE, 0, 0, pw, ph); r(p, PAPER, 0, 0, pw - 1, ph - 1); r(p, '#e8d070', (pw >> 1) - 1, 0, 3, 2); paint(p); });
+    taped(-1, 58, 8, 12, p => { r(p, GREEN, 1, 9, 5, 1); r(p, RED, 2, 5, 3, 3); r(p, INK, 2, 4, 1, 1); r(p, INK, 4, 4, 1, 1); });      // a monster
+    taped(0, 43, 7, 11, p => { r(p, INK, 1, 3, 4, 1); r(p, INK, 1, 3, 1, 5); r(p, INK, 3, 5, 1, 4); r(p, RED, 4, 7, 1, 1); });          // a map
+    sheet(2, 2, 8, 7, HIGH); top(3, 9, 3, 4, HIGH, BLUE); top(3, 5, 5, 8, HIGH, GREEN); top(6, 9, 6, 7, HIGH, RED);
+    sheet(9, 4, 8, 6, HIGH, '#e8eef8'); for (let u = 5; u < 10; u += 2) top(10, 15, u, u + 0.7, HIGH, INK);
+    block(20, 28, 2, 10, HIGH, 26, { top: PAPER, end: EDGE, front(p, w, h) { r(p, PAPER, 0, 0, w, h); for (let j = 1; j < h; j += 2) r(p, EDGE, 0, j, w, 1); } });      // a stack of them
+    top(21, 27, 3, 4, 26, INK); top(21, 24, 5, 9, 26, RED); top(25, 27, 5, 7, 26, GREEN);
+    sheet(22, 14, 8, 11, HIGH); top(23, 29, 15, 16, HIGH, INK); top(23, 24, 16, 23, HIGH, INK); top(25, 29, 18, 19, HIGH, INK); top(28, 29, 19, 24, HIGH, INK); top(25, 27, 21, 23, HIGH, RED);      // a level
+    block(2, 20, 12, 26, HIGH, 23, { top: '#2f5fa8', end: '#1c3a70', front: '#24508a' });                      // the notebook's cover, and its pages
+    top(2.7, 10.6, 12.7, 25.3, 23, PAPER); top(11.4, 19.3, 12.7, 25.3, 23, PAPER);
+    for (let u = 13; u < 25; u += 2) top(10.4, 11.6, u, u + 0.9, 23, GRAY);                                     // the spiral
+    for (let u = 14; u < 25; u += 2) top(3.5, u % 4 ? 9.5 : 7.5, u, u + 0.6, 23, INK);
+    top(12.5, 18.3, 14, 19, 23, '#a8d0f0'); top(12.5, 18.3, 18, 19, 23, GREEN); top(14, 15.5, 16, 18, 23, RED); for (let u = 21; u < 25; u += 2) top(12.5, 18, u, u + 0.6, 23, INK);      // how it should look
+    block(16.5, 17.5, 20, 26, 23, 24, { top: '#ffcf5a', end: '#b8862e', front: '#e87a8a' });                    // a pencil
+  }
 
   function build(x, y, dir, art, blink) {            // dir: 1 faces +y, 0 faces +x
     return solid(x, y, 2, 2, TALL, g => {
@@ -28,6 +49,7 @@ const Desk = (() => {
           for (const j of [4, 10, 16]) { r(p, LIGHT, 21, j, 10, 5); r(p, WOOD, 22, j + 1, 9, 4); r(p, '#f0d070', 25, j + 2, 3, 1); }
         },
       });
+      if (art.paper) { papers(front, top, block); return; }
       block(2, 20, 2, 18, HIGH, 28, { top: PALE, end: SHADE, front(p, w, h) { r(p, BEIGE, 0, 0, w, h); r(p, SHADE, 0, h - 1, w, 1); for (const i of [2, 9]) { r(p, '#3a3630', i, 2, 6, 2); r(p, blink ? '#ff5040' : '#7a2a20', i + 5, 3, 1, 1); } } });
       block(2, 20, 4, 16, 28, 44, {
         top: PALE, end: (p, w, h) => { r(p, SHADE, 0, 0, w, h); for (let j = 3; j < 10; j += 2) r(p, GRAY, 3, j, w - 6, 1); },

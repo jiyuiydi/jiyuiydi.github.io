@@ -1,9 +1,12 @@
 'use strict';
-// Where the player lives, in whichever house that is (cast.js). They're much the same inside, but someone's story can add to it, see AtHome: a living room, with the calendar that sets the year, and a bedroom, with a PC, a journal, and a shelf for mementos.
+// Where the player lives, in whichever house that is (cast.js). They're much the same inside, but someone's story can add to it, see AtHome: a living room, with the calendar that sets the year, and a bedroom, with their own game on a PC, a journal, a shelf for mementos, and a magazine for as long as they're a child.
 // The place over the arcade shares some of the furniture: Furniture has what it needs (places/loft.js).
 //
 //   AtHome[id] = { facts(w), room(facts) }   what's different in the living room of that one of the cast. facts: plain data out of the world, for Place().
 //     room -> { solids, things, moving(time)?, arrive(place)?, tv: things in place of watching static, or null, wait?(): why the calendar and going out have to wait }
+//     read?(place), sleep?(place)   optional: after reading the magazine in the bedroom, and what the bed does. sleep -> false: the usual, see sleep()
+//     street?(place)   optional: they've come out on the residential street, from home or from the main street (places/town.js)
+//     paper?()   is their own game still in a notebook, because there's no PC in the bedroom?
 // Whoever isn't in it meets GOAT in the bedroom.
 const AtHome = {}, Furniture = {};
 (() => {
@@ -12,6 +15,15 @@ const AtHome = {}, Furniture = {};
   const BW = 9, BD = 8;                              // the bedroom. you come in from the right
   const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); }, WOOD = { top: '#bc8450', x: '#6a4024', y: '#a06a3c' };
   const say = text => place => place.say(text), missing = () => !Goat.met && 'I FEEL LIKE I\'M MISSING SOMETHING.', boxed = () => !Goat.met && !AtHome[Save.me];      // boxed: GOAT is still in the box on the desk
+
+  // The bed goes to the next big change in town, and the paper says what it was
+  function sleep(place) {
+    const own = AtHome[Save.me], from = Today.year, next = Today.next;
+    if (own && own.sleep && own.sleep(place)) return;
+    if (missing()) place.say(missing());
+    else if (!next) place.say('NOT TIRED. AND NOBODY KNOWS WHAT COMES AFTER THIS.');
+    else Story.night(() => { Today.year = next; place.enter(3, 1, 1); Newspaper.since(from); }, next - from === 1 ? 'A YEAR LATER' : next - from + ' YEARS LATER');
+  }
 
   function shell(g, w, d, paper, trim) {             // walls, and the edge of the floor
     faceY(g, 0, w, 0, 0, WALL, paper);
@@ -28,8 +40,8 @@ const AtHome = {}, Furniture = {};
   // ---- the calendar ----
   function openCalendar() {
     const PW = 196, PH = 112, buttons = [[-10, 10], [-1, 36], [1, 138], [10, 164]].map(([by, x]) => ({ by, x, y: 46, w: 22, h: 24 }));
-    let corner = null, held = 0, pressed = null;
-    const leave = () => { Sound.tone(500, 250, 0.1, 0.04); Engine.pop(); };
+    const from = Today.year; let corner = null, held = 0, pressed = null;
+    const leave = () => { Sound.tone(500, 250, 0.1, 0.04); Engine.pop(); Newspaper.since(from); };      // going forward, there's all the news from in between
     const turn = by => { const was = Today.year; Today.year += by; if (Today.year !== was) Sound.hiss(0.05, 0.03); };
     const again = (before, now) => before === 0 || now > 0.4 && Math.floor(before / 0.07) !== Math.floor(now / 0.07);
     Sound.tone(420, 840, 0.12, 0.04);
@@ -180,6 +192,10 @@ const AtHome = {}, Furniture = {};
     x: PC_X, y: 0, dir: 1, desk: mine, look: () => 'THIS IS YOUR PROJECT: YOUR VERY OWN GAME. SO FAR IT HAS A NAME, "UNTITLED." EARN PIXELS TO MAKE PROGRESS ON YOUR PROJECT.',
     box: place => { if (boxed()) place.meetGoat(PC_X + 1.55, 0.4, 24); else place.say(Goat.met ? mine.about : 'AN EMPTY BOX. IT IS WAITING FOR SOMETHING.'); },
   }]);
+  const notebook = Stations('bedroom', [{
+    x: PC_X, y: 0, dir: 1, desk: { ...mine, paper: true }, look: () => 'THIS IS YOUR PROJECT: YOUR VERY OWN GAME, ALL IN A NOTEBOOK. SO FAR IT HAS A NAME, "UNTITLED." EARN PIXELS TO MAKE PROGRESS ON YOUR PROJECT.',
+    box: say('MAPS, MONSTERS, AND RULES, ON EVERY PIECE OF PAPER YOU COULD FIND. IT ALL GOES IN THE GAME.'),
+  }]);
   // Something is in that box. Until GOAT is out, it gives two little jumps now and then
   const restless = time => {
     const t = time % 3, up = !boxed() || t > 0.5 ? 0 : Math.round(Math.abs(Math.sin(t * Math.PI * 4)) * 3), a = PC_X + 1.25, b = PC_X + 1.875;
@@ -198,16 +214,21 @@ const AtHome = {}, Furniture = {};
   } };
   const lookAtShelf = place => { if (Inventory.any()) Inventory.open(); else place.say('A SHELF FOR MEMENTOS. NOTHING ON IT BUT DUST. SOME GAMES HAVE THINGS TO KEEP.'); };
 
-  Places.bedroom = Place({
+  const MAG = [4, 5], magazine = solid(...MAG, 1, 1, 6, g => Magazine.draw(g, ...MAG));      // on the rug
+  Places.bedroom = Place(({ paper, child }) => {
+    const desk = paper ? notebook : pc;
+    return {
     w: BW, d: BD, pad: 1, back: '#17131c', still: true, indoors: true, ground: bedGround,
-    solids: [bed, night, ...pc.solids, shelf], moving: restless,
+    solids: [bed, night, ...desk.solids, shelf, ...(child ? [magazine] : [])], moving: restless,
     things: [
-      ...pc.things,
+      ...desk.things,
       ...[3, 4].map(x => ({ x, y: 0, dir: 3, top: 44, label: 'JOURNAL', act: () => Journal.open() })),
       ...[SHELF_Y, SHELF_Y + 1].map(y => ({ x: 0, y, dir: 2, label: 'SHELF', act: lookAtShelf })),
-      ...[1, 2].map(x => ({ x, y: 2, label: 'SLEEP', top: 40, act: say('NOT TIRED. THERE ARE GAMES TO PLAY.') })),
+      ...[[1, 2], [2, 2], [2, 1], [1, 1]].map(([x, y]) => ({ x, y, label: 'SLEEP', top: 40, act: sleep })),
+      ...(child ? [{ x: MAG[0], y: MAG[1], label: 'READ', top: 24, act: place => Magazine.open(() => { const own = AtHome[Save.me]; if (own && own.read) own.read(place); }) }] : []),
     ],
     exits: [{ x: BW, y: BED_Y, dir: 0, to: 'home', at: [0, BED_Y, 0], unless: () => boxed() && missing() }],
-  });
-  Object.assign(Furniture, { shell, outside, calendarAt, openCalendar, bedIn, night, shelf, lookAtShelf, SHELF_Y, mine, missing });
+    };
+  }, () => { const own = AtHome[Today.world.me]; return { paper: !!(own && own.paper && own.paper()), child: !Today.grown() }; });
+  Object.assign(Furniture, { sleep, shell, outside, calendarAt, openCalendar, bedIn, night, shelf, lookAtShelf, SHELF_Y, mine, missing });
 })();
