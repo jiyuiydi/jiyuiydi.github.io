@@ -9,8 +9,9 @@
   let lights = false, steady = 0;                    // steady: when the tubes stop flickering
 
   // Where the machines stand, see stations.js. There are two empty tiles between them, for the crowds.
+  // They fill up in this order. The spot in the middle of the left wall comes after the other walls, since it's the first thing you see from the door.
   // The last four are a row in the middle of the floor. It's toward the lower left, to leave room behind it and on the way in
-  const CABINETS = [[3, 0, 1], [6, 0, 1], [9, 0, 1], [12, 0, 1], [0, 4, 0], [0, 7, 0], [0, 10, 0], [5, 6, 1], [6, 6, 1], [7, 6, 1], [8, 6, 1]].map(([x, y, dir]) => ({ x, y, dir })), DESKS = [{ x: 7, y: 0, dir: 1 }, { x: 0, y: 4, dir: 0 }];
+  const CABINETS = [[3, 0, 1], [6, 0, 1], [9, 0, 1], [12, 0, 1], [0, 4, 0], [0, 10, 0], [0, 7, 0], [5, 6, 1], [6, 6, 1], [7, 6, 1], [8, 6, 1]].map(([x, y, dir]) => ({ x, y, dir })), DESKS = [{ x: 7, y: 0, dir: 1 }, { x: 0, y: 4, dir: 0 }];
 
   function ground(g) {
     for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) {

@@ -92,7 +92,7 @@ const Newspaper = (() => {
       text: 'PAY ONCE AT THE DOOR AND PLAY ALL DAY. PARENTS SHOW THEIR KIDS HOW IT WAS. THE KIDS ARE ALREADY BETTER AT IT.',
       photo(g, w, h) {
         room(g, w, h, '#b0a8b8', '#6a6478');
-        ['breadline', 'manga-man', 'vague', 'start-crap'].forEach((id, i) => cabinet(g, Games[id], 42 + i * 21, 3));
+        ['breadline', 'manga-man', 'vague', 'pie-guy'].forEach((id, i) => cabinet(g, Games[id], 42 + i * 21, 3));
         who(g, adults[0], 22, 64, 0, 'cheer'); who(g, kids[1], 136, 64, 2, 'cheer'); who(g, adults[1], 154, 62, 2);
       },
     },

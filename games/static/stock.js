@@ -5,10 +5,10 @@
 //                                         off: they're unplugged, and there's only something to say about them, but you can still guess what they remind you of
 // Those without a game yet do have high scores: scores is [badge color, the top one, whose it is if not the usual kid's]
 const Stock = {
-  'start-crap': { name: 'START CRAP', game: 'start-crap' },
   'manga-man': { name: 'MANGA MAN', game: 'manga-man' },
   vague: { name: 'VAGUE', game: 'vague' },
   breadline: { name: 'BREADLINE', game: 'breadline' },
+  'pie-guy': { name: 'PIE-GUY', game: 'pie-guy' },
   'pavement-puncher': { name: 'PAVEMENT PUNCHER', game: 'pavement-puncher' },
   'pavement-puncher-2': { name: 'PAVEMENT PUNCHER', game: 'pavement-puncher' },
   'pavement-puncher-3': { name: 'PAVEMENT PUNCHER', game: 'pavement-puncher' },

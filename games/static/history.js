@@ -43,24 +43,24 @@ const History = (() => {
 
   const comesWith = (id, game, since) => w => { const console = w.cast[id].machine, it = id + ' ' + game; w.cartridges[it] = { game, console, owner: id, since }; lay(w, it, 'console', id); };      // and there was a game in it. since: the year that came out
 
-  // The machines, by their ids in stock.js. For now these are all here from the start, whatever year their real games are from
-  const CABINETS = ['start-crap', 'manga-man', 'vague', 'breadline', 'orange', 'teal', 'yellow'], PCS = ['vague-pc', 'start-crap-pc'];
+  // The machines, by their ids in stock.js. These are all here from the start for now, whatever year their real games are from. LATER ones come in when theirs did
+  const CABINETS = ['manga-man', 'orange', 'breadline', 'teal', 'vague', 'yellow'], PCS = ['vague-pc', 'start-crap-pc'], LATER = ['pie-guy'];
 
   const CHANGES = [
     [1970, 'pinball and other machines, from before video games', build('arcade', 'arcade', 'PENNY/ARCADE'), arrive(CABINETS, 'arcade'), arrive(PCS, 'backRoom'), build('gameStore', 'empty shop', 'FOR/RENT')],
     [1970, 'pockets have holes', drop('bed', 'bedroom', 0, 1), drop('home', 'residential', 18, 10), drop('main', 'mainStreet', 12, 26), drop('arcade', 'arcade', 14, 11), drop('warehouse', 'warehouse', 0, 9)],
     [1971, 'Computer Space, the first arcade video game that was sold', rename('arcade', 'VIDEO/ARCADE')],
-    [1980, 'Pac-Man. everyone knows what an arcade is now', rename('arcade', 'ARCADE')],
+    [1980, 'Pac-Man. everyone knows what an arcade is now', rename('arcade', 'ARCADE'), arrive(LATER, 'arcade')],
     [1980, 'the Atari has Space Invaders, and everyone wants one at home', become('gameStore', 'game store', 'VIDEO/GAMES'), stocks('gameStore', 'safari')],
     [1983, 'far too many games, and nobody can send them back', stocks('gameStore', 'bargains')],
-    [1984, 'after the crash of 1983', move(CABINETS, 'arcade', 'warehouse'), move(PCS, 'backRoom', 'warehouse'), become('arcade', 'clothing store', 'CLOTHING/STORE'), become('gameStore', 'empty shop', 'FOR/RENT')],
+    [1984, 'after the crash of 1983', move([...CABINETS, ...LATER], 'arcade', 'warehouse'), move(PCS, 'backRoom', 'warehouse'), become('arcade', 'clothing store', 'CLOTHING/STORE'), become('gameStore', 'empty shop', 'FOR/RENT')],
     [1986, 'the NES is in stores all over America, and nobody calls it a video game', become('gameStore', 'game store', 'HOME/SYSTEMS'), stocks('gameStore', 'systems')],      // the sign is careful too
     [1986, 'a game machine comes home to GLN. nobody there knew that the games are sold separately', brings('gln', 'master-plan')],
     [1986, 'RAT gets the other kind, and from now on every game for it', brings('rat', 'allin'), collects('rat', 'allin')],
     [1987, 'Castlevania comes to America', release('castle-vacancy', 'allin', 'ZOE', 'PIP', 'SAL')],
     [1989, 'CKH\'s dad finds his old Safari in the garage', gets('ckh', 'safari')],
     [1991, 'friends of the family were going to throw out their broken NES, and CKH\'s dad brings it home', brings('ckh', 'allin'), comesWith('ckh', 'castle-vacancy', 1987)],
-    [1991, 'KOF has bought the machines, and opens again. Street Fighter II brings the crowds back', become('arcade', 'arcade', 'SUPER/ARCADE'), owns('arcade', 'kof'), move(CABINETS, 'warehouse', 'arcade'), arrive(['pavement-puncher', 'pavement-puncher-2', 'pavement-puncher-3', 'pavement-puncher-4'], 'arcade'), move(PCS, 'warehouse', 'backRoom'), become('gameStore', 'empty shop', 'FOR/RENT')],
+    [1991, 'KOF has bought the machines, and opens again. Street Fighter II brings the crowds back', become('arcade', 'arcade', 'SUPER/ARCADE'), owns('arcade', 'kof'), move([...CABINETS, ...LATER], 'warehouse', 'arcade'), arrive(['pavement-puncher', 'pavement-puncher-2', 'pavement-puncher-3', 'pavement-puncher-4'], 'arcade'), move(PCS, 'warehouse', 'backRoom'), become('gameStore', 'empty shop', 'FOR/RENT')],
     [1994, 'the first ones open', rename('arcade', 'INTERNET/CAFE')],
     [1999, 'StarCraft and Counter-Strike, on a row of PCs', rename('arcade', 'LAN/CENTER')],
     [2008, 'everyone has fast internet at home', rename('arcade', 'FOR/RENT'), owns('arcade', null)],
