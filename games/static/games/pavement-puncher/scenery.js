@@ -1,9 +1,9 @@
 'use strict';
 // Pavement Puncher: the road and what's under it, everything that drives on it, the town behind it, and the road's own face.
-//   PavementPuncher.scenery = { town(g, time, joy), road(g, tiles, under, time), traffic(g, car, y, time), face(g, x, y, mood, time), roller(g, x, y, time), kid(g, x, y, n, time, up) }
+//   PavementPuncher.scenery = { town(g, time, joy), road(g, tiles, under, time), traffic(g, car, y, time), cone(g, x, y, t), ball(g, car, y, by, time), face(g, x, y, mood, time), roller(g, x, y, time), kid(g, x, y, n, time, up) }
 //   tiles[lane][col]: 2 is whole, 1 is cracked, 0 is gone. under: 'grass' or 'beach'
 (() => {
-  const { COLS, LANES, T, LEFT, TOP, KINDS, noise } = PavementPuncher, W = 256;
+  const { COLS, LANES, T, LEFT, TOP, KINDS, ballX, noise } = PavementPuncher, W = 256;
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
   const disc = (g, c, x, y, a, b = a) => { for (let j = -Math.floor(b); j <= b; j++) { const k = Math.round(a * Math.sqrt(1 - (j / (b + 0.5)) ** 2)); r(g, c, x - k, y + j, k * 2 + 1, 1); } };
 
@@ -78,6 +78,21 @@
     const wheel = u => { b('#16141e', u, 6, 6, 6); b(roll ? '#8a8c98' : '#b8bac8', u + 2, 4, 2, 2); };
     if (kind === 'bike') {
       wheel(0); wheel(9); b(body, 3, 8, 9, 3); b(dark, 3, 6, 6, 1); b('#d8d8e0', 11, 11, 1, 5); b('#2a2848', 5, 11, 4, 3); b('#e8dcc0', 5, 16, 5, 6); b('#c0a888', 9, 14, 3, 2); b(body, 6, 20, 5, 5); b('#a8e0f0', 9, 19, 2, 2); b('#fff8c0', 13, 9, 2, 2);
+    } else if (kind === 'police') {                          // both hands on the wheel, all over the road
+      const on = Math.floor(time * 7) % 2;
+      b('#1a1824', 0, 11, long, 9); b('#f4f4fc', 1, 10, long - 2, 7); b('#22243a', 1, 10, 8, 6); b('#22243a', long - 9, 10, 8, 6); b('#1a1824', 7, 17, 16, 7); b('#f4f4fc', 8, 16, 14, 2); b('#a8e0f0', 9, 14, 5, 4); b('#a8e0f0', 15, 14, 6, 4); b('#e8b838', 13, 8, 4, 3);
+      b('#1a1824', 10, 21, 10, 4); b(on ? '#ff3848' : '#7a1c28', 11, 20, 4, 3); b(on ? '#24408a' : '#58a0ff', 15, 20, 4, 3); b(on ? 'rgba(255,60,80,.3)' : 'rgba(90,160,255,.3)', on ? 5 : 13, 26, 12, 9); b('#fff8c0', long - 3, 9, 2, 2); b('#ff5040', 1, 9, 1, 2); wheel(3); wheel(21);
+    } else if (kind === 'cones') {                           // it isn't tied down
+      b('#1a1824', 0, 12, 31, 7); b('#e8a030', 1, 11, 29, 4); b('#a86818', 1, 8, 29, 1); for (let i = 0; i < 4; i++) if (i < 2 + (car.load || 0)) { const u = 3 + i * 7, j = roll && i % 2; b('#1a1824', u, 24 + j, 6, 12); b('#ff7a20', u + 1, 17 + j, 4, 5); b('#ffffff', u + 1, 19 + j, 4, 1); b('#ff7a20', u + 2, 23 + j, 2, 6); }
+      b('#1a1824', 30, 21, 14, 17); b('#e8a030', 31, 20, 12, 14); b('#a8e0f0', 36, 18, 6, 6); b('#ff7a20', 33, 23, 5, 2); b('#fff8c0', 41, 8, 2, 2); b('#ffffff', 0, 9, 1, 2); wheel(5); wheel(33);
+    } else if (kind === 'crane') {                           // the wide load. its ball is in ball()
+      const hurt = car.sore > 0 && time % 0.12 < 0.06, Y = hurt ? '#ffffff' : '#f0b030', S = hurt ? '#ffffff' : '#b87818';
+      b('#1a1824', 0, 13, long, 9); b('#5a5c6a', 1, 12, long - 2, 5); for (let u = 2; u < long - 4; u += 8) { b('#ffd040', u, 11, 4, 3); b('#1a1824', u + 4, 11, 4, 3); }      // stripes
+      b('#1a1824', 3, 36, 27, 25); b(Y, 4, 35, 25, 21); b(S, 4, 19, 25, 5); b('#1a1824', 15, 32, 13, 11); b('#a8e0f0', 16, 31, 11, 9); b('#ffffff', 17, 31, 2, 9); b('#e0a878', 20, 28, 5, 6); b('#ff7a20', 19, 31, 7, 3);      // the driver has a hard hat
+      b('#1a1824', 5, 40, 6, 5); b('#8a8c98', 6, 39, 4, 4); b('#1a1824', 42, 24, 13, 13); b(Y, 43, 23, 11, 11); b('#a8e0f0', 47, 22, 6, 6); b('#fff8c0', 53, 11, 2, 3); b('#1a1824', 32, 24, 9, 12); b('#ffffff', 33, 23, 7, 8); Font.draw(g, 'W', x + d * (36.5 - long / 2) + 0.5, y - 21 - lift, '#c02830', 1, 0.5);
+      wheel(3); wheel(13); wheel(33); wheel(46);
+      if (car.turned) for (let i = 0; i < 34; i++) b(i % 6 < 3 ? Y : S, 10 + i * 0.5, 38 + i, 5, 2);
+      for (let i = 0; i < car.health; i++) { b('#1a1824', 6 + i * 7, 46, 6, 6); b('#ff4858', 7 + i * 7, 45, 4, 4); }
     } else if (kind === 'truck') {                           // ice cream. it doesn't stop for a punch
       b('#1a1824', 0, 22, 32, 20); b('#fff4f8', 1, 21, 30, 17); b('#ff9ac8', 1, 9, 30, 5); b('#1a1824', 6, 19, 16, 8); b('#a8e0f0', 7, 18, 14, 6); b('#ff9ac8', 5, 20, 18, 2); b('#ffffff', 8, 20, 3, 2); b('#ffffff', 14, 20, 3, 2);
       b('#1a1824', 31, 17, 13, 15); b('#ff9ac8', 32, 16, 11, 13); b('#a8e0f0', 36, 15, 6, 5); b('#fff8c0', 41, 7, 3, 2); b('#e0a050', 25, 25, 3, 4); b('#fff0f8', 24, 29, 5, 4); b('#e84838', 26, 31, 2, 2); wheel(5); wheel(33);
@@ -85,6 +100,19 @@
       b('#1a1824', 0, 10, long, 8); b(body, 1, 9, long - 2, 6); b(dark, 1, 5, long - 2, 2); b('#1a1824', 6, 15, 15, 6); b(body, 7, 14, 13, 2); b('#a8e0f0', 8, 12, 5, 4); b('#a8e0f0', 14, 12, 5, 4); b('#ffffff', 10, 12, 1, 4); b('#fff8c0', long - 3, 8, 2, 2); b('#ff5040', 1, 8, 1, 2); wheel(3); wheel(19);
     }
     if (!car.turned && Math.floor(time * 8) % 2) b('rgba(255,248,192,.35)', long, 8, 6, 4);
+  }
+  function cone(g, x, y, t) {                                // x, y: the middle of its foot. t: how long since it fell off
+    const up = t < 0.35 ? Math.abs(Math.cos(t / 0.35 * Math.PI * 1.5)) * 14 * (1 - t / 0.35) + (0.35 - t) * 26 : 0; y = Math.round(y - up);
+    r(g, 'rgba(16,12,30,.4)', x - 8, y + up, 17, 3); r(g, '#1a1824', x - 8, y - 4, 17, 6); r(g, '#ff7a20', x - 7, y - 3, 15, 4); r(g, '#c04a10', x - 7, y, 15, 1);
+    for (let j = 0; j < 16; j++) { const w = Math.max(1, Math.round(5.5 - j * 0.32)); r(g, '#1a1824', x - w - 1, y - 4 - j, w * 2 + 3, 1); r(g, j > 4 && j < 8 || j > 11 && j < 14 ? '#ffffff' : '#ff7a20', x - w, y - 4 - j, w * 2 + 1, 1); r(g, 'rgba(120,30,0,.3)', x + w - 1, y - 4 - j, 2, 1); }
+    r(g, '#1a1824', x - 1, y - 22, 3, 3); r(g, '#ffe0c0', x, y - 21, 1, 2);
+  }
+  // The crane's arm and its ball. y: the road under the truck, by: the road under the ball, which leans out over the other lanes
+  function ball(g, car, y, by, time) {
+    const d = car.dir, bx = ballX(car), tx = bx, ty = y - 84, out = by - y, high = 13 + Math.abs(out) * 0.22 + (car.knocked > 0 ? Math.sin(car.knocked / 0.9 * Math.PI) * 26 : 0), px = bx + (car.knocked > 0 ? d * -Math.sin(car.knocked / 0.9 * Math.PI) * 24 : 0), Y = '#f0b030', S = '#b87818';
+    const sx = car.x - d * 12, sy = y - 34; for (let i = 0; i <= 40; i++) { const u = sx + (tx - sx) * i / 40, v = sy + (ty - sy) * i / 40; r(g, '#1a1824', u - 4, v - 3, 9, 7); } for (let i = 0; i <= 40; i++) { const u = sx + (tx - sx) * i / 40, v = sy + (ty - sy) * i / 40; r(g, i % 5 < 2 ? S : Y, u - 3, v - 2, 7, 5); r(g, '#ffe080', u - 3, v - 2, 7, 1); }
+    disc(g, 'rgba(16,12,30,.45)', px, by, 12, 4); const cy = by - high; for (let i = 0; i < 12; i++) { const u = tx + (px - tx) * i / 12, v = ty + (cy - 10 - ty) * i / 12; r(g, '#1a1824', u - 1, v, 3, 5); r(g, i % 2 ? '#8a8c98' : '#c8cad8', u, v, 1, 4); }
+    const white = car.sore > 0 && time % 0.12 < 0.06; disc(g, '#1a1824', px, cy, 12); disc(g, white ? '#ffffff' : '#4a4c5c', px, cy, 11); disc(g, white ? '#ffffff' : '#686a7c', px - 2, cy - 2, 8); disc(g, '#9a9cb0', px - 4, cy - 5, 3); r(g, '#ffffff', px - 5, cy - 7, 2, 2); r(g, '#1a1824', px - 3, cy - 14, 7, 4);
   }
   function roller(g, x, y, time) {                           // the road crew's
     r(g, '#1a1824', x - 20, y - 26, 34, 20); r(g, '#f0b030', x - 19, y - 25, 32, 14); r(g, '#1a1824', x - 16, y - 42, 20, 18); r(g, '#f0b030', x - 17, y - 43, 22, 3); r(g, '#a8e0f0', x - 14, y - 39, 16, 13);
@@ -111,5 +139,5 @@
     const M = x + wob(66), open = mood === 'hurt' ? 7 : 15; r(g, '#1a1824', M - 25, y - 37, 50, open + 4);
     for (let i = 0; i < 6; i++) r(g, i % 3 === 1 && mood === 'hurt' ? '#1a1824' : '#f4f4f8', M - 23 + i * 8, y - 35, 6, open); r(g, '#b8b8c4', M - 23, y - 36 + open, 46, 1);
   }
-  PavementPuncher.scenery = { town, road, traffic, face, roller, kid };
+  PavementPuncher.scenery = { town, road, traffic, cone, ball, face, roller, kid };
 })();

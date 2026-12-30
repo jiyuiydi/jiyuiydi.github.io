@@ -42,10 +42,11 @@
     box(g, 1.1, 7.05, 1.9, 9.95, 0, 20, { top: '#ffffff', x: '#3a4a90', y: '#24306a' });
     box(g, 1.25, 7.35, 1.75, 7.95, 20, 31, { top: '#c8c4d0', y: '#7a7688', x(p, w, h) { r(p, '#a8a4b4', 0, 0, w, h); r(p, '#48e060', 2, 2, w - 4, 3); for (let j = 6; j < h - 1; j += 2) for (let i = 2; i < w - 2; i += 2) r(p, '#f4f1e4', i, j, 1, 1); } });
   });
-  const clerk = Object.assign(Object.create(Mannequin.adults[3]), { cache: {}, badges: [], shirt: ['#8a2f2a', '#d8483c', '#ff8a7a'], pants: ['#1c2750', '#2f3f78', '#5468a8'] });
+  const clerk = Object.assign(Object.create(Mannequin.adults[3]), { cache: {}, badges: [], initials: 'ROY', shirt: ['#8a2f2a', '#d8483c', '#ff8a7a'], pants: ['#1c2750', '#2f3f78', '#5468a8'] });
   const behind = { x0: 0, y0: 7, x1: 1, y1: 10, draw(g) { const [x, y] = at(0.5, 8.5).map(Math.round); Mannequin.draw(g, clerk, x, y, 0, 'stand'); } };
   const LINES = ['"EVERYTHING IS 800 QUARTERS. BRING A WAGON."', '"GAMES? NO, THOSE ARE SOLD SEPARATELY. SOMEWHERE ELSE."', '"THE MASTER PLAN IS VERY POPULAR. WE SOLD ONE."', '"YOU BREAK IT, YOU BUY IT. PLEASE BREAK IT."'];
   let asked = 0;
+  const ROY = { x: 0, y: 8, look: clerk, adult: true, greet: () => LINES[asked++ % LINES.length].slice(1, -1), story: ['I SOLD VACUUM CLEANERS. ONE DAY A KID ASKED IF THEY COME WITH GAMES.', 'I THOUGHT, "NO. BUT THEY SHOULD."'] };
 
   function ground(g) {
     for (let x = 0; x < W; x++) for (let y = 0; y < D; y++) flat(g, x, y, x + 1, y + 1, 0, (x + y) % 2 ? '#e4e6ee' : '#c4c8d8');
@@ -66,9 +67,10 @@
       ...[7, 8, 9, 10].map(x => ({ x, y: 0, dir: 3, top: 70, label: 'BUY', act: buy('A MASTER PLAN') })), ...[7, 8, 9].map(x => ({ x, y: 5, top: 54, label: 'LOOK', act: say('A STACK OF MASTER PLANS. EVERY BOX SAYS "GAMES SOLD SEPARATELY," VERY SMALL, ON THE BOTTOM.') })),
       { x: 4, y: 5, top: 44, label: 'BUY', act: buy('A MASTER PLAN') },
       ...[3, 4].map(y => ({ x: 0, y, dir: 2, top: 60, label: 'READ', act: () => Magazine.open() })),
-      ...[7, 8, 9].map(y => ({ x: 1, y, dir: 2, top: 60, label: 'ASK', act: place => place.say(LINES[asked++ % LINES.length]) })),
+      ...[7, 8, 9].map(y => ({ x: 1, y, dir: 2, top: 60, label: 'TALK', act: place => place.talkTo(ROY) })),
     ],
     exits: [{ x: W, y: EXIT_Y, dir: 0, to: 'mainStreet', at: [4, 10, 0] }],
+    staff: [ROY],
     browse: [[1, 2, 3], [4, 2, 3], [7, 1, 3], [9, 1, 3], [10, 1, 3], [4, 6, 3], [5, 5, 2], [8, 6, 3], [9, 6, 3], [1, 3, 2], [2, 8, 2]],
   });
 })();

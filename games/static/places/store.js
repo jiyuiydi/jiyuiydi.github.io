@@ -8,7 +8,14 @@ const ClothingStore = (() => {
   // Two of those wooden figures that stores have. In this town nobody can tell the difference
   const figure = (base, shirt, pants) => Object.assign(Object.create(base), { cache: {}, badges: [], wood: ['#b8b0a4', '#e4ddd0', '#ffffff'], shirt, pants });
   const [tall, other] = [figure(Mannequin.adults[0], ['#a83270', '#f060a0', '#ffa8cc'], ['#1f7f86', '#38b8b8', '#98e8e0']), figure(Mannequin.adults[1], ['#b8862e', '#f0b83c', '#ffe08a'], ['#4a3a90', '#7a5ad8', '#b0a0f0'])];
-  const clerk = Object.assign(Object.create(Mannequin.adults[2]), { cache: {}, badges: [], shirt: ['#5a3a80', '#8a5ab8', '#b890e0'], pants: ['#22222c', '#3a3a48', '#5a5a6c'] });
+  const clerk = Object.assign(Object.create(Mannequin.adults[2]), { cache: {}, badges: [], initials: 'VAL', shirt: ['#5a3a80', '#8a5ab8', '#b890e0'], pants: ['#22222c', '#3a3a48', '#5a5a6c'] });
+  const VAL = {
+    x: 0, y: 9, look: clerk, adult: true, story: ['I USED TO PLAY RIGHT HERE. WHERE THE SOCKS ARE. THAT WAS MY SPOT.', 'SOMETIMES I FOLD A SHIRT, AND I THINK I HEAR IT.'],
+    greet() {
+      Today.did({ did: 'asked' });
+      return Today.world.you.knows.found ? 'YOU FOUND THE GAMES? I MISS THEM TOO. DON\'T TELL MY BOSS.' : 'LOOKING FOR THE GAMES? A TRUCK TOOK THEM ALL. TRY THE WAREHOUSE, JUST DOWN THE STREET.';
+    },
+  };
   const standing = (x, y, look, dir, pose, lift = 0) => ({ x0: x + 0.2, y0: y + 0.2, x1: x + 0.8, y1: y + 0.8, draw: g => { const [sx, sy] = at(x + 0.5, y + 0.5).map(Math.round); Mannequin.draw(g, look, sx, sy, dir, pose, lift); } });
 
   // A rail of clothes, two tiles long: dir 1 runs along x, 0 along y
@@ -48,10 +55,7 @@ const ClothingStore = (() => {
     const WORDS = ['IT HAS SHOULDER PADS. YOUR SHOULDERS ARE FINE WITHOUT.', 'LEG WARMERS. FOR LEGS, SO FAR.', 'THIS SHIRT IS SO BRIGHT IT COULD LIGHT THE ARCADE. IF THERE WAS ONE.', 'STONE WASHED JEANS. WHO WASHES STONES?', 'NOT ONE POCKET IS BIG ENOUGH FOR GOAT.'];
     const things = [
       ...spots.flatMap((s, n) => tiles(s).map(([x, y]) => ({ x, y, top: 54, label: 'LOOK', act: say(WORDS[n]) }))),
-      ...[8, 9, 10].map(y => ({ x: 1, y, dir: 2, top: 60, label: 'ASK', act(place) {
-        Today.did({ did: 'asked' });
-        place.say(Today.world.you.knows.found ? '"YOU FOUND THE GAMES? I MISS THEM TOO. DON\'T TELL MY BOSS."' : '"THE GAMES? A TRUCK TOOK THEM ALL. TRY THE WAREHOUSE, JUST DOWN THE STREET."');
-      } })),
+      ...[8, 9, 10].map(y => ({ x: 1, y, dir: 2, top: 60, label: 'TALK', act: place => place.talkTo(VAL) })),
       ...[11, 12].map(x => ({ x, y: -1, dir: 3, label: 'MIRROR', act: say('LOOKING GOOD.') })),
       ...[[2, 1], [9, 1]].map(([x, y]) => ({ x, y, label: 'LOOK', act: say('A WOODEN FIGURE IN NEW CLOTHES. YOU WAIT FOR IT TO SAY HELLO, JUST IN CASE.') })),
     ];
@@ -61,7 +65,7 @@ const ClothingStore = (() => {
     return {
       w: W, d: D, pad: 1, back: '#1a1018', still: true, indoors: true, ground,
       solids: [...racks, counter, ...dressed, { ...behind, x0: 0, y0: 8, x1: 1, y1: 11 }],
-      things, exits: [exit],
+      things, exits: [exit], staff: [VAL],
       browse: [...spots.flatMap(s => (s[2] ? [[s[0], s[1] + 1, 3], [s[0] + 1, s[1] + 1, 3]] : [[s[0] + 1, s[1], 2], [s[0] + 1, s[1] + 1, 2]])), [11, 0, 3], [12, 0, 3], [2, 9, 2]],
       arrive(place) {                                // only a shock to someone old enough to have known the arcade
         if (!Today.world.you.knows.gone && Today.knew()) { Today.did({ did: 'gone' }); place.shock('THE ARCADE IS GONE! WHERE ARE ALL THE GAMES?'); }

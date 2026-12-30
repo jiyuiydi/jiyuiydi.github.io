@@ -12,6 +12,7 @@
 AtHome.gln = (() => {
   const { at, flat, faceX, faceY, box, solid } = Iso, GAME = 'snail-mail', AT = 'living room ' + GAME, BOX = [8, 2], CHILD = 15;
   const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); }, knows = () => Today.world.you.knows, sent = () => Save.read('letters') || 0, solved = () => sent() > 0;      // solved: they've found the game
+  const borrowed = () => Cartridges.inside('gln');     // someone else's game, in the machine
   const heard = ({ you }) => !!(you.knows.told || you.goat), told = () => heard(Today.world);      // have the parents heard that there's no game?
 
   const got = ({ you }) => !!(you.knows.slept || you.knows.opened || you.goat), waiting = () => !!Today.world.you.has.console && !got(Today.world);      // got: is it there yet? waiting: it's 1986, and it isn't
@@ -114,12 +115,7 @@ AtHome.gln = (() => {
     if (manual) faceY(g, BX + 0.5, BX + 0.88, BY + 0.96, 0, 9, (p, w, h) => { r(p, '#23232e', 0, 0, w, h); r(p, '#d8483c', 1, 1, w - 2, 3); r(p, '#f4f1e4', 1, 6, w - 2, 1); });
   });
   const boxes = [emptied(false), emptied(true)];
-  const machine = solid(MX, 0, 1, 1, 24, g => {      // the game machine, on a milk crate, with a wire to the TV
-    const crate = (light, dark) => (p, w, h) => { r(p, light, 0, 0, w, h); for (let i = 2; i < w - 2; i += 4) { r(p, dark, i, 2, 2, 3); r(p, dark, i, 6, 2, 3); } };
-    box(g, MX + 0.16, 0.18, MX + 0.94, 0.82, 0, 10, { top: '#5a9ae0', x: crate('#2a5a9a', '#1a3a6a'), y: crate('#3f7cc4', '#24508a') });
-    const [x, y] = at(MX + 0.06, 0.4, 13).map(Math.round); for (let i = 0; i < 7; i++) r(g, '#101018', x - i, y + 2 - (i >> 1), 1, 1);
-    Consoles['master-plan'].draw(g, MX, 0, 10);
-  });
+  const machine = GamesAtHome.machine(borrowed);
   function open(place) {
     asked = 0; tried = false; missing = null; Today.did({ did: 'opened' }); Sound.hiss(0.5, 0.05);
     place.cheer('A MASTER PLAN! MY VERY OWN GAME MACHINE!');
@@ -150,7 +146,7 @@ AtHome.gln = (() => {
         solids: [...(!facts.box ? [] : [facts.opened ? boxes[+facts.manual] : present]), ...(facts.opened ? [machine] : []), ...(facts.child ? PARENTS.map(({ x, y, dir }, n) => ({ x0: x, y0: y, x1: x + 1, y1: y + 1, draw(g) { const [sx, sy] = at(x + 0.5, y + 0.5).map(Math.round); Mannequin.draw(g, lookOf(n), sx, sy, dir, pose(n)); } })) : [])],
         things: [
           ...(!facts.box ? [] : [facts.opened ? { x: BX, y: BY, top: 40, get label() { return knows().searched && told() ? 'MANUAL' : 'LOOK'; }, act: look } : { x: BX, y: BY, top: 50, label: 'OPEN', act: open }]),
-          ...(facts.opened ? [{ x: MX, y: 0, dir: 3, top: 44, get label() { return Cabinet.waiting(AT) ? 'RESUME' : 'PLAY'; }, get game() { return solved() ? GAME : undefined; }, act: place => play(place, facts) }] : []),
+          ...(facts.opened ? [{ x: MX, y: 0, dir: 3, top: 44, get label() { return Cabinet.waiting(GamesAtHome.seat()) ? 'RESUME' : 'PLAY'; }, get game() { return borrowed() ? Cartridges.get(borrowed()).game : solved() ? GAME : undefined; }, second: GamesAtHome.second, act: place => (borrowed() ? GamesAtHome.play(family(facts)) : play(place, facts)) }] : []),
           ...(facts.child ? PARENTS.map(({ x, y }) => ({ x, y, label: 'ASK', act: ask })) : []),
         ],
         tv: facts.opened ? [5, 6].map(x => ({ x, y: 0, dir: 3, label: 'WATCH', act: place => place.say('JUST STATIC. IT NEEDS SOMETHING TO SHOW. THE MASTER PLAN IS PLUGGED IN, RIGHT BESIDE IT.') })) : null,

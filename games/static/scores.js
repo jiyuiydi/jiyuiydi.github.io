@@ -8,6 +8,7 @@
 //                                 and the crowd (cabinet.js) cheers at every place it gains, the higher the louder
 //   Scores.draw(g, id)            just the table, on a 256 x 224 screen
 //   Scores.best(id)               the top one, { score, look }. the name is look.initials
+//   Scores.of(id, initials)       the score of anyone in town but the player, or undefined
 //   Scores.words(result)          the news about it, for someone who left without seeing the table
 //   Scores.luck(text)             0 to 1, always the same for the same text
 //   Scores.title(id), Scores.rank(id, score)    what the game is called, and what place a score of yours would have among everyone else's
@@ -128,5 +129,6 @@ const Scores = (() => {
     return page;
   }
   Today.watch(award);
-  return { register, submit, screen, draw, best, words, luck, title: id => (games[id] ? games[id].title : id), rank: (id, score) => 1 + (games[id] ? theirs(id).filter(t => t.score >= score).length : 0) };
+  const of = (id, initials) => games[id] && (games[id].theirs.find(t => t.look.initials === initials) || {}).score;
+  return { register, of, submit, screen, draw, best, words, luck, title: id => (games[id] ? games[id].title : id), rank: (id, score) => 1 + (games[id] ? theirs(id).filter(t => t.score >= score).length : 0) };
 })();

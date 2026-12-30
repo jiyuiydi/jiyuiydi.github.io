@@ -84,8 +84,8 @@
     const jab = p => t => play([[0, stand], [punch.hit * 0.55, P.cock, 'out'], [punch.hit, P[p], 'in'], [punch.hit + 0.07, P[p]], [punch.over, stand]], t);
     const actions = {
       stand: stay,
-      walk(t) {
-        const a = t * stride, foot = b => [Math.cos(b) * 13, Math.min(0, -Math.sin(b) * 8)];
+      walk(t) {                                              // a foot goes forward in the air and back on the ground. stride is speed / 8.3, so it does not slide
+        const a = t * stride, foot = b => [-Math.cos(b) * 13, Math.min(0, -Math.sin(b) * 8)];
         return { ...shift(stand, 2, Math.abs(Math.sin(a)) * 2 - 1, BODY), ff: foot(a), fb: foot(a + Math.PI) };
       },
       hop: t => shift({ ...stand, ff: [8, -3], fb: [-8, -5] }, 0, -Math.sin(clamp(t / 0.16, 0, 1) * Math.PI) * 9),
@@ -209,7 +209,7 @@
 
   PavementPuncher.giants = {
     twig: giant({
-      name: 'MASTER TWIG', is: 'A GIANT BONSAI. WE KNOW.', style: 'SHAOLIN', speed: 58, breath: 2, stride: 8, dress: twig, calls: 'HUNDRED YEAR ROOTS!',
+      name: 'MASTER TWIG', is: 'A GIANT BONSAI. WE KNOW.', style: 'SHAOLIN', speed: 58, breath: 2, stride: 7, dress: twig, calls: 'HUNDRED YEAR ROOTS!',
       about: ['MONKS TRAINED ON ITS TRUNK', 'FOR 500 YEARS. IT TOOK NOTES.'],
       moves: { punch: { hit: 0.13, over: 0.37 }, kick: { hit: 0.36, over: 0.74 }, special: { hit: 0.75, over: 1.35 } },
       stand: { hip: [0, -25], chest: [0, -47], head: [3, -62], hf: [28, -53], hb: [2, -37], ff: [19, 0], fb: [-19, 0] },
@@ -230,7 +230,7 @@
       },
     }),
     recess: giant({
-      name: 'RECESS', is: 'THREE KIDS DRIVE IT. MOSTLY.', style: 'KARATE, BY VIDEOTAPE', speed: 74, breath: 6, stride: 11, dress: recess, calls: 'FOUR SQUARE ROCKET!',
+      name: 'RECESS', is: 'THREE KIDS DRIVE IT. MOSTLY.', style: 'KARATE, BY VIDEOTAPE', speed: 74, breath: 6, stride: 9, dress: recess, calls: 'FOUR SQUARE ROCKET!',
       about: ['BUILT FROM A SCHOOL BUS', 'AND MOST OF A PLAYGROUND.'],
       moves: { punch: { hit: 0.1, over: 0.31 }, kick: { hit: 0.38, over: 0.72 }, special: { hit: 0.7, over: 1.45 } },
       stand: { hip: [0, -29], chest: [1, -51], head: [4, -76], hf: [30, -52], hb: [16, -44], ff: [14, 0], fb: [-14, 0] },

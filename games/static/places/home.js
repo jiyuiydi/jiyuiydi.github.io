@@ -6,7 +6,8 @@
 //     room -> { solids, things, moving(time)?, arrive(place)?, tv: things in place of watching static, or null, wait?(): why the calendar and going out have to wait }
 //     read?(place), sleep?(place)   optional: after reading the magazine in the bedroom, and what the bed does. sleep -> false: the usual, see sleep()
 //     paper?()   is their own game still in a notebook, because there's no PC in the bedroom?
-// Whoever isn't in it meets GOAT in the bedroom.
+// Whoever isn't in it, and gets a game machine, has it in the living room with their games (places/games-at-home.js).
+// They also meet GOAT in the bedroom.
 const AtHome = {}, Furniture = {};
 (() => {
   const { at, flat, faceX, faceY, box, solid } = Iso;
@@ -131,8 +132,8 @@ const AtHome = {}, Furniture = {};
     const [x, y] = at(2.2, 6.55, 18); r(g, '#4a80c0', x - 5, y - 4, 11, 3); r(g, '#4a80c0', x - 3, y - 1, 7, 2); r(g, '#f8f4e8', x - 4, y - 5, 9, 1); r(g, '#f0a030', x - 2, y - 5, 2, 1); r(g, '#f0a030', x + 2, y - 5, 2, 1);
   });
 
-  Places.home = Place(({ me, house, facts }) => {
-    const own = facts ? AtHome[me].room(facts) : {}, busy = () => own.wait && own.wait();
+  Places.home = Place(({ me, house, facts, games }) => {
+    const own = facts ? AtHome[me].room(facts) : games ? GamesAtHome.room(games) : {}, busy = () => own.wait && own.wait();
     return {
     w: W, d: D, pad: 1, back: '#17131c', still: true, indoors: true, ground: livingGround(house), left: to => (to === 'bedroom' ? '' : Cabinet.drop()),
     solids: [tv, sofa, lamp, table, ...(own.solids || [])], moving: time => [calendar, ...(own.moving ? own.moving(time) : [])], arrive: own.arrive,
@@ -145,7 +146,7 @@ const AtHome = {}, Furniture = {};
     };
   }, () => {
     const w = Today.world, { me } = w;
-    return { me, house: Houses[Cast[me].house || 0], facts: AtHome[me] ? AtHome[me].facts(w) : null };
+    return { me, house: Houses[Cast[me].house || 0], facts: AtHome[me] ? AtHome[me].facts(w) : null, games: AtHome[me] ? null : GamesAtHome.facts(w) };
   });
 
   // ---- the bedroom ----
@@ -211,7 +212,7 @@ const AtHome = {}, Furniture = {};
       Inventory.all().slice(0, 9).forEach((id, n) => Inventory.picture(p, id, 2 + n % 3 * 9, 7 + Math.floor(n / 3) * 16));
     });
   } };
-  const lookAtShelf = place => { if (Inventory.any()) Inventory.open(); else place.say('A SHELF FOR MEMENTOS. NOTHING ON IT BUT DUST. SOME GAMES HAVE THINGS TO KEEP.'); };
+  const lookAtShelf = place => { if (Inventory.any()) Inventory.open(true); else place.say('A SHELF FOR MEMENTOS. NOTHING ON IT BUT DUST. SOME GAMES HAVE THINGS TO KEEP.'); };
 
   const MAG = [4, 5], magazine = solid(...MAG, 1, 1, 6, g => Magazine.draw(g, ...MAG));      // on the rug
   Places.bedroom = Place(({ paper, child }) => {

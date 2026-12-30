@@ -14,6 +14,7 @@
 //   }
 // and its Scores.register(), and any Mementos it can give. When the player leaves the arcade or the studio, whatever the parts put in the space is
 // taken out again, which gives back the memory. What art.js put there stays. See load() and drop().
+// A game for a game machine at home also has its cartridge, see cartridges.js.
 //   start(crowd, keep, pay)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y) }
 //   tap      a finger on the screen, which has to do for everything
 //   point    optional, the mouse was clicked there. left is then the action button, and right is fire. false: that click was nothing to press for
@@ -27,7 +28,7 @@
 //                         higher it is, and people come to see: only a few from nearby at 0.3, some from out in the street at 0.6, and everyone at 1
 // The same game can be on more than one machine. Each has its own turn going.
 // Walking away only stops the clock: the game is kept as it was, and carries on when the player comes back. It's given up when they
-// leave the building, see drop(). It's never saved.
+// leave the building, or take the cartridge out, see drop(). It's never saved.
 // A cabinet takes a quarter per play, and a PC is free. The game calls pay(then) whenever a new play is about to begin, on either one, and begins it
 // in then(). That's right away on a PC. On a cabinet the coin slot comes up first (coin-slot.js), and until a quarter has gone in the game stands
 // still. It may never go in. Going on with a play after walking away is still the same one.
@@ -109,8 +110,9 @@ const Cabinet = (() => {
   }
 
   const waiting = at => { const it = kept.get(at); return !!it && (it.slot ? it.slot.paid : !!it.run.playing && it.run.playing()); };
-  // Give up every game, and let go of what they loaded. -> the news about their scores, if any
-  function drop() {
+  // Give up every game, and let go of what they loaded. -> the news about their scores, if any. at: only the one on that machine, and it stays loaded
+  function drop(at) {
+    if (at) { const it = kept.get(at); kept.delete(at); return it && it.run.leave && it.run.leave() || ''; }
     const news = [...kept.values()].map(it => it.run.leave && it.run.leave()).filter(Boolean).join(' ');
     kept.clear();
     Object.values(Games).forEach(unload);

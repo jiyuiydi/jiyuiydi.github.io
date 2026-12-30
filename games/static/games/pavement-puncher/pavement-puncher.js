@@ -38,11 +38,19 @@ Games['pavement-puncher'].start = (crowd, keep, pay = then => then()) => {
       if (d.any || d.car) { burst(x, y, d.kick || d.chain ? 30 : 20, d.chain ? '#5ff0e0' : GOLD); freeze = d.kick ? 0.09 : 0.045; if (d.kick) shake = 0.2; Sound.tone(d.kick ? 130 : 190, 50, d.kick ? 0.2 : 0.1, 0.09, 'triangle'); } else { rubble(x, y, 3, won ? ['#fbe8b0', '#d0ac64'] : ['#74c452', '#357a38'], 70); Sound.tone(110, 80, 0.06, 0.04, 'triangle'); }
     }
     if (what === 'trick') Sound.tone(620 * 1.25 ** d.chain, 930 * 1.25 ** d.chain, 0.09, 0.035);      // something happened. the game never says what
-    if (what === 'turned') { const { car, times } = d; burst(car.x, foot(car.lane) - 8, 22, '#ffffff'); words(times > 1 ? times + ' AT ONCE!' : pick(HONKS), car.x, foot(car.lane) - 26, times > 1 ? GOLD : '#ffffff'); Sound.tone(520, 390, 0.12, 0.04); Sound.tone(660, 490, 0.12, 0.03); if (times > 2) { crowd.victory(0.35); joy = 1; } }
+    if (what === 'turned') { const { car, times } = d; burst(car.x, foot(car.lane) - 8, 22, '#ffffff'); words(times > 1 ? times + ' AT ONCE!' : pick({ police: ['OFFICER! WRONG WAY!', 'BACKUP! I AM BACKING UP!'], crane: ['TOO WIDE ANYWAY!'], cones: ['MY CONES!'] }[car.kind] || HONKS), car.x, foot(car.lane) - 26, times > 1 ? GOLD : '#ffffff'); Sound.tone(520, 390, 0.12, 0.04); Sound.tone(660, 490, 0.12, 0.03); if (times > 2) { crowd.victory(0.35); joy = 1; } }
     if (what === 'clang') { words('CLANG!', d.car.x, foot(d.car.lane) - 32); Sound.tone(900, 700, 0.2, 0.03, 'triangle'); }
     if (what === 'ouch') { freeze = 0.12; shake = 0.35; flash = 0.12; burst(me.x, foot(me.lane) - 14, 30, '#ff7a5a'); Sound.tone(300, 70, 0.3, 0.08); Sound.hiss(0.2, 0.06); if (id === 'twig') for (let i = 0; i < 9; i++) bits.push({ x: me.x + Math.random() * 40 - 20, y: foot(me.lane), z: 70, vx: Math.random() * 80 - 40, vz: 30, size: 2, color: '#6cb850', leaf: true }); else rubble(me.x, foot(me.lane) - 20, 7, ['#f8bc28', '#b4bcc8', '#e84838']); }
     if (what === 'gather') { word = [giant().calls, 1.2]; freeze = 0.12; [220, 277, 330, 440].forEach((f, i) => Sound.tone(f, f * 2, 0.5 + i * 0.05, 0.03, 'sawtooth')); }
     if (what === 'special') { shake = 0.5; flash = 0.08; Sound.tone(120, 30, 0.7, 0.1); Sound.hiss(0.6, 0.08); }
+    if (what === 'curve') { word = [{ crane: 'WIDE LOAD!', police: 'POLICE!', cones: 'LOOSE LOAD!' }[d.kind], 1.6]; if (d.kind === 'crane') { crowd.tension(0.35); for (const n of [0, 1, 2]) setTimeout(() => Sound.tone(880, 880, 0.22, 0.035), n * 420); } else Sound.tone(520, 390, 0.4, 0.04); }
+    if (what === 'siren') { const up = Math.floor(time / 0.45) % 2; Sound.tone(up ? 620 : 830, up ? 830 : 620, 0.4, 0.018, 'triangle'); }
+    if (what === 'release') { word = ['HERE THEY COME!', 1.3]; for (const n of [0, 1, 2]) Sound.tone(420 + n * 90, 420 + n * 90, 0.35, 0.025); }
+    if (what === 'cone') Sound.tone(700, 260, 0.09, 0.03, 'triangle');
+    if (what === 'pop') { rubble(middle(d.col), foot(d.lane) - 8, 8, ['#ff7a20', '#ffffff', '#c04a10'], 200); Sound.tone(420, 840, 0.1, 0.04); }
+    if (what === 'swing by') Sound.tone(110, 70, 0.4, 0.045, 'sawtooth');
+    if (what === 'dent') { const { car } = d; freeze = 0.1; shake = 0.3; burst(PavementPuncher.ballX(car), foot(car.lane) - 22, 30, '#ffffff'); rubble(car.x, foot(car.lane) - 24, 6, ['#f0b030', '#8a8c98', '#ffd040'], 170); if (car.health > 0) words('BONG!', car.x, foot(car.lane) - 58, GOLD); for (const [f, v] of [[196, 0.08], [311, 0.04], [523, 0.025]]) Sound.tone(f, f * 0.97, 0.9, v, 'triangle'); }
+    if (what === 'beaten') { word = ['MATCH FOUND!', 1.6]; joy = 2.5; shake = 0.4; crowd.victory(0.6); [392, 523, 659, 784].forEach((f, i) => Sound.tone(f, f, 0.15 + i * 0.1, 0.04)); }
     if (what === 'caught') Sound.tone(700, 900, 0.06, 0.04);
     if (what === 'rush') { word = ['RUSH HOUR!', 1.6]; for (const n of [0, 1]) Sound.tone(440 + n * 110, 440 + n * 110, 0.5, 0.04); }
     if (what === 'light' && d.light === 'red') Sound.tone(500, 330, 0.15, 0.025); if (what === 'light' && d.light === 'green') Sound.tone(330, 500, 0.15, 0.025);
@@ -84,7 +92,9 @@ Games['pavement-puncher'].start = (crowd, keep, pay = then => then()) => {
     const { me, tiles, cars, coming, fist } = fight, special = me.action === 'special', aim = fight.aim();
     scenery.town(g, time, joy); scenery.road(g, more.tiles || tiles, won - (fight.over === 'won') ? 'beach' : 'grass');
     if (page === 'play' && tiles[me.lane][aim] && !special) { const x = LEFT + aim * T, y = TOP + me.lane * T; for (const [i, j, w, h] of [[1, 1, 5, 1], [1, 1, 1, 5], [18, 1, 5, 1], [22, 1, 1, 5], [1, 22, 5, 1], [1, 18, 1, 5], [18, 22, 5, 1], [22, 18, 1, 5]]) r(g, GOLD, x + i, y + j, w, h); }
-    if (page === 'play') for (const c of coming) if (time % 0.24 < 0.15) { const d = way(c.lane), x = d > 0 ? 4 : W - 14, y = TOP + c.lane * T + 5, w = c.kind === 'truck' ? 2 : 1; r(g, INK, x - 2, y - 2, 14, 16); r(g, w > 1 ? '#ff4838' : GOLD, x - 1, y - 1, 12, 14); Font.draw(g, '!', x + 5, y + 1, INK, 2, 0.5); }
+    if (page === 'play') for (const c of coming) if (time % 0.24 < 0.15) for (let l = 0; l < LANES; l++) {
+      if (l !== c.lane && !(c.kind === 'police' || c.kind === 'crane' && Math.abs(l - c.lane) < 2)) continue;      // which lanes to look out in
+      const d = way(c.lane), x = d > 0 ? 4 : W - 14, y = TOP + l * T + 5, w = c.kind === 'car' || c.kind === 'bike' ? 1 : 2; r(g, INK, x - 2, y - 2, 14, 16); r(g, w > 1 ? '#ff4838' : GOLD, x - 1, y - 1, 12, 14); Font.draw(g, '!', x + 5, y + 1, INK, 2, 0.5); }
     const k = me.action === 'hop' ? Math.min(1, me.t / 0.16) : 1, y = foot(me.from) + (foot(me.lane) - foot(me.from)) * k;
     for (let lane = 0; lane < LANES; lane++) {
       if (lane === me.lane && !more.gone) {
@@ -92,7 +102,9 @@ Games['pavement-puncher'].start = (crowd, keep, pay = then => then()) => {
         const act = page === 'intro' ? 'bow' : page === 'ko' ? (fight.over === 'won' ? 'win' : 'ko') : me.action, blink = me.sore > 0 && me.action !== 'hurt' && page === 'play' && time % 0.14 < 0.06;
         if (!blink) giant().draw(g, me.x, y, me.face, act, page === 'intro' || page === 'ko' ? since : me.t + (act === 'stand' ? time : 0), { white: me.action === 'hurt' && me.t < 0.06 && page === 'play', fist: !fist, charge: special ? 1 : 0 });
       }
-      for (const c of cars) if (c.lane === lane) scenery.traffic(g, c, foot(lane) + 2, time);
+      for (const c of fight.cones) if (c.lane === lane) scenery.cone(g, middle(c.col), foot(lane), c.t);
+      for (const c of cars) if (c.lane === lane) scenery.traffic(g, c, foot(c.at ?? lane) + 2, time);
+      for (const c of cars) if (c.kind === 'crane' && !c.turned && Math.max(0, Math.min(LANES - 1, Math.round(c.ball))) === lane) scenery.ball(g, c, foot(c.lane) + 2, foot(c.ball) + 2, time);
       if (fist && fist.lane === lane) { const x = fist.x, d = fist.home ? 1 : -1, fy = foot(lane) - 9; if (!fist.home) for (let i = 0; i < 12; i++) r(g, ['#ffffff', '#ffd040', '#ff8a30', '#e84838'][Math.min(3, i >> 2)], x + d * fist.dir * (8 + i * 2), fy - 3 + Math.sin(time * 40 + i) * 3, 5 - i / 3, 6 - i / 3); r(g, INK, x - 9, fy - 8, 18, 16); r(g, '#e84838', x - 8, fy - 7, 16, 14); r(g, '#ff9a88', x - 6, fy - 6, 8, 3); r(g, '#b82830', x - 8, fy + 3, 16, 4); }
     }
     for (const b of bits) r(g, b.color, b.x, b.y - b.z, b.size, b.size);

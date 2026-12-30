@@ -19,7 +19,7 @@ const Today = (() => {
   const within = y => Math.max(FIRST, Math.min(LAST, Math.round(y)));
   let year = START, deeds = [], world = null;
 
-  const good = d => d && Object.keys(DEEDS).includes(d.did) && d.year >= FIRST && d.year <= LAST && (!['keep', 'score', 'guess', 'quarter'].includes(d.did) || typeof d.id === 'string') && (d.did !== 'score' || d.score > 0);
+  const good = d => d && Object.keys(DEEDS).includes(d.did) && d.year >= FIRST && d.year <= LAST && (!['keep', 'score', 'guess', 'quarter', 'cartridge', 'lend', 'borrow'].includes(d.did) || typeof d.id === 'string') && (d.did !== 'cartridge' || ['shelf', 'console', 'bag'].includes(d.place) && typeof d.at === 'string') && (d.did !== 'lend' || typeof d.to === 'string' && typeof d.game === 'string' && d.pay > 0) && (d.did !== 'score' || d.score > 0);
   function load() {                                  // whoever's game it is now (save.js)
     const saved = Save.read('history') || {};
     year = Number.isFinite(saved.year) ? within(saved.year) : START;
@@ -36,6 +36,8 @@ const Today = (() => {
       deeds = deeds.filter(d => !same(d));           // it happened sooner, so it doesn't happen later
     }
     if (deed.did === 'score') deeds = deeds.filter(d => !(same(d) && d.year === year && d.score <= deed.score));      // only the best of each year
+    if (deed.did === 'lend') deeds = deeds.filter(d => !(same(d) && d.to === deed.to));      // everyone borrows a game once, so it happened now instead of later
+    if (deed.did === 'cartridge') deeds = deeds.filter(d => !(same(d) && d.year === year));      // only where it was in the end, each year
     deeds.push({ ...deed, year });
     change();
   }

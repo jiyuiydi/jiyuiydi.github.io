@@ -1,6 +1,8 @@
 'use strict';
 // A place you can walk around: the player and GOAT step from tile to tile.
 //
+// A quick tap on the direction behind the player only turns them around. Holding it, or pressing any other direction, takes a step.
+//
 // Place({
 //   w, d            size in tiles
 //   pad             how many tiles of ground to draw past the edges
@@ -10,6 +12,7 @@
 //   open(x, y)      can this tile be walked on? (solids are blocked already)
 //   solids          from Iso.solid
 //   things          { x, y, dir?, label, act(place), top?, game? }  top: how high the label floats. used by facing dir from the tile in front. no dir: from any side
+//                   second(): optional, what the other button does there right now, as { label, act(place) }, or null for the usual
 //                   game: one of Games. seen from further back, it makes the player think (thoughts.js)
 //   exits           { x, y, dir, to, at: [x, y, dir], door?, unless? }  leaves when stepped into. door ones can be tapped above the ground
 //                   unless(): optional, what the player thinks instead of leaving, or nothing if they can go
@@ -17,6 +20,7 @@
 //   indoors         true for a room, where the edge is a doorway instead of open country
 //   machines        what people can play here, see people.js
 //   browse          tiles to stand and look at something, for the people in people.js, as [x, y, dir]
+//   staff           optional, people who stay where they are and can be talked to from there: { x, y, look, adult, ... }, see talk.js
 //   moving()        optional, more items to draw in depth order each frame
 //   left(to)        optional, called as the player goes to another place. it can return something to say there
 //   over(g, time)   optional, drawn over everything, such as darkness
@@ -34,10 +38,16 @@ function Place(make, look = () => null) {
   const TILE_TIME = def.indoors ? 0.23 : 0.14;       // seconds a step takes. outdoors the player runs
   const { HALF_W, HALF_H, at } = Iso;
   const player = { x: 0, y: 0, px: 0, py: 0, dir: 1, steps: 0 }, goat = { x: 0, y: 0, px: 0, py: 0, hops: 0 };   // px, py: the tile being left
+  const TURN = 0.13;                                 // seconds the direction behind them is held before turning around becomes walking
+  let turning = 0;                                   // how much of that is left
   let t = 1, walking = false, route = [], then = null, time = 0, message = null, camera = [0, 0];
   let staring = { at: null, since: 0 }, bubble = null;       // at: the game straight ahead. bubble: where the thought is, to tap
   let leap = null;                                   // GOAT on its way into the player's life: { from: [x, y, z], t }
   let flying = [], proud = 0, bag = null;            // mementos on their way to the player, how much longer to be happy about one, and where the bag is
+  let calling = null, beside = null, hail = null;    // calling: { who, call }, someone on their way over to talk. beside: who the primary button would call. hail: where that prompt is, to tap
+  let hunter = null;                                 // someone who wants their game back, and is running after the player: { who, call, here }. here: they've caught up
+  let talking = false, raised = 0;                   // while talking the view goes up, so nobody is behind the words. raised: how far that is, 0 to 1
+  let other = null;                                  // where the prompt for the other button is, to tap
   let shocked = 0;                                   // how much longer to stand there with both hands on your head
 
   function settle() {
@@ -58,7 +68,7 @@ function Place(make, look = () => null) {
     Object.assign(player, { x, y, px: x, py: y, dir });
     const gx = x - Dir.dx[dir], gy = y - Dir.dy[dir], fits = canStand(gx, gy) || def.exits.some(e => e.x === gx && e.y === gy && !e.door);
     goat.x = goat.px = fits ? gx : x; goat.y = goat.py = fits ? gy : y;
-    t = 1; walking = false; route = []; then = null; message = null; leap = null; staring = { at: null, since: 0 }; flying = []; proud = shocked = 0;
+    t = 1; walking = false; turning = 0; route = []; then = null; message = null; leap = null; staring = { at: null, since: 0 }; flying = []; proud = shocked = raised = 0; talking = false; hangUp(); if (hunter) hunter.call.off = true; hunter = null; beside = null;
     Engine.set(place);
     if (def.arrive) def.arrive(place);
   }
@@ -143,7 +153,39 @@ function Place(make, look = () => null) {
   const thought = () => staring.at && staring.since >= SOON && staring.since < SOON + THINK ? staring.at.game : null;
   function ponder() { const game = thought(); staring.since = SOON + THINK; Thoughts.open(game); }
 
-  function idle(dt) { time += dt; People.update(place); }
+  const second = () => { const thing = t >= 1 && !walking && !leap && !flying.length && inFront(def.things); return thing && thing.second ? thing.second() : null; };
+
+  // ---- talking to people ----
+  const EARSHOT = 5;                                 // tiles
+  const listeners = () => { const near = p => Math.hypot(p.x - player.x, p.y - player.y); return [...People.around(place, EARSHOT), ...(def.staff || []).filter(p => near(p) <= EARSHOT)].sort((a, b) => Math.round(near(a)) - Math.round(near(b))); };
+  function hangUp() { if (calling) calling.call.off = true; calling = null; }      // changed our mind, so they go back
+  function converse(who, done, hound) { message = null; route = []; then = null; walking = false; player.dir = People.facing(player, who); talking = true; Talk.open(who, () => { talking = false; done(); }, hound); }
+  // Outside, whoever is waiting to get a game back comes running when they see the player
+  const SIGHTED = 8;
+  function beware() {
+    if (def.indoors || leap || calling) return;
+    if (!hunter) {
+      const who = People.around(place, SIGHTED).find(Talk.due);
+      if (who) { const it = hunter = { who, here: false }; it.call = People.summon(who, () => { it.here = true; }, true); Sound.tone(500, 900, 0.12, 0.05); Sound.tone(900, 700, 0.25, 0.04); }
+    } else if (hunter.call.off) { Talk.tired(hunter.who); hunter = null; }      // got away, for now
+    else if (hunter.here && t >= 1) { const { who, call } = hunter; hunter = null; converse(who, () => { call.over = true; }, true); }
+  }
+  function talkTo(who) {
+    message = null; route = []; then = null;
+    const meet = done => converse(who, done);
+    if (!People.everyone.includes(who)) { meet(() => { }); return; }      // they stay behind their counter
+    hangUp(); Sound.tone(520, 780, 0.09, 0.03);
+    const call = People.summon(who, () => { calling = null; meet(() => { call.over = true; }); });
+    calling = { who, call, left: 6 };
+  }
+  function lookAround(dt) {                          // who would come. it doesn't jump back and forth between two people who are about as near
+    if (calling && (calling.left -= dt) < 0) hangUp();
+    const quiet = t >= 1 && !walking && !route.length && !message && !leap && !flying.length && !calling && !thought() && !inFront(def.things);
+    const list = quiet ? listeners() : [], far = p => Math.hypot(p.x - player.x, p.y - player.y);
+    if (!list.includes(beside) || far(beside) > far(list[0]) + 1.5) beside = list[0] || null;
+  }
+
+  function idle(dt) { time += dt; raised = Math.max(0, Math.min(1, raised + (talking ? dt : -dt) * 4)); People.update(place); }
 
   function update(dt) {
     idle(dt); fly(dt);
@@ -151,30 +193,33 @@ function Place(make, look = () => null) {
     if (leap) { leaping(dt); return; }
     if (message && message.goat) type(dt);
     if (message && (message.left -= dt) <= 0) message = null;
-    if (Input.direction()) { route = []; then = null; }
+    if (Input.direction()) { route = []; then = null; hangUp(); }
     if (t < 1) t += dt / TILE_TIME;
+    beware(); if (talking) return;                   // between two steps, so running past someone doesn't get the player away
     const quarter = t > 0.6 && lying().find(q => q.x === player.x && q.y === player.y);
     if (quarter) { Quarters.find(quarter.id); proud = 1; say('YOU FOUND A QUARTER!'); }
     if (t >= 1) {
-      const name = Input.direction(), dir = name ? Dir[name] : route.shift(), extra = t - 1;
+      const name = Input.direction(), dir = name ? Dir[name] : route.shift(), extra = t - 1, turn = name && !walking && dir === (player.dir + 2) % 4;
       t = 1;
+      if (turn) { player.dir = dir; turning = TURN; } else turning = name ? turning - dt : 0;
       if (dir === undefined) {
         walking = false;
         if (then) { const act = then; then = null; act(); }
-      } else {
+      } else if (turning <= 0) {
         const before = player.steps;
         step(dir);
         if (player.steps !== before) t = Math.min(extra, 0.5);
       }
     }
-    stare(dt);
-    if (Input.hit('fire') && !leap) {                // a thought comes first, or else it's the bag
+    stare(dt); lookAround(dt);
+    if (Input.hit('fire') && !leap) {                // a thought comes first, then whatever is right here, or else it's the bag
       if (thought()) { ponder(); return; }
-      if (Inventory.any()) { Inventory.open(); return; }
+      const here = second(); if (here) { here.act(place); return; }
+      if (!Inventory.empty) { Inventory.open(); return; }
     }
     if (Input.hit('action') && t >= 1) {
       const thing = inFront(def.things);
-      if (thing) thing.act(place); else message = null;
+      if (thing) thing.act(place); else if (message) message = null; else if (beside) talkTo(beside);
     }
   }
 
@@ -199,12 +244,20 @@ function Place(make, look = () => null) {
   function pointer(type, sx, sy, id, buttons) {
     if (type !== 'down' || leap) return;
     if (thought() && (buttons === 2 || bubble && sx >= bubble.x && sx < bubble.x + bubble.w && sy >= bubble.y && sy < bubble.y + bubble.h)) { ponder(); return; }
+    if (other && second() && (buttons === 2 || sx >= other.x && sx < other.x + other.w && sy >= other.y && sy < other.y + other.h)) { second().act(place); return; }
+    if (hail && beside && sx >= hail.x && sx < hail.x + hail.w && sy >= hail.y && sy < hail.y + hail.h) { talkTo(beside); return; }
     if (bag && sx >= bag.x && sx < bag.x + bag.w && sy >= bag.y && sy < bag.y + bag.h) { Inventory.open(); return; }
     sx -= camera[0]; sy -= camera[1];
     const [gx, gy] = Iso.ground(sx, sy).map(Math.floor);
     const touches = i => { const [cx, cy] = at(i.x + 0.5, i.y + 0.5); return Math.abs(sx - cx) < HALF_W && sy > cy - DOOR.h && sy < cy + HALF_H; };
     const target = def.things.find(touches) || def.exits.find(e => e.door ? touches(e) : e.x === gx && e.y === gy);
-    message = null; then = null;
+    message = null; then = null; hangUp();
+    const hit = !target && [...People.around(place, 99), ...(def.staff || [])].find(p => { const [cx, cy] = at(p.x + 0.5, p.y + 0.5); return Math.abs(sx - cx) < 10 && sy > cy - (p.adult ? 50 : 38) && sy < cy + 4; });
+    if (hit) {                                       // someone. from too far away, go closer first
+      const call = () => { if (listeners().includes(hit)) talkTo(hit); };
+      if (listeners().includes(hit)) call(); else { route = findWay(hit.x, hit.y).way.slice(0, -2); then = call; }
+      return;
+    }
     if (!target) { route = findWay(gx, gy).way; return; }
     const ways = (target.dir === undefined ? [0, 1, 2, 3] : [target.dir]).map(dir => ({ dir, ...findWay(target.x - Dir.dx[dir], target.y - Dir.dy[dir]) }));
     const { way, exact, dir } = ways.sort((a, b) => b.exact - a.exact || a.way.length - b.way.length)[0];       // from the nearest side, if any will do
@@ -244,12 +297,31 @@ function Place(make, look = () => null) {
     if (def.fade) dissolve(g, floor);
   }
 
-  function drawPrompt(g, thing) {
-    const name = Input.name('action'), key = Input.touch ? 0 : Font.width(name) + 4, w = Font.width(thing.label) + 10 + (key ? key + 1 : 0), [x, y] = at(thing.x + 0.5, thing.y + 0.5, (thing.top || 66) + Math.round(Math.sin(time * 4)));
-    const left = Math.round(x - w / 2);
-    g.fillStyle = '#101018'; g.fillRect(left, y, w, 11); g.fillRect(left + 1, y - 1, w - 2, 13); g.fillRect(x - 2, y + 12, 4, 1); g.fillRect(x - 1, y + 13, 2, 1);
-    if (!Input.touch) { g.fillStyle = '#f4f1e4'; g.fillRect(left + 3, y + 1, key, 9); Font.draw(g, name, left + 5, y + 3, '#101018'); }
-    Font.draw(g, thing.label, left + w - 5 - Font.width(thing.label), y + 3, '#f4f1e4');
+  // A small tag over someone's head, or while they're on their way, only a dot-dot-dot
+  function drawHail(g, W) {
+    const after = hunter && !hunter.here, who = after ? hunter.who : calling ? calling.who : beside; hail = null;
+    if (!who) return;
+    const k = who.k === undefined ? 1 : who.k, px = who.px === undefined ? who.x : who.px, py = who.py === undefined ? who.y : who.py;
+    const [x, y] = at(px + (who.x - px) * k + 0.5, py + (who.y - py) * k + 0.5, (who.adult ? 66 : 53) + Math.round(Math.sin(time * 4))).map(Math.round);
+    const key = after || calling || Input.touch ? '' : Input.name('action'), text = after ? (Math.floor(time * 2) % 3 ? 'HEY!' : 'MY GAME!') : calling ? '...' : 'TALK TO ' + who.look.initials, keyW = key ? Font.width(key) + 5 : 0, w = Font.width(text) + 8 + keyW, left = Math.round(Math.max(3 - camera[0], Math.min(W - w - 3 - camera[0], x - w / 2)));
+    g.fillStyle = after ? '#ffcf5a' : '#f4f1e4'; g.fillRect(left, y, w, 11); g.fillRect(left + 1, y - 1, w - 2, 13); g.fillRect(x - 2, y + 12, 4, 1); g.fillRect(x - 1, y + 13, 2, 1);
+    if (key) { g.fillStyle = '#101018'; g.fillRect(left + 2, y + 1, keyW - 1, 9); Font.draw(g, key, left + 4, y + 3, '#f4f1e4'); }
+    Font.draw(g, text, left + 4 + keyW, y + 3, '#101018');
+    if (!calling && !after) hail = { x: left + camera[0] - 2, y: y + camera[1] - 4, w: w + 4, h: 20 };
+  }
+
+  function drawPrompt(g, thing, W) {                    // one line for each button that does something here. the last one points at the thing
+    const more = thing.second && thing.second(), [x, y] = at(thing.x + 0.5, thing.y + 0.5, (thing.top || 66) + Math.round(Math.sin(time * 4)));
+    const line = (button, label, y, color) => {
+      const name = Input.name(button), key = Input.touch ? 0 : Font.width(name) + 4, w = Font.width(label) + 10 + (key ? key + 1 : 0), left = Math.round(Math.max(3 - camera[0], Math.min(W - w - 3 - camera[0], x - w / 2)));      // never past the edge
+      g.fillStyle = '#101018'; g.fillRect(left, y, w, 11); g.fillRect(left + 1, y - 1, w - 2, 13);
+      if (!Input.touch) { g.fillStyle = color; g.fillRect(left + 3, y + 1, key, 9); Font.draw(g, name, left + 5, y + 3, '#101018'); }
+      Font.draw(g, label, left + w - 5 - Font.width(label), y + 3, '#f4f1e4');
+      return { x: left + camera[0], y: y + camera[1] - 1, w, h: 14 };
+    };
+    line('action', thing.label, more ? y - 14 : y, '#f4f1e4');
+    if (more) other = line('fire', more.label, y, '#ff9a8a');
+    g.fillStyle = '#101018'; g.fillRect(x - 2, y + 12, 4, 1); g.fillRect(x - 1, y + 13, 2, 1);
   }
 
   function drawThought(g, game, x, y, W) {           // a little see-through bubble just over the player's head
@@ -312,6 +384,7 @@ function Place(make, look = () => null) {
     // a room that fits stays put. in a bigger one the view follows the player
     const [fx, fy] = at(x, y, 16), roomW = (def.w + def.d) * HALF_W, roomH = (def.w + def.d) * HALF_H + 60;
     camera = [Math.round(W / 2 - (def.still && roomW <= W ? cx : fx)), Math.round(H / 2 - (def.still && roomH <= H ? cy : fy))];
+    if (raised) camera[1] -= Math.round(Math.max(0, camera[1] + fy - H * 0.36) * raised);
     g.fillStyle = def.back; g.fillRect(0, 0, W, H);
     g.save();
     g.translate(...camera);
@@ -324,23 +397,26 @@ function Place(make, look = () => null) {
       ...doors.filter(d => People.usesDoor(place, d)).map(openDoor),
       ...People.inside(place).map(k => person(k.x, k.y, k.draw, k.near)),
       ...(leap ? [{ x0: goat.x + 0.2, y0: goat.y + 0.2, x1: goat.x + 0.8, y1: goat.y + 0.8, draw: drawLeap }] : Goat.met ? [person(gx, gy, (to, sx, sy) => Goat.draw(to, sx, sy, goat.hops, k, time))] : []),
-      person(x, y, (to, sx, sy) => Mannequin.draw(to, walking && !def.indoors ? Mannequin.running(Mannequin.you()) : Mannequin.you(), sx, sy, player.dir, walking ? (player.steps + k) / (def.indoors ? 2 : 2.5) : Engine.top() === place ? shocked ? 'dismay' : proud ? 'cheer' : 'stand' : 'play' + Math.floor(time * 7) % 3)),
+      person(x, y, (to, sx, sy) => Mannequin.draw(to, walking && !def.indoors ? Mannequin.running(Mannequin.you()) : Mannequin.you(), sx, sy, player.dir, walking ? (player.steps + k) / (def.indoors ? 2 : 2.5) : Engine.top() === place || talking ? shocked ? 'dismay' : proud ? 'cheer' : 'stand' : 'play' + Math.floor(time * 7) % 3)),
     ]);
     if (def.over) def.over(g, time, camera, W, H);
     drawFlying(g, x, y);
     const thing = !walking && !message && !leap && !flying.length && Engine.top() === place && inFront(def.things);
-    if (thing) drawPrompt(g, thing);
+    other = null;
+    if (thing) drawPrompt(g, thing, W);
+    if (Engine.top() === place && !thing) drawHail(g, W); else hail = null;
     bubble = null;
     if (thought() && Engine.top() === place) drawThought(g, thought(), x, y, W);
     g.restore();
     Quarters.draw(g); Pixels.draw(g); drawYear(g, W);
     if (message) drawMessage(g, W, H);
     bag = flying.length && !flying.some(f => f.t > 0.9) ? null : Inventory.icon(g, W - 28, 29);
-    if (bag && !Input.touch && !thought() && W > 300) Font.draw(g, Input.name('fire'), W - 33, 37, '#f4f1e4', 1, 1);
+    if (bag) Inventory.drawHand(g, W - 28, 53);
+    if (bag && !Input.touch && !thought() && !other && W > 300) Font.draw(g, Input.name('fire'), W - 33, 37, '#f4f1e4', 1, 1);
   }
 
   const place = {
-    enter, say, shock, cheer, talk, receive, meetGoat, update, idle, pointer, draw, player, goat, canStand, findWay,
+    enter, talkTo, say, shock, cheer, talk, receive, meetGoat, update, idle, pointer, draw, player, goat, canStand, findWay,
     get w() { return def.w; }, get d() { return def.d; }, get exits() { return def.exits; }, get doors() { return doors; }, get machines() { return def.machines || []; },
     get browse() { return def.browse || []; }, get indoors() { return def.indoors; },
     pixel: Pixels.scale,

@@ -28,6 +28,13 @@ const History = (() => {
 
   const drop = (id, place, x, y) => w => { if (w.quarters[id]) throw 'the ' + id + ' quarter is there already'; w.quarters[id] = { place, x, y }; };      // someone loses a quarter, on that tile
 
+  // Cartridges for the game machines, see cartridges.js. each is somewhere, always: { place, at }. a machine only holds one, so whatever was in it goes on the shelf
+  const lay = (w, id, place, at) => { for (const it of Object.values(w.cartridges)) if (place === 'console' && it.place === 'console' && it.at === at) it.place = 'shelf'; Object.assign(w.cartridges[id], { place, at }); };
+  const collects = (id, console) => w => { if (!w.cast[id].has.console) throw id + ' has nothing to play games on'; w.cast[id].collects[console] = w.year; };      // from now on they get every game for it, the year it comes out
+  const release = (game, console, ...others) => w => {         // a new game is out. others: who else in town bought it, by their initials
+    for (const who of [...Object.keys(w.cast).filter(id => w.cast[id].collects[console]), ...others]) { const id = who + ' ' + game; if (w.cartridges[id]) throw game + ' is out already'; w.cartridges[id] = { game, console, owner: who, since: w.year }; lay(w, id, 'shelf', who); }
+  };
+
   const gets = (id, what) => w => { if (!w.cast[id]) throw 'nobody is called ' + id; if (w.cast[id].has[what]) throw id + ' has a ' + what + ' already'; w.cast[id].has[what] = w.year; };      // someone at their house brings one home
 
   // The machines, by their ids in stock.js. For now these are all here from the start, whatever year their real games are from
@@ -40,6 +47,8 @@ const History = (() => {
     [1980, 'Pac-Man. everyone knows what an arcade is now', rename('arcade', 'ARCADE')],
     [1984, 'after the crash of 1983', move(CABINETS, 'arcade', 'warehouse'), move(PCS, 'backRoom', 'warehouse'), become('arcade', 'clothing store', 'CLOTHING/STORE'), become('gameStore', 'game store', 'VIDEO/GAMES')],      // with nowhere to play, people want something to play on at home
     [1986, 'a game machine comes home to GLN. nobody there knew that the games are sold separately', gets('gln', 'console')],
+    [1986, 'RAT gets one too, and from now on every game for it', gets('rat', 'console'), collects('rat', 'master-plan')],
+    [1987, 'Castlevania comes to America', release('castle-vacancy', 'master-plan', 'ZOE', 'PIP', 'SAL')],
     [1991, 'KOF has bought the machines, and opens again. Street Fighter II brings the crowds back', become('arcade', 'arcade', 'SUPER/ARCADE'), owns('arcade', 'kof'), move(CABINETS, 'warehouse', 'arcade'), arrive(['pavement-puncher', 'pavement-puncher-2', 'pavement-puncher-3', 'pavement-puncher-4'], 'arcade'), move(PCS, 'warehouse', 'backRoom'), become('gameStore', 'empty shop', 'FOR/RENT')],
     [1994, 'the first ones open', rename('arcade', 'INTERNET/CAFE')],
     [1999, 'StarCraft and Counter-Strike, on a row of PCs', rename('arcade', 'LAN/CENTER')],
@@ -63,6 +72,9 @@ const History = (() => {
     guess() { },                                               // knew what a game was really about. that stays in the player's head, whatever year it is
     quarter(w, { id }) { if (w.quarters[id]) { delete w.quarters[id]; w.you.quarters++; } },      // picked one up
     spend(w) { if (w.you.quarters) w.you.quarters--; },        // played on a cabinet. going back and spending them sooner can leave none for this
+    cartridge(w, { id, place, at }) { if (!w.cartridges[id]) return; lay(w, id, place, at); if (at === w.cartridges[id].owner) delete w.you.borrowed[id]; },      // put one somewhere else, or gave it back
+    borrow(w, { id }) { if (!w.cartridges[id]) return; lay(w, id, 'bag', w.me); w.you.borrowed[id] = w.year; },
+    lend(w, { id, game, to, pay }) { if (!w.cartridges[id]) return; lay(w, id, 'bag', to); w.you.loans.push({ game, to, year: w.year }); w.you.quarters += pay; },      // someone borrowed one, and paid for it. to: one of the cast, or the initials of anyone else
     gone: w => { w.you.knows.gone = true; },                   // walked in, and the arcade was a clothing store
     asked: w => { w.you.knows.asked = true; },                 // heard where the machines went
     found: w => { w.you.knows.found = true; },                 // and there they were
@@ -79,12 +91,13 @@ const History = (() => {
 
   const blank = me => {
     const cast = {};                                           // id -> what's true of each of them. it's the same for everyone, but only the player's deeds change it so far
-    for (const [id, { born }] of Object.entries(Cast)) cast[id] = { born, quarters: 0, goat: false, kept: [], scores: {}, knows: {}, has: {} };      // has: what they got, and the year. kept: [{ id, pages }]. scores: id -> the deed that was their best
+    for (const [id, { born }] of Object.entries(Cast)) cast[id] = { born, quarters: 0, loans: [], borrowed: {}, goat: false, kept: [], scores: {}, knows: {}, has: {}, collects: {} };      // collects: the game machines they get every game for, and since when. has: what they got, and the year. loans: the games they've lent, as [{ game, to, year }]. borrowed: whose games they have, as cartridge -> the year they got it. kept: [{ id, pages }]. scores: id -> the deed that was their best
     return {
       year: FIRST, me, cast, you: cast[me],                      // me: which of them the player is
       buildings: {},                                             // name -> { use, sign, since, owner }. since: the year it became that
       rooms: { arcade: [], backRoom: [], warehouse: [] },        // the ids of the machines in each, in the order they came in
       quarters: {},                                              // id -> { place, x, y }, those lying on the ground
+      cartridges: {},                                            // id -> { game, console, owner, since, place, at }, see cartridges.js
       things: {},                                                // id -> { since }, the year it was put where it is
     };
   };

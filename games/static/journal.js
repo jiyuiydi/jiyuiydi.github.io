@@ -21,6 +21,9 @@ const Journal = (() => {
     score({ id, score }) { const n = Scores.rank(id, score); return 'SCORED ' + score + ' ON ' + Scores.title(id) + (n === 1 ? '. TOP SCORE!' : n <= 8 ? '. NUMBER ' + n + '.' : '.'); },
     guess: ({ id }) => Games[id] && title(id) + ' REMINDED ME OF ' + plain(Games[id].real) + '.',
     quarter: ({ id }) => 'FOUND A QUARTER ' + ({ bed: 'BEHIND MY BED', home: 'ON MY STREET', main: 'ON THE MAIN STREET', arcade: 'IN A CORNER', warehouse: 'IN THE WAREHOUSE' }[id] || 'ON THE GROUND') + '.',
+    cartridge: ({ id, place, at }) => (place === 'shelf' && at !== Save.me ? 'GAVE ' + title(id.split(' ')[1]) + ' BACK TO ' + at.toUpperCase() + '.' : ''),      // otherwise it only went from here to there
+    borrow: ({ id }) => 'BORROWED ' + title(id.split(' ')[1]) + ' FROM ' + id.split(' ')[0].toUpperCase() + '.',
+    lend: ({ game, to, pay }) => 'LENT ' + title(game) + ' TO ' + to.toUpperCase() + ' FOR ' + pay + (pay === 1 ? ' QUARTER.' : ' QUARTERS.'),
     spend: () => '',                                 // too many to write down
     gone: () => 'THE ARCADE WAS GONE. IT WAS A CLOTHING STORE!',
     asked: () => 'HEARD THE GAMES WENT TO A WAREHOUSE.',
@@ -28,7 +31,7 @@ const Journal = (() => {
   };
   function lines() {
     const seen = new Set();
-    return Today.deeds().map(deed => { const key = deed.did + deed.id, text = TEXT[deed.did](deed, seen.has(key)); seen.add(key); return { year: deed.year, text, later: deed.year > Today.year }; }).filter(it => it.text);
+    return Today.deeds().map(deed => { const key = deed.did + deed.id + (deed.to || ''), text = TEXT[deed.did](deed, seen.has(key)); seen.add(key); return { year: deed.year, text, later: deed.year > Today.year }; }).filter(it => it.text);
   }
 
   function open() {

@@ -18,8 +18,12 @@
 //   tension   how will this end? It goes on until it's back to 0. Each has their own nerve, which is how strongly they feel it, and that
 //             decides how far their hands go up to their mouth, and how far away they come from. A little only draws the jumpy ones
 //             nearby. Whoever comes drops what they're doing, and stays until it's over.
+//
+// The player can call someone over to talk (place.js). They finish the step they're on, come and stand next to the player, and afterward they go back to where
+// they were and carry on with whatever it was. Someone at the controls of a machine, or with no way to get there, answers from where they are. See chat().
+// It also goes the other way: someone can come after the player, who might run (hunt).
 const People = (() => {
-  const STEP = 1 / 60, RUN = 0.15, WALK = 0.25, HURRY = 0.19, FAR = 8;     // FAR: how many tiles they go on past an open edge, until the static has hidden them
+  const STEP = 1 / 60, RUN = 0.15, WALK = 0.25, HURRY = 0.19, FAR = 8, TIRED = 9;     // TIRED: how many seconds they run after the player for. FAR: how many tiles they go on past an open edge, until the static has hidden them
   const everyone = [], rand = (a, b) => a + Math.random() * (b - a), pick = list => list[Math.floor(Math.random() * list.length)];
   const PARENT = { residential: 'mainStreet', studio: 'mainStreet', gameStore: 'mainStreet', arcade: 'mainStreet', backRoom: 'arcade' };      // how the places hang together, from the main street out
   const FUN = ['arcade', 'backRoom'], WORK = ['studio'], rooms = who => (who.working ? WORK : FUN);               // where the machines are. only adults go to WORK
@@ -35,6 +39,7 @@ const People = (() => {
     Object.assign(who, { dir, px: who.x, py: who.y, x: who.x + Dir.dx[dir], y: who.y + Dir.dy[dir], steps: who.steps + 1, mode: 'walk' });
     for (let t = 0; t < pace; t += STEP) { who.k = t / pace; yield; }
     who.k = 1;
+    if (who.called) yield* chat(who);
   }
   // Stay for a while. Gives up the tile if the player walks onto it, and then the answer is false.
   function* stay(who, seconds, mode = 'stand', until) {
@@ -42,6 +47,7 @@ const People = (() => {
     for (let t = 0; t < seconds; t += STEP) {
       if (isPlayer(who.place, who.x, who.y)) { yield* stepAside(who); return false; }
       if (until && until()) return true;
+      if (who.called) yield* chat(who);
       yield;
     }
     return true;
@@ -70,6 +76,41 @@ const People = (() => {
     return true;
   }
   // Out through an exit, and in at the other end. inside: seconds spent behind the door.
+  // called: { off, over, hunt, ready() }. hunt: they weren't asked to come, so they follow wherever the player goes, until they catch them or are tired of it. off: the player walked away before they got here. over: they're done talking. ready: called once, when they've come
+  const facing = (from, to) => (Math.abs(to.x - from.x) > Math.abs(to.y - from.y) ? (to.x > from.x ? 0 : 2) : to.y > from.y ? 1 : 3);
+  function* chat(who) {
+    const { called, x, y, dir, mode, pace } = who, place = Places[who.place];
+    if (who.chatting || who.passing || !place || !place.canStand(x, y)) return;
+    who.chatting = true;
+    const { player } = here, near = () => Math.abs(player.x - who.x) + Math.abs(player.y - who.y) <= 1;
+    if (called.hunt) {
+      for (const from = clock; !near() && !called.off && here === place && clock - from < TIRED;) {
+        const [step] = place.findWay(player.x, player.y, who, (a, b) => (a !== player.x || b !== player.y) && taken(who, a, b)).way;
+        if (step === undefined || taken(who, who.x + Dir.dx[step], who.y + Dir.dy[step])) yield* stay(who, 0.1); else yield* move(who, step, RUN);
+      }
+      if (!near() || here !== place) called.off = true;
+      who.mode = 'stand'; who.dir = facing(who, player);
+    } else if (mode !== 'play') {
+      who.pace = who.adult ? HURRY : RUN;
+      if (!near()) {
+        const ways = [0, 1, 2, 3].map(d => [player.x + Dir.dx[d], player.y + Dir.dy[d]]).filter(([a, b]) => place.canStand(a, b) && !taken(who, a, b)).map(([a, b]) => ({ a, b, ...place.findWay(a, b, who) })).filter(w => w.exact && w.way.length <= 12).sort((p, q) => p.way.length - q.way.length);
+        if (ways.length) yield* go(who, ways[0].a, ways[0].b, () => called.off);
+      }
+      who.mode = 'stand'; who.dir = facing(who, player);
+    }
+    if (!called.off) called.ready();
+    while (!called.off && !called.over && here === place) yield;
+    who.pace = who.adult ? HURRY : RUN;
+    if (who.x !== x || who.y !== y) yield* go(who, x, y);
+    Object.assign(who, { dir, mode, pace, called: null, chatting: false });
+  }
+  // Everyone within reach of the player, the nearest first. whoever is straight ahead goes before someone as near
+  function around(place, reach) {
+    const { x, y, dir } = place.player, far = p => Math.hypot(p.x - x, p.y - y) - (p.x === x + Dir.dx[dir] && p.y === y + Dir.dy[dir] ? 0.5 : 0);
+    return everyone.filter(p => Places[p.place] === place && !p.passing && !p.called && place.canStand(p.x, p.y) && Math.hypot(p.x - x, p.y - y) <= reach).sort((a, b) => far(a) - far(b));
+  }
+  // They come over. arrived(): they're here -> the call: set over when it's finished, or off to forget about it
+  const summon = (who, arrived, hunt = false) => (who.called = { off: false, over: false, hunt, ready: arrived });
   function* leave(who, exit, inside = 0) {
     const closed = exit.door || Places[who.place].indoors, [x, y, dir] = exit.at;
     who.pace = who.adult ? call ? HURRY : WALK : RUN;
@@ -271,7 +312,7 @@ const People = (() => {
   }
   function answer(who) {                             // each one a moment later than the next
     const { machine, heard } = call;
-    if (!who.adult && WORK.includes(machine.place)) return;
+    if (!who.adult && WORK.includes(machine.place) || who.called) return;
     if (who.machine === machine || heard.get(who) === true || !who.place || who.passing || !Places[who.place].canStand(who.x, who.y) || !drawn(who)) return;
     if (!heard.has(who)) heard.set(who, clock + rand(0.1, 1.2));
     if (clock < heard.get(who)) return;
@@ -357,5 +398,5 @@ const People = (() => {
   });
   // Who's behind the house door on tile x right now, by their initials
   const behind = x => everyone.filter(p => !p.place && p.visits && p.visits.x === x).map(p => p.look.initials);
-  return { update, victory, crowd, inside, behind, usesDoor, spark, everyone };
+  return { get time() { return clock; }, update, around, summon, facing, victory, crowd, inside, behind, usesDoor, spark, everyone };
 })();
