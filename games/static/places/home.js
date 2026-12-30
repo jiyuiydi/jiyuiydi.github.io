@@ -16,13 +16,13 @@ const AtHome = {}, Furniture = {};
   const r = (p, c, x, y, w, h) => { p.fillStyle = c; p.fillRect(x, y, w, h); }, WOOD = { top: '#bc8450', x: '#6a4024', y: '#a06a3c' };
   const say = text => place => place.say(text), missing = () => !Goat.met && 'I FEEL LIKE I\'M MISSING SOMETHING.', boxed = () => !Goat.met && !AtHome[Save.me];      // boxed: GOAT is still in the box on the desk
 
-  // The bed goes to the next big change in town, and the paper says what it was
+  // The bed goes to the next big change in town, and the paper on the way says what it was
   function sleep(place) {
     const own = AtHome[Save.me], from = Today.year, next = Today.next;
     if (own && own.sleep && own.sleep(place)) return;
     if (missing()) place.say(missing());
     else if (!next) place.say('NOT TIRED. AND NOBODY KNOWS WHAT COMES AFTER THIS.');
-    else Story.night(() => { Today.year = next; place.enter(3, 1, 1); Newspaper.since(from); }, next - from === 1 ? 'A YEAR LATER' : next - from + ' YEARS LATER');
+    else Timeline.go(from, next, () => { Today.year = next; place.enter(3, 1, 1); });
   }
 
   function shell(g, w, d, paper, trim) {             // walls, and the edge of the floor
@@ -41,7 +41,7 @@ const AtHome = {}, Furniture = {};
   function openCalendar() {
     const PW = 196, PH = 112, buttons = [[-10, 10], [-1, 36], [1, 138], [10, 164]].map(([by, x]) => ({ by, x, y: 46, w: 22, h: 24 }));
     const from = Today.year; let corner = null, held = 0, pressed = null;
-    const leave = () => { Sound.tone(500, 250, 0.1, 0.04); Engine.pop(); Newspaper.since(from); };      // going forward, there's all the news from in between
+    const leave = () => { Sound.tone(500, 250, 0.1, 0.04); Engine.pop(); Timeline.go(from, Today.year); };      // going forward, there's all the news from in between
     const turn = by => { const was = Today.year; Today.year += by; if (Today.year !== was) Sound.hiss(0.05, 0.03); };
     const again = (before, now) => before === 0 || now > 0.4 && Math.floor(before / 0.07) !== Math.floor(now / 0.07);
     Sound.tone(420, 840, 0.12, 0.04);

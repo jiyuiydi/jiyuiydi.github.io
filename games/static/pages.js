@@ -40,7 +40,7 @@ const Pages = (() => {
           if (wide) g.drawImage(page(on ? from : n), 0, 0, W, H, x, y, wide, H);
         }
         r(g, 'rgba(20,16,40,.25)', x, y, 2, H); r(g, 'rgba(20,16,40,.1)', x + 2, y, 3, H);
-        for (let i = 0; i < 5; i++) { if (n) r(g, '#f4f1e4', x - 12 + i, y + H / 2 - i, 1, i * 2 + 1); r(g, n < last ? '#f4f1e4' : '#5a5868', x + W + 13 - i, y + H / 2 - i, 1, i * 2 + 1); }
+        if (last) for (let i = 0; i < 5; i++) { if (n) r(g, '#f4f1e4', x - 12 + i, y + H / 2 - i, 1, i * 2 + 1); r(g, n < last ? '#f4f1e4' : '#5a5868', x + W + 13 - i, y + H / 2 - i, 1, i * 2 + 1); }
         Font.draw(g, label(n), x + W / 2, y + H + 6, '#8a8698', 1, 0.5);
       },
     });

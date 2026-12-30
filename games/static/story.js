@@ -5,7 +5,7 @@
 //   Story.start(id, look) from the beginning. their saved game is gone, and everyone else's stays. look: the colors picked for them (characters.js)
 //   Story.go(id)         carries on with theirs
 //   Story.year(id)       the year it is in their saved game, or null if there isn't one
-//   Story.night(then, later)    everything goes dark, and then it's later: the next day, if that doesn't say. then: called before it gets light again
+//   Story.night(then, later)    everything goes dark, and then it's the next day, or whatever later says. then: called before it gets light again. for years, see timeline.js
 //   Story.card(title, lines)   a story has come to its end, or a chapter of it has. it goes on after a button. it never says the player's initials
 // How each one meets GOAT: the arcade rat in the bedroom (places/home.js), the arcade savior upstairs from the arcade (places/loft.js), and GLN in the living room
 // (stories/gln.js), and CKH there too (stories/ckh.js).
@@ -13,7 +13,7 @@ const bedroom = () => Places.bedroom.enter(4, 3, 1);
 const Stories = {
   rat: { title: 'ARCADE RAT', year: 1982, begin: bedroom },
   kof: { title: 'ARCADE SAVIOR', year: 1982, begin: () => Places.loft.enter(4, 3, 1) },
-  ckh: { title: 'INHERIT A BROKEN LAST-GEN CONSOLE', year: 1989, begin: () => AtHome.ckh.begin() },
+  ckh: { title: 'PARENT BRINGS HOME USED RETRO CONSOLES', year: 1989, begin: () => AtHome.ckh.begin() },
   gln: { title: 'PARENT DIDN\'T KNOW GAMES SOLD SEPARATELY', year: 1986, begin: () => AtHome.gln.begin() },
 };
 

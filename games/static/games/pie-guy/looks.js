@@ -3,6 +3,8 @@
 //   PieGuy.sprite(name)                a 16 x 16 picture
 //   PieGuy.pie(g, x, y, look)          PIE-GUY around that point. look: { dir, lift, out, hop }   dir: see Dir. lift: how high the slice has bounced. out: how far out it is, in pixels
 //   PieGuy.burning(g, x, y, time, k)   on fire. k: 1, down to 0 as it goes out
+//   PieGuy.DIM                         how much darker everything that never moves is, so that whoever moves stands out. 0: not at all, 1: black. only this number needs to change
+PieGuy.DIM = 0.45;
 (() => {
   const COLORS = { o: '#f08020', O: '#b85010', y: '#ffd840', g: '#4caf3a', G: '#2a6a2a', w: '#f4f4ff', W: '#b4bcd8', s: '#8c92a4', S: '#555b6e', k: '#120e1a', r: '#e03038', b: '#7a4a28', B: '#4a2a16' };
   const PUMPKIN = '.......gg......./......gG......../...oooogGooo..../..oooooooooooo../.oooOooooooOooo./.ooOooooooooOoo./ooOwwkooookwwOoo/ooOwwkooookwwOoo/ooOooooooooooOoo/ooOookooookooOoo/ooOoookkkkoooOoo/.ooOooooooooOoo./.oooOooooooOooo./..oooooooooooo../...bb......bb.../..bbb......bbb..';

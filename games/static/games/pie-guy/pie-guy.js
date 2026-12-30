@@ -5,7 +5,7 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
   const { sprite } = PieGuy, r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
   const say = (g, text, y, color = PAPER, size = 1) => Font.draw(g, text, W / 2, y, color, size, 0.5), px = x => X0 + (x + 0.5) * T, py = y => Y0 + (y + 0.5) * T;
   const boxed = (g, text, y, color, size = 1) => { const w = Font.width(text, size) + 12; r(g, INK, W / 2 - w / 2, y - 5, w, size * 5 + 10); r(g, color, W / 2 - w / 2, y - 5, w, 1); r(g, color, W / 2 - w / 2, y + size * 5 + 4, w, 1); say(g, text, y, color, size); };
-  let page = 'title', since = 0, time = 0, score = 0, n = 1, night = null, ground = null, bits = [], eyes = [], note = null, table = null, held = [], tally = [], steps = 0;
+  let page = 'title', since = 0, time = 0, score = 0, n = 1, night = null, ground = null, bits = [], eyes = [], note = null, table = null, held = [], tally = [], steps = 0, hops = 0, next = null;      // next: the ghouls of the coming night, see PieGuy.rise()
   const turn = to => { page = to; since = 0; }, tune = (list, gap = 0.12, long = 0.15, volume = 0.04) => list.forEach((f, i) => setTimeout(() => Sound.tone(f, f, long, volume, 'square'), i * gap * 1000));
   const burst = (x, y, colors, many = 14) => { for (let i = 0; i < many; i++) { const a = i * 2.4; bits.push({ x: px(x), y: py(y), vx: Math.cos(a) * (20 + i * 5 % 45), vy: Math.sin(a) * (20 + i * 5 % 45) - 20, t: 0, color: colors[i % colors.length] }); } };
   const news = (text, color = PAPER) => { note = { text, color, t: 0 }; };
@@ -18,7 +18,12 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
       score += 100; burst(x, y, [GOLD, ORANGE, '#ffffff']); tune([523, 659, 784], 0.07); crowd.victory(0.3);
       const left = night.lanterns.filter(l => !l.lit).length; news(left ? 'ONE MORE!' : 'WHAT IS THAT SMELL?', GOLD); if (!left) crowd.tension(0.4);
     },
-    comes() { news('HERE COMES PIE-GUY!', ORANGE); tune([196, 185, 175, 165], 0.13, 0.16, 0.05); crowd.tension(night.taken ? 0.8 : 0.6); },
+    comes(x, y) { news('HERE COMES PIE-GUY!', ORANGE); burst(x, y, [ORANGE, '#f0c070', '#ffffff'], 16); tune([196, 185, 175, 165], 0.13, 0.16, 0.05); crowd.tension(night.taken ? 0.8 : 0.6); },
+    hop() {                                          // a thin aluminum dish, and then the loose slice in it. a pumpkin only thumps
+      hops++; if (night.pie.mode !== 'pie') { Sound.tone(150, 65, 0.09, 0.05, 'triangle'); return; }
+      const up = hops % 2 ? 1 : 1.09; Sound.hiss(0.03, 0.025); for (const [f, long, loud] of [[1870, 0.09, 0.016], [2930, 0.07, 0.012], [4410, 0.05, 0.009]]) Sound.tone(f * up, f * up * 0.97, long, loud, 'triangle');
+      setTimeout(() => Sound.tone(2350 * up, 2200 * up, 0.035, 0.012, 'triangle'), 75);
+    },
     rattle() { for (let i = 0; i < 4; i++) setTimeout(() => Sound.tone(1500, 1300, 0.03, 0.025), i * 90); },
     slice() { Sound.tone(300, 1200, 0.12, 0.05); },
     poof(x, y) { burst(x, y, ['#ffffff', '#b4bcd8', '#8fe8ff']); eyes.push({ x: px(x), y: py(y), t: 0 }); Sound.hiss(0.2, 0.05); Sound.tone(500, 90, 0.35, 0.05); crowd.loss(0.25); },
@@ -29,12 +34,13 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
     lost() { crowd.tension(0); crowd.loss(1); tune([392, 349, 311, 262, 196], 0.17, 0.22); },
   };
   function dusk() {                                  // the next night
-    night = PieGuy.night(n, (what, x, y) => HEARD[what] && HEARD[what](x, y)); ground = null; bits = []; eyes = []; held = []; note = null; turn('ready'); tune([262, 330, 392, 330, 262], 0.13);
+    night = PieGuy.night(n, (what, x, y) => HEARD[what] && HEARD[what](x, y), next.crew, next.risen); ground = null; bits = []; eyes = []; held = []; note = null; turn('ready'); tune([262, 330, 392, 330, 262], 0.13);
   }
-  const begin = () => pay(() => { score = 0; n = 1; dusk(); });
+  const begin = () => pay(() => { score = 0; n = 1; next = { crew: PieGuy.CREW, risen: 0 }; dusk(); });
   function tallied() {                               // what tonight was worth
     const saved = night.lanterns.length - night.taken; tally = [['PIE', 500 * n], [saved + (saved > 1 ? ' PUMPKINS' : ' PUMPKIN'), saved * 300], [night.ghouls.length + (night.ghouls.length > 1 ? ' GHOULS' : ' GHOUL'), night.ghouls.length * 50]];
     for (const [, points] of tally) score += points;
+    next = PieGuy.rise(night.ghouls.map(g => g.kind));
   }
   function done() { table = Scores.screen('pie-guy', Scores.submit('pie-guy', score), crowd); turn('scores'); }
 
@@ -50,7 +56,7 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
     for (const b of bits) { b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 90 * dt; } bits = bits.filter(b => b.t < 0.7);
     for (const e of eyes) e.t += dt; eyes = eyes.filter(e => e.t < 2.2);
     if (page === 'title') { if (since > 0.4 && go) begin(); }
-    else if (page === 'ready') { if (since > 1.8 || since > 0.4 && (go || pad.x || pad.y)) turn('night'); }
+    else if (page === 'ready') { if (since > (next.risen ? 2.2 : 1.8) || since > 0.4 && (go || pad.x || pad.y)) turn('night'); }
     else if (page === 'night') {
       night.update(dt, ...push(pad));
       if (night.over) { if (night.over === 'won') tallied(); turn(night.over); }
@@ -68,11 +74,14 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
     for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) if (night.wall[y * C + x]) { r(g, PATH, X0 + x * T, Y0 + y * T, T, T); r(g, GRASS, X0 + x * T + 1, Y0 + y * T + 1, T - 2, T - 2); }      // thin lines that would rather not be called a maze
     for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) { const what = night.wall[y * C + x]; if (what) g.drawImage(sprite(what), X0 + x * T, Y0 + y * T); }
     const post = (x, y) => { r(g, FENCE, x, y, 1, 6); r(g, '#4a5488', x + 1, y + 1, 1, 5); };
-    for (let x = X0 - 2; x < X0 + C * T; x += 4) { if (Math.abs(x + 2 - px(GATE)) > 12) post(x, Y0 - 7); post(x, Y0 + R * T + 1); }
+    for (let x = X0 - 2; x < X0 + C * T; x += 4) { if (Math.abs(x + 2 - px(GATE)) > 12) { post(x, Y0 - 7); post(x, Y0 + R * T + 1); } }
     for (const y of [Y0 - 5, Y0 + R * T + 3]) r(g, FENCE, X0 - 3, y, C * T + 6, 1);
     for (const x of [X0 - 4, X0 + C * T + 2]) for (let y = Y0 - 6; y < Y0 + R * T + 6; y++) if (Math.abs(y - py(TUNNEL)) > 9) r(g, (y >> 2) % 2 ? FENCE : '#4a5488', x, y, 2, 1);
-    r(g, GRASS, px(GATE) - 9, Y0 - 9, 18, 9);        // the gate
-    for (const s of [-1, 1]) { r(g, '#c9601c', px(GATE) + s * 12 - 3, Y0 - 12, 6, 12); r(g, '#7a3a10', px(GATE) + s * 12 - 3, Y0 - 8, 6, 1); r(g, ORANGE, px(GATE) + s * 12 - 2, Y0 - 16, 4, 4); r(g, INK, px(GATE) + s * 12 - 1, Y0 - 15, 1, 1); r(g, INK, px(GATE) + s * 12 + 1, Y0 - 15, 1, 1); }
+    for (const [column, row] of PieGuy.GATES) {       // one at the top, and one at the bottom
+      const down = row > 0, x = px(column), y = down ? Y0 + R * T : Y0 - 9; r(g, GRASS, x - 9, y, 18, 9);
+      for (const s of [-1, 1]) { const u = x + s * 12, v = down ? y - 1 : y - 3; r(g, '#c9601c', u - 3, v, 6, down ? 10 : 12); r(g, '#7a3a10', u - 3, v + 4, 6, 1); r(g, ORANGE, u - 2, v - 4, 4, 4); r(g, INK, u - 1, v - 3, 1, 1); r(g, INK, u + 1, v - 3, 1, 1); }
+    }
+    g.globalAlpha = PieGuy.DIM; r(g, INK, 0, 0, W, H); g.globalAlpha = 1;
     return c;
   }
   const near = (g, x, y, q, color) => { g.fillStyle = color; for (let j = -q; j <= q; j++) { const k = Math.round(Math.sqrt(q * q - j * j)); g.fillRect(Math.round(x) - k, Math.round(y) + j, k * 2, 1); } };
@@ -85,7 +94,8 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
       const [x, y] = night.spot(h), hop = night.walk < 1 && (h.x !== h.fx || h.y !== h.fy) ? Math.sin(night.walk * Math.PI) * 2 : 0;
       all.push([y, () => {
         for (const over of y === PieGuy.TUNNEL ? [0, x < 0 ? PieGuy.W : x > PieGuy.W - 1 ? -PieGuy.W : 0] : [0]) {      // through the tunnel, it's on both sides for a moment
-          const u = Math.round(px(x + over)) - 8, v = Math.round(py(y) - 8 - hop); g.drawImage(sprite(h.kind), u, v);
+          const u = Math.round(px(x + over)) - 8, v = Math.round(py(y) - 8 - hop); const up = h.risen && page === 'ready' ? Math.min(16, Math.floor(Math.max(0, since - 0.3) * 16)) : 16;      // out of the ground
+          if (up) g.drawImage(sprite(h.kind), 0, 0, 16, up, u, v + 16 - up, 16, up); if (up < 16) for (let i = 0; i < 5; i++) r(g, i % 2 ? '#7a4a28' : '#4a2a16', u + 1 + i * 3, v + 13 - (Math.floor(time * 12) + i) % 3, 2, 2);
           if (h.candle) { near(g, u + 13, v + 5, 7 + flick, 'rgba(255,216,64,.22)'); g.drawImage(sprite('candle'), 5, 3, 7, 9, u + 10, v, 7, 9); }
           if (h.full) { r(g, '#f07818', u + 6, v + 8, 5, 2); r(g, '#f0c070', u + 5, v + 10, 2, 1); }
         }
@@ -104,7 +114,7 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
     for (const b of bits) r(g, b.color, b.x, b.y, b.t < 0.4 ? 2 : 1, b.t < 0.4 ? 2 : 1);
     r(g, INK, 0, 0, 3, H); r(g, INK, W - 3, 0, 3, H);
     Font.draw(g, 'NIGHT ' + n, 8, 6, GOLD); Font.draw(g, '' + score, W - 8, 6, PAPER, 1, 1);
-    for (let i = 0; i < night.STAKE; i++) { const on = i < night.ghouls.length; r(g, on ? PAPER : '#2a2840', 150 + i * 9, 5, 6, 7); r(g, INK, 151 + i * 9, 7, 1, 2); r(g, INK, 154 + i * 9, 7, 1, 2); if (on) { r(g, INK, 151 + i * 9, 11, 1, 1); r(g, INK, 154 + i * 9, 11, 1, 1); } }
+    for (let i = 0; i < PieGuy.CREW.length; i++) { const on = i < night.ghouls.length; r(g, on ? PAPER : '#2a2840', 150 + i * 9, 5, 6, 7); r(g, INK, 151 + i * 9, 7, 1, 2); r(g, INK, 154 + i * 9, 7, 1, 2); if (on) { r(g, INK, 151 + i * 9, 11, 1, 1); r(g, INK, 154 + i * 9, 11, 1, 1); } }
     if (pie.mode === 'fire') { r(g, '#3a1420', X0, H - 5, 240, 3); r(g, pie.left < 1.5 && time % 0.2 < 0.1 ? PAPER : '#ff5a40', X0, H - 5, 240 * pie.left / PieGuy.FIRE, 3); }
   }
   function title(g) {
@@ -125,12 +135,12 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
     if (page === 'title') { title(g); return; }
     if (page === 'scores') { table.draw(g); return; }
     field(g);
-    if (page === 'ready') { boxed(g, 'NIGHT ' + n, 96, GOLD, 3); boxed(g, 'LIGHT THE LANTERNS', 124, PAPER); }
+    if (page === 'ready') { boxed(g, 'NIGHT ' + n, 96, GOLD, 3); boxed(g, next.risen ? next.risen + (next.risen > 1 ? ' GHOULS RISE' : ' GHOUL RISES') + ' AGAIN' : 'LIGHT THE LANTERNS', 124, next.risen ? '#8fe8ff' : PAPER); }
     else if (page === 'won') {
       r(g, INK, 58, 64, 140, 92); r(g, ORANGE, 58, 64, 140, 1); r(g, ORANGE, 58, 155, 140, 1);
       say(g, night.eaten === 'heavy' ? 'PUMPKIN SAVED!' : 'DELICIOUS!', 72, ORANGE, 2);
       tally.forEach(([what, points], i) => { if (since > 0.6 + i * 0.35) { Font.draw(g, what, 72, 94 + i * 13, PAPER); Font.draw(g, '' + points, 184, 94 + i * 13, GOLD, 1, 1); } });
-      if (since > 1.7) say(g, 'THE SUN IS COMING UP.', 140, GRAY);
+      if (since > 1.7) say(g, next.risen ? next.risen + (next.risen > 1 ? ' GHOULS' : ' GHOUL') + ' WILL RISE AGAIN.' : 'NOBODY WAS LOST. PERFECT!', 140, next.risen ? '#8fe8ff' : GOLD);
     } else if (page === 'lost') { boxed(g, night.ghouls.length ? 'THE PUMPKINS ARE SAFE' : 'OUT OF GHOULS', 90, '#ff5a40', 2); boxed(g, night.ghouls.length ? 'FROM YOU.' : 'WHO IS HAUNTING THIS PLACE NOW?', 114, PAPER); }
     else if (note) say(g, note.text, 212, note.color);
   }

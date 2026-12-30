@@ -1,6 +1,7 @@
 'use strict';
 // The town's newspaper. It has one front page for every big change in how people play video games: the years in which the arcade's sign changes (History.eras).
-//   Newspaper.since(year, done)   shows those of the years after that one, up to now, the oldest first. with none it only calls done
+//   Newspaper.years(from, to)   the years with a front page, after from and up to to. timeline.js stops at those
+//   Newspaper.open(year, done)  holds up the one of that year. done: called when it's put down
 //   NEWS[year]    head: the headline, up to three lines. text: what happened. aside: something small in the corner. price. photo(g, w, h): painted in color, and printed in gray
 // History's reasons for all this are in history.js. Like everything here, the news never names a real game.
 const Newspaper = (() => {
@@ -160,10 +161,7 @@ const Newspaper = (() => {
     return c;
   }
   const printed = {}, page = year => printed[year] || (printed[year] = paint(year));
-  function since(from, done = () => { }) {
-    const years = Object.keys(NEWS).map(Number).filter(y => y > from && y <= Today.year);
-    if (!years.length) { done(); return; }
-    Pages.open({ w: W, h: H, count: years.length, page: n => page(years[n]), label: n => (years.length > 1 ? 'PAPER ' + (n + 1) + ' OF ' + years.length : 'IN THE NEWS'), spin: true, done });
-  }
-  return { since, page, NEWS };
+  const years = (from, to) => Object.keys(NEWS).map(Number).filter(y => y > from && y <= to);
+  const open = (year, done = () => { }) => Pages.open({ w: W, h: H, count: 1, page: () => page(year), label: () => (Input.touch ? 'TAP TO GO ON' : 'PRESS ' + Input.name('action') + ' TO GO ON'), spin: true, done });
+  return { years, open, page, NEWS };
 })();
