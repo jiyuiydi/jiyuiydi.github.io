@@ -5,7 +5,6 @@
 //   AtHome[id] = { facts(w), room(facts) }   what's different in the living room of that one of the cast. facts: plain data out of the world, for Place().
 //     room -> { solids, things, moving(time)?, arrive(place)?, tv: things in place of watching static, or null, wait?(): why the calendar and going out have to wait }
 //     read?(place), sleep?(place)   optional: after reading the magazine in the bedroom, and what the bed does. sleep -> false: the usual, see sleep()
-//     street?(place)   optional: they've come out on the residential street, from home or from the main street (places/town.js)
 //     paper?()   is their own game still in a notebook, because there's no PC in the bedroom?
 // Whoever isn't in it meets GOAT in the bedroom.
 const AtHome = {}, Furniture = {};

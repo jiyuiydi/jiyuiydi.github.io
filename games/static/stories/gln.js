@@ -7,7 +7,7 @@
 //   5. The parents have to hear about it. They didn't know, and ask what else was in the box. Only then is the manual in there. Asking again gets a different answer every time.
 //   6. The manual's last page has a secret: how to start the game that's inside the machine (games/snail-mail).
 //   7. With all the letters delivered, that's the story, and GOAT comes out of the TV, with a memento of all this. It's the first thing that flies out of anywhere, so it's a surprise. Until then there's no town, and no other years.
-//   8. Back from a look at the main street, where the arcade is a clothing store, GOAT says to sleep for a few years. The bed goes to the next big change (places/home.js).
+//   8. Back from a look at the main street, where the arcade is a clothing store, GOAT says to sleep for a few years (places/town.js). The bed goes to the next big change (places/home.js).
 // What has happened is in the world: has.console, knows.read, knows.wished, knows.slept, knows.opened, knows.searched, knows.told, GOAT, and how many letters there have been (Save, 'letters'). The living room itself is in places/home.js.
 AtHome.gln = (() => {
   const { at, flat, faceX, faceY, box, solid } = Iso, GAME = 'snail-mail', AT = 'living room ' + GAME, BOX = [8, 2], CHILD = 15;
@@ -100,13 +100,6 @@ AtHome.gln = (() => {
     return true;
   }
 
-  // ---- after GOAT ----
-  // With the arcade closed there's little to do in town, so once GLN has seen that, GOAT has an idea. It's in the journal too
-  function street(place) {
-    if (!Goat.met || !knows().strolled || knows().bored || Today.world.buildings.arcade.use === 'arcade') return;
-    Today.did({ did: 'bored' }); place.talk('THIS TOWN ISN\'T VERY MUCH FUN RIGHT NOW. PERHAPS WE SHOULD SLEEP FOR A FEW YEARS.');
-  }
-
   // ---- the present, and what was in it ----
   const [BX, BY] = BOX, MX = 7;
   const present = solid(BX, BY, 1, 1, 40, g => {
@@ -147,7 +140,7 @@ AtHome.gln = (() => {
   }
 
   return {
-    read, sleep, street,
+    read, sleep,
     begin() { if (waiting()) Places.bedroom.enter(4, 4, 1); else Places.home.enter(5, 2, 0); },
     paper: () => !Today.grown('gln'),                // no computer until they've grown up
     facts: w => (w.you.has.console ? { child: w.year - w.you.born < CHILD, got: got(w), opened: !!w.you.knows.opened, manual: heard(w) } : null),

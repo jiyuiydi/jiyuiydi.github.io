@@ -86,11 +86,17 @@
   {
     const w = 31, d = 12;
     const kind = (x, y) => y < 3 || y > 10 ? ['grass'] : y === 3 ? [Houses.some(h => h.door === x) ? 'walk' : 'grass'] : y === 4 || y === 10 ? ['walk'] : ['road', y === 7 ? 'x' : ''];
+    // Someone whose story starts while the arcade is closed finds little to do in town. Once they've seen the main street and come back, GOAT has an idea. It's in the journal too
+    function bored(place) {
+      const { me, you, buildings } = Today.world, closed = town => town.arcade.use !== 'arcade';
+      if (!Goat.met || !you.knows.strolled || you.knows.bored || !closed(buildings) || !closed(History.at(Stories[me].year).buildings)) return;
+      Today.did({ did: 'bored' }); place.talk('THIS TOWN ISN\'T VERY MUCH FUN RIGHT NOW. PERHAPS WE SHOULD SLEEP FOR A FEW YEARS.');
+    }
     Places.residential = Place(me => {               // the player's own door opens. the others are knocked on
       const others = Object.entries(Cast).filter(([id, { house }]) => id !== me && house !== null).map(([id, it]) => ({ ...it, id, x: Houses[it.house].door }));
       return {
         w, d, pad: 24, back: GRASS, fade: { from: w - 2, to: w + 2 },
-        arrive(place) { const own = AtHome[me]; if (own && own.street) own.street(place); },
+        arrive: bored,
         ground: groundOf(w, d, 24, kind),
         solids: [
           hedge(0, 0, 1, 11), tree(1, 1), house(Houses[0]),
