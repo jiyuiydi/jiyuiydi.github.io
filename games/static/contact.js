@@ -3,6 +3,7 @@
 // has been taken out and put back in, once or twice. One can also blow on it. Everyone knows that helps. It doesn't, and nothing here ever says so.
 //   Contact.trouble(id, friend)   -> for Cabinet.open()'s before: (then) => the bad start, or null when there's none this time. id: the cartridge, or null
 //                                    friend: optional, the initials of whoever is watching, who has advice
+//   Contact.broken(id, friend, giveUp)    the same, for a machine that never starts. after a few tries friend goes to get a screwdriver, and giveUp() is called
 // The very first start goes well, and the second one doesn't. After that it's one in three.
 const Contact = (() => {
   const W = 256, H = 224, X = 128, DOOR = 158, IN = 0.45, WAIT = 1, FINE = 1.3, ODDS = 1 / 3;      // DOOR: the top of the opening. IN: how long it takes to put in. WAIT: from then until it's on. FINE: how long it's good news
@@ -17,9 +18,12 @@ const Contact = (() => {
     };
   }
 
-  function start(id, friend, then) {
-    let tries = 1 + Math.floor(Math.random() * 2);   // how many times it still has to be put back. decided now, so blowing changes nothing
-    let state = 'on', t = 0, time = 0, blown = 0, puff = 9, spots = [];      // 'on': in the machine, not working. 'out': in your hands. 'in': on its way back. 'fine': it works. puff: since the last breath
+  const broken = (id, friend, giveUp) => () => start(id, friend, null, giveUp);
+  const ENOUGH = 2;                                  // how many tries until then
+
+  function start(id, friend, then, giveUp) {
+    let tries = giveUp ? Infinity : 1 + Math.floor(Math.random() * 2), puts = 0, over = false;   // how many times it still has to be put back. decided now, so blowing changes nothing
+    let state = 'on', t = 0, time = 0, blown = 0, puff = 9, spots = [];      // 'on': in the machine, not working. 'out': in your hands. 'in': on its way back. 'fine': it works. 'enough': it never will, like this. puff: since the last breath
     const to = next => { state = next; t = 0; };
     function primary() {
       if (state === 'on' && t > 0.3) { to('out'); puff = 9; Sound.tone(260, 520, 0.12, 0.05); }
@@ -45,8 +49,8 @@ const Contact = (() => {
     }
 
     function draw(g) {
-      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, lit = state === 'fine' || state === 'on' && (calm || t % 1.2 < 0.6), inside = state === 'on' || state === 'fine';
-      r(g, state === 'on' && lit ? '#8c94a4' : '#0a0a10', 0, 0, W, H);                       // all there is to see on TV: gray, and then not
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, lit = state === 'fine' || (state === 'on' || state === 'enough') && (calm || t % 1.2 < 0.6), inside = state !== 'out' && state !== 'in', dead = state === 'on' || state === 'enough';
+      r(g, dead && lit ? '#8c94a4' : '#0a0a10', 0, 0, W, H);                       // all there is to see on TV: gray, and then not
       r(g, 'rgba(6,6,18,.3)', 0, 132, W, H);
       // the machine, up close
       for (let j = 0; j < 14; j++) r(g, '#dcd8d0', 38 - j, 132 + j, 180 + j * 2, 1);
@@ -73,6 +77,7 @@ const Contact = (() => {
       if (state === 'on') { if (t > 0.6) { say(g, 'IT ISN\'T WORKING.', 40); if (friend) say(g, friend + ': "' + (blown ? 'BLOW ON IT HARDER.' : 'BLOW ON IT. THAT ALWAYS WORKS.') + '"', 60, '#ffcf5a'); } }
       else if (state === 'out') { if (blown && puff < 2) say(g, PUFFS[Math.min(PUFFS.length, blown) - 1], 20); }
       else if (state === 'fine') { say(g, 'IT WORKS!', 40, '#48e060'); if (friend) say(g, friend + ': "' + (blown ? 'SEE? I TOLD YOU.' : 'YOU FORGOT TO BLOW ON IT.') + '"', 60, '#ffcf5a'); }
+      else if (state === 'enough') { say(g, 'IT STILL ISN\'T WORKING.', 40); if (t > 1) say(g, friend + ': "WAIT HERE. I\'LL GET A SCREWDRIVER."', 60, '#ffcf5a'); }
       buttons(g);
     }
     Sound.tone(90, 80, 0.2, 0.05);
@@ -82,14 +87,16 @@ const Contact = (() => {
         if (pad.hit.action && time > 0.3) primary(); else if (pad.hit.fire) blow();
         if (state === 'in') {
           if (before < IN && t >= IN) Sound.tone(220, 330, 0.08, 0.05);                      // pushed down, and on
-          if (t >= WAIT) { tries--; to(tries > 0 ? 'on' : 'fine'); if (tries > 0) Sound.tone(90, 80, 0.2, 0.05); else Sound.tone(520, 1040, 0.15, 0.05); }
+          if (t >= WAIT) { tries--; puts++; to(giveUp && puts >= ENOUGH ? 'enough' : tries > 0 ? 'on' : 'fine'); if (tries > 0) Sound.tone(90, 80, 0.2, 0.05); else Sound.tone(520, 1040, 0.15, 0.05); }
         } else if (state === 'fine' && t >= FINE + (friend ? 0.9 : 0)) then();
+        else if (state === 'enough' && t >= 3.6 && !over) { over = true; giveUp(); }
       },
+      over: () => over,
       tap(x, y) { const s = hit(x, y); if (s) s.act(); else if (state === 'on') primary(); },
       point(x, y) { const s = hit(x, y); if (s) s.act(); return !s; },
       get words() { return { fire: state === 'out' ? 'BLOW' : '', action: state === 'on' ? 'TAKE' : state === 'out' ? 'PUT IN' : '' }; },
       draw,
     };
   }
-  return { trouble };
+  return { trouble, broken };
 })();

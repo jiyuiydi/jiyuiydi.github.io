@@ -28,14 +28,31 @@ const Consoles = (() => {
   };
   const rug = (g, x, y, w, h) => { r(g, '#a84a44', x - 4, y, w + 8, h + 4); for (let j = 4; j < h; j += 8) for (let i = j % 16 ? 6 : 0; i < w; i += 12) r(g, '#8a3a3a', x + i, y + j, 4, 2); };
   return {
-    safari: {                                        // from before the crash. nobody in town has one, so far, so there's no closeup to play it with
-      name: 'SAFARI 26000', tall: 9,
+    safari: {                                        // from before the crash. only CKH's dad still has one, in the garage
+      name: 'SAFARI 26000', a: 'A SAFARI 26000', tall: 9,
       draw(g, x, y, z) {
         box(g, x + 0.04, y + 0.1, x + 0.96, y + 0.84, z, z + 6, { top: '#23232e', x: '#5a3820', y(p, w, h) { wood(p, 0, 0, w, h); r(p, '#101018', 0, 0, w, 1); } });
         for (let i = 0; i < 5; i++) flat(g, x + 0.1, y + 0.5 + i * 0.07, x + 0.9, y + 0.53 + i * 0.07, z + 6, '#101018');
         box(g, x + 0.04, y + 0.1, x + 0.96, y + 0.42, z + 6, z + 9, { top: '#34343f', x: '#101018', y: '#1a1a24' });
         flat(g, x + 0.34, y + 0.18, x + 0.66, y + 0.32, z + 9, '#060608');
         for (const i of [0.12, 0.24, 0.76, 0.88]) { const [sx, sy] = at(x + i, y + 0.26, z + 9); r(g, '#e4e8f4', sx, sy - 3, 1, 4); }      // the switches
+      },
+      closeup: {                                     // a joystick, and one red button. either of our two buttons pushes it
+        edge: living.edge, ink: living.ink, sign: living.sign, bezel: living.bezel,
+        panel(g, x, y, w, h) {
+          rug(g, x, y, w, h);
+          const mid = y + Math.floor(Math.min(120, h) / 2), tall = Math.min(108, h - 4), top = mid - tall / 2;
+          r(g, '#060608', x + 14, top, w - 28, tall); r(g, '#23232e', x + 15, top + 1, w - 30, tall - 2); r(g, '#3a3a48', x + 15, top + 1, w - 30, 2); r(g, '#ff8a3a', x + 20, top + 6, w - 40, 1); r(g, '#ff8a3a', x + 20, top + tall - 8, w - 40, 1);
+          if (tall > 60) Font.draw(g, 'SAFARI 26000', x + w / 2, top + tall - 18, '#ff8a3a', 1, 0.5);
+        },
+        controls(g, s, pad, words) {
+          const { stick } = s, q = Math.min(24, Math.floor(s.panel / 2) - 6), bx = stick.x + pad.x * 8, by = stick.y - 6 + pad.y * 6, x = Math.round((s.fire.x + s.action.x) / 2), y = stick.y - 4, down = pad.action || pad.fire ? 0 : 3;
+          disc(g, '#060608', stick.x, stick.y, q); disc(g, '#34343f', stick.x, stick.y, q - 2); disc(g, '#1a1a24', stick.x, stick.y, q - 7);
+          for (let i = 0; i <= 8; i++) r(g, '#101018', stick.x + (bx - stick.x) * i / 8 - 5, stick.y + (by - stick.y) * i / 8 - 5, 11, 11);
+          disc(g, '#060608', bx, by, 10); disc(g, '#3a3a48', bx, by - 1, 8); disc(g, '#6a6a7c', bx - 3, by - 4, 2);
+          disc(g, '#060608', x, y, s.r); disc(g, '#7a1c18', x, y, s.r - 2); disc(g, '#e04a3c', x, y - down, s.r - 3); disc(g, '#ff9a8a', x - 6, y - down - 6, 2);
+          if (!Input.touch) Font.draw(g, Input.name('action'), x + 1, y - down - 2, '#ffffff', 1, 0.5); else Font.draw(g, words.action || '', x, y - down - 2, '#ffffff', 1, 0.5);
+        },
       },
     },
     'master-plan': {

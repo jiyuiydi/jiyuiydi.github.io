@@ -10,7 +10,7 @@
 //   Save.common(key), Save.common(key, value)    something that's the same for everyone who plays here, such as the settings
 //   Save.watch(f)            f is called when it's someone else's, or a fresh one, for whatever keeps a copy of what it reads
 const Save = (() => {
-  const KEYS = ['history', 'pixels', 'thoughts', 'look', 'letters', 'hand', 'starts'], kept = {}, watchers = [], name = (id, key) => 'static.' + id + '.' + key;      // kept: what's been written since the page opened
+  const KEYS = ['history', 'pixels', 'thoughts', 'look', 'letters', 'hand', 'starts', 'brain'], kept = {}, watchers = [], name = (id, key) => 'static.' + id + '.' + key;      // kept: what's been written since the page opened
   const known = id => Object.keys(Cast).includes(id);
   const get = key => {
     if (key in kept) return kept[key];

@@ -1,12 +1,12 @@
 'use strict';
-// Somebody else's living room, for whoever wants to play what they can't play at home. It's at the house of the one in the cast who has an ALLIN 01, when that
-// isn't the player. Knocking on the door gets you in (town.js), whoever is there. If its owner is home, they're on the sofa, and can be talked to.
+// Somebody else's living room, for whoever wants to play what they can't play at home. It's at the house of the one in the cast who has an ALLIN 01, and gets
+// every game for it, when that isn't the player. Knocking on the door gets you in (town.js), whoever is there. If its owner is home, they're on the sofa, and can be talked to.
 //   Friend.host()     whose it is this year, as an id, or null
 //   Friend.visit()    goes in
 // Nothing is moved here: their games stay with them. What's played is the one in the player's hand or bag, if it fits, or else one from the shelf.
 const Friend = (() => {
   const { at } = Iso, { W, D, DOOR_X, ground, solids } = Furniture.living, MX = 7, SX = 8, SOFA = [6, 3], MACHINE = 'allin';
-  const host = () => { const { cast, me } = Today.world; return Object.keys(cast).find(id => id !== me && cast[id].machine === MACHINE) || null; };
+  const host = () => { const { cast, me } = Today.world; return Object.keys(cast).find(id => id !== me && cast[id].collects[MACHINE]) || null; };
   let here = null;                                   // the owner, if they were home when the player came in
 
   const fits = id => Cartridges.get(id).console === MACHINE;

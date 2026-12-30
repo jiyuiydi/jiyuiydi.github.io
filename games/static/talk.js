@@ -180,7 +180,7 @@ const Talk = (() => {
   const CAST = {                                     // no more than their own story in this game says, see story.js
     rat: () => ['I WENT TO THE ARCADE ONE TIME WHEN I WAS LITTLE.', 'THAT WAS IT. THAT\'S THE STORY. I NEVER REALLY LEFT.'],
     kof: () => (Today.world.buildings.arcade.owner === 'kof' ? ['THE ARCADE CLOSED, AND I COULDN\'T STAND THE QUIET. SO I BOUGHT ALL THE MACHINES.', 'I DON\'T HAVE ANY MONEY NOW. BUT LISTEN TO THAT!'] : ['I LIVE RIGHT UPSTAIRS. I CAN TELL THE GAMES APART THROUGH THE FLOOR.']),
-    ckh: () => ['SOMEBODY GAVE US THEIR OLD GAME MACHINE, BECAUSE IT WAS BROKEN.', 'WELL, THEY THOUGHT IT WAS BROKEN.'],
+    ckh: () => (!machineOf('ckh') ? ['MY DAD FOUND HIS OLD GAME MACHINE IN THE GARAGE. EVERYTHING IN IT IS A SQUARE.', 'I LOVE IT.'] : ['SOMEBODY GAVE US THEIR OLD GAME MACHINE, BECAUSE IT WAS BROKEN.', 'WELL, THEY THOUGHT IT WAS BROKEN.']),
     gln: () => ['I GOT A MASTER PLAN, AND NO GAMES. NOBODY KNEW THAT THEY\'RE EXTRA.', 'BUT THERE\'S ONE INSIDE! TAKE OUT ANY GAME, AND TURN IT ON. WHILE THE NAME IS ON THE SCREEN, HOLD UP, AND PRESS 1 AND 2 TOGETHER.', 'I DIDN\'T TELL YOU THAT.'],
   };
   const story = who => who.story || (who.id ? (Today.year < Stories[who.id].year ? ['I DON\'T THINK I HAVE ONE YET. ASK ME WHEN I\'M OLDER.'] : CAST[who.id]()) : deal().get(name(who)));

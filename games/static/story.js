@@ -8,13 +8,12 @@
 //   Story.night(then, later)    everything goes dark, and then it's later: the next day, if that doesn't say. then: called before it gets light again
 //   Story.card(title, lines)   a story has come to its end, or a chapter of it has. it goes on after a button. it never says the player's initials
 // How each one meets GOAT: the arcade rat in the bedroom (places/home.js), the arcade savior upstairs from the arcade (places/loft.js), and GLN in the living room
-// (stories/gln.js).
+// (stories/gln.js), and CKH there too (stories/ckh.js).
 const bedroom = () => Places.bedroom.enter(4, 3, 1);
-// CKH's isn't written yet, and opens like the arcade rat's
 const Stories = {
   rat: { title: 'ARCADE RAT', year: 1982, begin: bedroom },
   kof: { title: 'ARCADE SAVIOR', year: 1982, begin: () => Places.loft.enter(4, 3, 1) },
-  ckh: { title: 'INHERIT A BROKEN LAST-GEN CONSOLE', year: 1989, begin: bedroom },
+  ckh: { title: 'INHERIT A BROKEN LAST-GEN CONSOLE', year: 1989, begin: () => AtHome.ckh.begin() },
   gln: { title: 'PARENT DIDN\'T KNOW GAMES SOLD SEPARATELY', year: 1986, begin: () => AtHome.gln.begin() },
 };
 

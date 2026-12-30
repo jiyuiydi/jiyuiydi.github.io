@@ -39,7 +39,9 @@ const History = (() => {
 
   const gets = (id, what) => w => { if (!w.cast[id]) throw 'nobody is called ' + id; if (w.cast[id].has[what]) throw id + ' has a ' + what + ' already'; w.cast[id].has[what] = w.year; };      // someone at their house brings one home
 
-  const brings = (id, console) => w => { gets(id, 'console')(w); w.cast[id].machine = console; };      // a game machine, one of Consoles. for now everyone has one at most
+  const brings = (id, console) => w => { gets(id, 'console')(w); w.cast[id].machine = console; };      // a game machine, one of Consoles. for now everyone has one at most, other than an old Safari, which is in has.safari
+
+  const comesWith = (id, game, since) => w => { const console = w.cast[id].machine, it = id + ' ' + game; w.cartridges[it] = { game, console, owner: id, since }; lay(w, it, 'console', id); };      // and there was a game in it. since: the year that came out
 
   // The machines, by their ids in stock.js. For now these are all here from the start, whatever year their real games are from
   const CABINETS = ['start-crap', 'manga-man', 'vague', 'breadline', 'orange', 'teal', 'yellow'], PCS = ['vague-pc', 'start-crap-pc'];
@@ -56,6 +58,8 @@ const History = (() => {
     [1986, 'a game machine comes home to GLN. nobody there knew that the games are sold separately', brings('gln', 'master-plan')],
     [1986, 'RAT gets the other kind, and from now on every game for it', brings('rat', 'allin'), collects('rat', 'allin')],
     [1987, 'Castlevania comes to America', release('castle-vacancy', 'allin', 'ZOE', 'PIP', 'SAL')],
+    [1989, 'CKH\'s dad finds his old Safari in the garage', gets('ckh', 'safari')],
+    [1991, 'friends of the family were going to throw out their broken NES, and CKH\'s dad brings it home', brings('ckh', 'allin'), comesWith('ckh', 'castle-vacancy', 1987)],
     [1991, 'KOF has bought the machines, and opens again. Street Fighter II brings the crowds back', become('arcade', 'arcade', 'SUPER/ARCADE'), owns('arcade', 'kof'), move(CABINETS, 'warehouse', 'arcade'), arrive(['pavement-puncher', 'pavement-puncher-2', 'pavement-puncher-3', 'pavement-puncher-4'], 'arcade'), move(PCS, 'warehouse', 'backRoom'), become('gameStore', 'empty shop', 'FOR/RENT')],
     [1994, 'the first ones open', rename('arcade', 'INTERNET/CAFE')],
     [1999, 'StarCraft and Counter-Strike, on a row of PCs', rename('arcade', 'LAN/CENTER')],
@@ -93,8 +97,10 @@ const History = (() => {
     opened: w => { w.you.knows.opened = w.year; },             // GLN unwrapped the game machine, that year
     told: w => { w.you.knows.told = true; },                   // and told the parents there isn't one
     searched: w => { w.you.knows.searched = true; },           // and looked in the box for a game
+    dusted: w => { w.you.knows.dusted = true; },               // CKH got the Safari out of its box
+    mended: w => { w.you.knows.mended = true; },               // and took the broken game machine apart, and put it back together
   };
-  const ONCE = ['goat', 'guess', 'quarter', 'gone', 'asked', 'found', 'read', 'wished', 'slept', 'opened', 'searched', 'told', 'strolled', 'bored'];
+  const ONCE = ['goat', 'guess', 'quarter', 'gone', 'asked', 'found', 'read', 'wished', 'slept', 'opened', 'searched', 'told', 'strolled', 'bored', 'dusted', 'mended'];
 
   const blank = me => {
     const cast = {};                                           // id -> what's true of each of them. it's the same for everyone, but only the player's deeds change it so far

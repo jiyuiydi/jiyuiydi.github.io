@@ -8,7 +8,7 @@ const Journal = (() => {
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, title = id => (Games[id] ? Games[id].title : id);
   const plain = text => text.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const TEXT = {
-    goat: () => 'MET GOAT. IT CAME OUT OF ' + ({ kof: 'A BROKEN ARCADE GAME.', gln: 'THE TV, AFTER THE LAST LETTER.' }[Save.me] || 'A BOX.'),
+    goat: () => 'MET GOAT. IT CAME OUT OF ' + ({ kof: 'A BROKEN ARCADE GAME.', gln: 'THE TV, AFTER THE LAST LETTER.', ckh: 'THE TV, THROUGH A HOLE IN A FORCE FIELD.' }[Save.me] || 'A BOX.'),
     read: () => 'READ ABOUT THE MASTER PLAN IN A MAGAZINE. I NEED ONE!',
     wished: () => 'ASKED FOR A MASTER PLAN. THEY SAID OK! AND THEN THEY SAID GO TO BED.',
     slept: () => '',                                 // it's in between the others
@@ -17,6 +17,8 @@ const Journal = (() => {
     opened: () => 'GOT A MASTER PLAN! MY VERY OWN GAME MACHINE!',
     searched: () => 'LOOKED FOR THE GAMES. THERE WERE NO GAMES.',
     told: () => 'ASKED WHERE THE GAMES ARE. NOBODY KNEW THEY ARE EXTRA.',
+    dusted: () => 'DAD FOUND HIS OLD GAME MACHINE IN THE GARAGE. IT IS OLDER THAN I AM!',
+    mended: () => 'TOOK A BROKEN GAME MACHINE APART WITH DAD, AND PUT IT BACK TOGETHER. NOW IT WORKS. WE DON\'T KNOW WHY.',
     keep: ({ id }, again) => { const it = Mementos[id]; return it && (again ? 'FOUND ' + it.name + ' AGAIN, AND WROTE IN IT.' : 'FOUND ' + it.name + ', ' + it.from + '.'); },
     score({ id, score }) { const n = Scores.rank(id, score); return 'SCORED ' + score + ' ON ' + Scores.title(id) + (n === 1 ? '. TOP SCORE!' : n <= 8 ? '. NUMBER ' + n + '.' : '.'); },
     guess: ({ id }) => Games[id] && title(id) + ' REMINDED ME OF ' + plain(Games[id].real) + '.',
