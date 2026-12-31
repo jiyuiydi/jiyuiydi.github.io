@@ -18,6 +18,8 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
     velociraptor: { middle: 11, top: 32, ring: 12, legs: [17, 8], stand: t => 'stand' + (t % 6 < 2.6 ? 0 : t % 6 < 3.6 ? 1 : t % 6 < 4.4 ? 0 : 2), attack: t => (t < 0.13 ? 'bite0' : t < 0.3 ? 'bite1' : t < 0.48 ? 'bite2' : 'stand0'),
       leap: t => 'leap' + (t < 0.25 ? 0 : t < 0.3 ? 1 : t < 0.39 ? 2 : t < 0.5 ? 3 : t < 0.6 ? 4 : 5),
       says: { pick: [[620, 1150, 0.1, 0.05], [1250, 800, 0.22, 0.04]], follow: [[600, 980, 0.2, 0.05]], fight: [[1400, 480, 0.3, 0.06]], go: [[640, 820, 0.09, 0.04]] } },
+    firefighter: { middle: 12, top: 35, ring: 10, legs: [12, 8], stand: t => 'stand' + Math.floor(t * 1.2) % 2, attack: t => (t < 0.25 ? 'hose0' : t < 1.75 ? 'hose' + (1 + Math.floor(t * 14) % 2) : t < 2 ? 'hose0' : 'stand0'),
+      says: { pick: [[520, 780, 0.14, 0.05], [780, 520, 0.2, 0.04]], follow: [[440, 660, 0.18, 0.05]], fight: [[600, 1100, 0.2, 0.05], [1100, 600, 0.32, 0.04]], go: [[480, 560, 0.09, 0.04]] } },      // a little siren
     forklift: { middle: 13, top: 40, ring: 13, legs: [12, 4], stand: t => 'stand' + (t % 7 < 4 ? Math.floor(t * 3) % 2 : t % 7 < 5.2 ? 2 : t % 7 < 6.4 ? 3 : 0), attack: t => (t < 0.2 ? 'fork0' : t < 0.36 ? 'fork1' : t < 0.66 ? 'fork2' : t < 0.9 ? 'fork3' : 'stand0'),
       says: { pick: [[980, 980, 0.08, 0.04], [90, 70, 0.3, 0.06]], follow: [[90, 130, 0.25, 0.06]], fight: [[330, 330, 0.16, 0.05], [415, 415, 0.16, 0.04]], go: [[80, 115, 0.18, 0.06]] } },      // it beeps, rumbles, and honks
     brachiosaurus: { middle: 19, top: 66, ring: 21, wide: 10, legs: [7, 6], stand: t => 'stand' + (t % 8 < 3.6 ? 0 : t % 8 < 5 ? 1 : t % 8 < 6 ? 0 : 2),
@@ -87,6 +89,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
         const { x, y } = it; shake = 0.25; Sound.tone(70, 28, 0.35, 0.16); Sound.hiss(0.12, 0.05);
         for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; bits.push({ x: x + Math.cos(a) * 8, y: y + Math.sin(a) * 5, dx: Math.cos(a) * 75, dy: Math.sin(a) * 45 - 12, t: 0, c: ['#8a8478', '#b8b0a0', '#5a564e'][i % 3] }); }
       }
+      if (what === 'spray') Sound.hiss(0.26, 0.045);
       if (what === 'laser') {
         const a = by.angle, to = [x, y - looks[unit.kind].middle]; beams.push({ from: [by.x + Math.cos(a) * 19, by.y + Math.sin(a) * 11 - 27], to, t: 0 });
         Sound.tone(2200, 240, 0.26, 0.06); Sound.tone(1100, 90, 0.2, 0.05);
@@ -127,6 +130,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
     });
     g.save(); g.translate(-cx, -cy);
     g.globalAlpha = 0.28; for (const it of list) it.draw(g); g.globalAlpha = 1;           // a hint of whoever is behind something
+    for (const u of war.units) if (kinds[u.kind].spray && u.act === 'attack') water(g, u);
     for (const { from, to, t } of beams) {
       const d = Math.ceil(Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]))) || 1, wide = t < 0.09 ? 3 : t < 0.15 ? 2 : 1;
       for (const [w, c] of [[wide + 2, 'rgba(255,58,88,.35)'], [wide, '#ff3a58'], [t < 0.09 ? 1 : 0, '#ffffff']]) if (w) for (let i = 0; i <= d; i++) r(g, c, Math.round(from[0] + (to[0] - from[0]) * i / d) - (w >> 1), Math.round(from[1] + (to[1] - from[1]) * i / d) - (w >> 1), w, w);
@@ -135,6 +139,16 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
     for (const u of war.units) if (war.up(u) && (u === chosen || u.hp < kinds[u.kind].hp)) life(g, u, u.x - 9, u.y - looks[u.kind].top, 18, 3);
     for (const u of war.units) if (war.up(u) && war.units.some(o => o.follow === u)) count(g, u);
     g.restore();
+  }
+  // Drops fly out in rows, a bit up and then down. Each has its own spot in the fan
+  function water(g, u) {
+    const { wind, reach, spray: { wide, last } } = kinds[u.kind], x0 = u.x + Math.cos(u.angle) * 15, y0 = u.y + Math.sin(u.angle) * 9 - 14;
+    for (let i = 0; i < 130; i++) {
+      const born = wind + (i * 0.618 % 1) * 0.3 + Math.floor((u.t - wind - (i * 0.618 % 1) * 0.3) / 0.3) * 0.3, k = (u.t - born) / 0.3; if (born < wind || born > last || k < 0) continue;
+      const a = u.angle + (((i * 0.7549 + born * 1.7) % 1) * 2 - 1) * wide, d = reach + 4 - 15, x = x0 + Math.cos(a) * d * k, y = y0 + Math.sin(a) * d * k * 0.6 + 12 * k * k - Math.sin(k * Math.PI) * 5, big = k > 0.55 ? 2 : 1;
+      r(g, i % 4 === 0 ? '#ffffff' : i % 4 === 1 ? '#bfe6ff' : '#6ab8f0', Math.round(x), Math.round(y), big + (i % 3 === 0 ? 1 : 0), big);
+      if (k > 0.86 && i % 3 === 0) r(g, '#e8f8ff', Math.round(x) - 1, Math.round(y) - 2, 1, 1);
+    }
   }
   function count(g, u) {                           // how many they lead, and themselves
     const n = '' + war.group(u).length, x = Math.round(u.x), y = Math.round(u.y) - looks[u.kind].top - 12;

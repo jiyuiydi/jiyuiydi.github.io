@@ -7,7 +7,7 @@
 //                          rest come along. Everyone in a group follows the same leader. Any other order leaves the group
 //   war.group(unit)        them, and everyone following them
 //   war.left()             the sides that still have someone standing
-//   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit
+//   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit. or 'spray', a few times a second while the water's on
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
 StartCrap.kinds = {
   // reach: from middle to middle. wind: from starting to it landing, or leaving the hand. every: how long a whole go takes. shove: how far it knocks them. throws: what, if it does. mouth: how high up that leaves from
@@ -15,10 +15,12 @@ StartCrap.kinds = {
   // hammers: instead of harm. each hits every enemy within wide of a spot that far out, in front of it or behind it. turn: how fast it turns, if not like everyone else. heavy: nothing knocks it back
   // leap: how it gets to someone between near and reach away. wind: crouching first. air: seconds up there. land: seconds after. rest: before it can do it again
   // laser: it gets there at once, but unlike what's thrown, it can't go over a car. balances: a hit sets it stepping again, to stay on its feet
+  // spray: everyone in front, out to reach, and wide to either side, in radians. harm: every beat seconds, until last. push: divided by their size, how fast it moves them. turn: while spraying
   quarterback: { side: 'human', name: 'QUARTERBACK', hp: 60, speed: 58, size: 6, reach: 116, harm: 20, wind: 0.42, every: 1.4, shove: 9, throws: 'football', mouth: 24 },
   compy: { side: 'dinosaur', name: 'COMPY', hp: 22, speed: 92, size: 3, reach: 14, harm: 4, wind: 0.16, every: 0.46, shove: 0 },
   velociraptor: { side: 'dinosaur', name: 'VELOCIRAPTOR', hp: 85, speed: 84, size: 6, reach: 21, harm: 12, wind: 0.18, every: 0.7, shove: 0,
     leap: { near: 36, reach: 86, harm: 24, shove: 10, wind: 0.25, air: 0.36, land: 0.2, rest: 3 } },
+  firefighter: { side: 'human', name: 'FIREFIGHTER', hp: 90, speed: 50, size: 7, reach: 68, wind: 0.25, every: 2.2, turn: 5, spray: { wide: 0.45, harm: 3, beat: 0.25, last: 1.75, push: 640, turn: 1.8 } },
   forklift: { side: 'human', name: 'FORKLIFT', hp: 110, speed: 70, size: 9, reach: 24, harm: 18, wind: 0.34, every: 1.3, shove: 12 },
   dilophosaurus: { side: 'dinosaur', name: 'DILOPHOSAURUS', hp: 85, speed: 66, size: 7, reach: 104, harm: 12, wind: 0.5, every: 1.05, shove: 0, throws: 'venom', mouth: 20 },
   brachiosaurus: { side: 'dinosaur', name: 'BRACHIOSAURUS', hp: 300, speed: 38, size: 15, reach: 50, every: 2.6, turn: 3, heavy: true,
@@ -28,7 +30,7 @@ StartCrap.kinds = {
 };
 StartCrap.war = (() => {
   const TURN = 11, BALL = 250, SIGHT = 5 * 32, { kinds, map } = StartCrap;
-  const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['forklift', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292]];
+  const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292]];
   const heading = (dx, dy) => Math.atan2(dy / 0.6, dx);        // the ground is squashed, so that's how far around they really are
   const ground = (dx, dy) => Math.hypot(dx, dy / 0.6);         // and how far apart
 
@@ -83,6 +85,19 @@ StartCrap.war = (() => {
       news.push({ what: 'slam', unit: u, by: u, x, y });
       for (const o of units) if (up(o) && !friends(o, u) && ground(o.x - x, o.y - y) <= wide) hurt(o, u, harm, o.x - u.x, o.y - u.y, shove);
     }
+    // The hose. It gets everyone in front, holds them off, and knocks them out of the air
+    function spray(u, dt) {
+      const { wide, harm, beat, last, push } = kinds[u.kind].spray, on = u.t - kinds[u.kind].wind; if (on < 0 || u.t > last) return;
+      const hit = Math.floor(on / beat) > Math.floor((on - dt) / beat); if (hit) news.push({ what: 'spray', unit: u, by: u });
+      for (const o of units) {
+        const dx = o.x - u.x, dy = o.y - u.y, d = Math.hypot(dx, dy) || 1, off = heading(dx, dy) - u.angle;
+        if (!up(o) || friends(o, u) || d > kinds[u.kind].reach + 6 || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > wide + 5 / d || !clear(u, o, 2)) continue;
+        if (airborne(o) && !map.wall(o.x, o.y)) { o.rest = kinds[o.kind].leap.rest; act(o, 'stand'); }
+        const go = push / kinds[o.kind].size * dt, x = o.x + dx / d * go, y = o.y + dy / d * go;
+        if (!kinds[o.kind].heavy && !airborne(o) && !wall(o, x, y)) { o.x = x; o.y = y; }
+        if (hit) hurt(o, u, harm, 0, 0, 0);
+      }
+    }
     // Where a leap would come down: just short of them. null if there's something in the way
     function spot(u, who) { const d = far(u, who) || 1, k = Math.max(0, d - 13) / d, x = u.x + (who.x - u.x) * k, y = u.y + (who.y - u.y) * k; return !map.wall(x, y) && map.clear(u.x, u.y, x, y) ? [x, y] : null; }
     function leap(u) {                               // crouch, fly, and land claws first. Like the hammers, it can be dodged
@@ -96,9 +111,9 @@ StartCrap.war = (() => {
       if (k === 1 && !u.struck) { u.struck = true; if (up(u.prey) && far(u, u.prey) < kinds[u.kind].reach + 6) { news.push({ what: 'scratch', unit: u.prey, by: u, claws: true }); hurt(u.prey, u, harm, u.prey.x - u.from[0], u.prey.y - u.from[1], shove); } }
       if (u.t >= wind + air + land) { u.rest = rest; act(u, 'stand'); }
     }
-    function face(u, x, y, dt) {                     // -> whether it's facing there yet
+    function face(u, x, y, dt, turn = kinds[u.kind].turn || TURN) {                     // -> whether it's facing there yet
       const d = Math.atan2(Math.sin(heading(x - u.x, y - u.y) - u.angle), Math.cos(heading(x - u.x, y - u.y) - u.angle));
-      u.angle += Math.sign(d) * Math.min(Math.abs(d), (kinds[u.kind].turn || TURN) * dt); return Math.abs(d) < 0.5;
+      u.angle += Math.sign(d) * Math.min(Math.abs(d), turn * dt); return Math.abs(d) < 0.5;
     }
     const GAP = 13;                                 // how close followers come, and more for a bigger group
     function tag(u, dt) {                            // a follower does as its leader does
@@ -117,8 +132,9 @@ StartCrap.war = (() => {
       if (!up(u)) return;
       if (u.act === 'leap') { if (who && !u.from) face(u, who.x, who.y, dt); leap(u); return; }
       if (u.act === 'attack') {                      // once begun, it finishes
-        if (who && !k.hammers) face(u, who.x, who.y, dt);
-        if (!u.struck && u.t >= (k.hammers ? k.hammers[u.end] : k).wind) {
+        if (who && !k.hammers) face(u, who.x, who.y, dt, k.spray && k.spray.turn);
+        if (k.spray) spray(u, dt);
+        if (!k.spray && !u.struck && u.t >= (k.hammers ? k.hammers[u.end] : k).wind) {
           u.struck = true;
           if (k.hammers) slam(u);
           else if (k.laser) { if (who && clear(u, who)) { news.push({ what: 'laser', unit: who, by: u }); hurt(who, u, k.harm, 0, 0, 0); } }
@@ -136,7 +152,7 @@ StartCrap.war = (() => {
           if (u.end) { act(u, 'attack'); u.struck = false; } else { face(u, who.x, who.y, dt); act(u, 'run'); }
           return;
         }
-        if (d <= k.reach && (k.laser ? clear(u, who) : !k.throws || clear(u, who, 2))) { u.path = []; if (face(u, who.x, who.y, dt)) { act(u, 'attack'); u.struck = false; } else act(u, 'stand'); return; }
+        if (d <= k.reach && (k.laser ? clear(u, who) : k.spray ? clear(u, who, 2) : !k.throws || clear(u, who, 2))) { u.path = []; if (face(u, who.x, who.y, dt)) { act(u, 'attack'); u.struck = false; } else act(u, 'stand'); return; }
         if (k.leap && u.rest <= 0 && d >= k.leap.near && d <= k.leap.reach && spot(u, who)) { u.path = []; if (face(u, who.x, who.y, dt)) { act(u, 'leap'); u.struck = false; u.from = null; } return; }
         u.think -= dt; if (u.think <= 0) { u.path = route(u, who.x, who.y); u.think = 0.35; }
       }
