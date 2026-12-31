@@ -51,12 +51,12 @@ const Magazine = (() => {
       price(g, 124, 62, '3200');          // the same as in the store (places/game-store.js)
       let at = copy(g, 'IT DOES HOMEWORK. IT DOES TAXES. IT DOES NOTHING ELSE.', 146, '#5a5444'); copy(g, '(IT ALSO HAS GAMES.)', at + 1, '#a89c7c');
     },
-    function mangaMan(g) {
+    function mangaBoy(g) {
       const RED = '#e0483c';
       r(g, PAPER, 0, 0, W, H); g.save(); g.beginPath(); g.rect(0, 36, W, 106); g.clip();
       for (let i = 0; i < 70; i++) { const a = i / 70 * Math.PI * 2, from = 46 + i % 4 * 7; for (let d = from; d < 130; d++) r(g, i % 3 ? '#c9c2ae' : INK, W / 2 + Math.cos(a) * d, 90 + Math.sin(a) * d, d > 80 ? 2 : 1, d > 80 ? 2 : 1); }
       g.restore();
-      r(g, RED, 0, 0, W, 36); for (let i = 0; i < W; i += 6) { r(g, RED, i, 36, 4, 3); r(g, RED, i + 1, 39, 2, 2); } shadowed(g, 'MANGA MAN', 10, '#ffffff', INK, 3);
+      r(g, RED, 0, 0, W, 36); for (let i = 0; i < W; i += 6) { r(g, RED, i, 36, 4, 3); r(g, RED, i + 1, 39, 2, 2); } shadowed(g, 'MANGA BOY', 10, '#ffffff', INK, 3);
       Manga.Hero.draw(g, W / 2 - 4, 136, 1, 'stand!', {}, 4);
       r(g, INK, 0, 142, W, 42); copy(g, 'HE HAS NO COLOR. HE HAS NO FACE.', 149, '#ffffff'); copy(g, 'HE HAS A LOT OF FEELINGS.', 159, '#ff9a8a'); mid(g, 'AT AN ARCADE NEAR YOU. MAYBE.', 172, '#8a8698');
     },

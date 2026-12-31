@@ -1,14 +1,16 @@
 'use strict';
-// The side-scrolling part of Manga Man, shared by every emotion's level: the page, the hero, shots, and health.
+// The side-scrolling part of Manga Boy, shared by every emotion's level: the page, the hero, shots, and health.
 // An emotion supplies its map and its foes (see anger.js).
 //
 // Manga.Stage(def, felt, check) -> { update(dt, pad), draw(g), result, check, state }
 //   def.sections   maps, 14 rows of text each, joined left to right
 //   def.foes(api)  { kindName: { size: [w, h], start?, update?, hit?, touch?, draw } }
 //   def.letters    { mapLetter: [kindName, extra fields] }
+//   def.page(g, state), color, dark, lostTitle   optional: its own background, the color of its titles, is that background dark, and what a loss says
 //
 // Map letters every level has:
 //   #  solid          X  cracked, only some foes can break it     w  wall in the background, where things can grow
+//   u  not drawn yet: only pencil lines until he's a step away, and rubbed out again soon after, so there's no standing on it
 //   1 2 3  panels that come and go in turn, solid only from above  P  checkpoint, on the ground    @  left edge of the boss room
 //
 // Everything that changes is plain data in one state object, so a level can be copied, replayed and tested without a screen.
@@ -37,7 +39,7 @@ Manga.Ink = {
 
 Manga.Stage = (def, felt, check = 0) => {
   const { INK, PAPER, RED, Ink, Hero } = Manga;
-  const T = 16, ROWS = 14, W = 256, H = 224, GRAVITY = 900, RUN = 85, JUMP = 310, HEALTH = 10, BEAT = 1.1;
+  const T = 16, ROWS = 14, W = 256, H = 224, GRAVITY = 900, RUN = 85, JUMP = 310, HEALTH = 10, BEAT = 1.1, INKED = 1.3, RUBBED = 3;      // the undrawn floor: when it's rubbed out, and when it can be drawn again
 
   // ---- read the map once ----
   const map = [], starts = [], checks = [], captions = [], feats = [];
@@ -72,7 +74,7 @@ Manga.Stage = (def, felt, check = 0) => {
   function begin() {
     const c = checks[check];
     s = {
-      time: 0, seed: 7, next: 1, phase: 'intro', t: 0, tiles: map.map(col => col.slice()), check, foes: [], shots: [], marks: [], cam: 0, locked: false, on: 0, shake: 0,
+      time: 0, seed: 7, next: 1, phase: 'intro', t: 0, tiles: map.map(col => col.slice()), check, foes: [], shots: [], marks: [], inked: {}, cam: 0, locked: false, on: 0, shake: 0,
       hero: { x: c.x, y: c.y, w: 10, h: 20, vx: 0, vy: 0, face: 1, ground: true, late: 0, early: 0, run: 0, hp: HEALTH, safe: 0, stun: 0, aim: 0 },
     };
     for (const start of starts) add(start.kind, start.cx, start.feet, start);
@@ -83,7 +85,7 @@ Manga.Stage = (def, felt, check = 0) => {
 
   // ---- what foes can use ----
   const tile = (x, y) => x < 0 || x >= COLS ? '#' : y < 0 || y >= ROWS ? ' ' : s.tiles[x][y];
-  const solid = (x, y) => { const c = tile(x, y); return c === '#' || c === 'X'; };
+  const solid = (x, y) => { const c = tile(x, y); return c === '#' || c === 'X' || c === 'u' && !(s.inked[x + ',' + y] > INKED); };
   const solidAt = (px, py) => solid(Math.floor(px / T), Math.floor(py / T));
   const boxHits = b => {
     for (let x = Math.floor(b.x / T); x <= Math.floor((b.x + b.w - 0.01) / T); x++) for (let y = Math.floor(b.y / T); y <= Math.floor((b.y + b.h - 0.01) / T); y++) if (solid(x, y)) return [x, y];
@@ -112,6 +114,25 @@ Manga.Stage = (def, felt, check = 0) => {
   }
   function lose() { s.phase = 'lost'; s.t = 0; Sound.tone(300, 40, 0.7, 0.06); }
   const random = () => { s.seed = (s.seed * 16807) % 2147483647; return s.seed / 2147483647; };
+  // Our own scribble, a dumpling on chicken legs, for any level to use
+  foes.doodle = {
+    size: [18, 16],
+    start(f) { f.stay = f.y; },
+    update(f, dt) {
+      if (!f.here) { if (Math.abs(s.hero.x + 5 - f.x - f.w / 2) < 40) { f.here = true; f.y = -20; f.vy = 0; f.t = 0; Sound.tone(500, 1500, 0.3, 0.04); } return; }
+      f.vy += 600 * dt; f.y += f.vy * dt;
+      if (f.y > f.stay) { f.y = f.stay; f.vy = f.vy > 60 ? -f.vy * 0.5 : 0; }
+      if (overlap(f, s.hero)) { s.hero.hp = Math.min(10, s.hero.hp + 5); f.dead = true; mark('PLOP!', f.x + 9, f.y, 2, '#d9608f'); Sound.tone(600, 1200, 0.2, 0.05); }
+    },
+    touch: () => 0,
+    draw(g, f) {                                                  // our own scribble: a dumpling on chicken legs
+      if (!f.here) return;
+      const x = f.x + 9, y = f.y, w = Math.round(Math.sin(f.t * 10)), P = '#f5a3c4';
+      Ink.line(g, INK, x - 3, y + 11, x - 4 + w, y + 15); Ink.line(g, INK, x + 3, y + 11, x + 4 + w, y + 15); Ink.rect(g, INK, x - 7 + w, y + 15, 4, 1); Ink.rect(g, INK, x + 4 + w, y + 15, 4, 1);
+      Ink.disc(g, INK, x, y + 6, 7); Ink.disc(g, P, x, y + 6, 6); Ink.disc(g, INK, x + w, y - 1, 3); Ink.disc(g, P, x + w, y - 1, 2);
+      Ink.rect(g, INK, x - 3, y + 4, 1, 3); Ink.rect(g, INK, x + 3, y + 4, 1, 3); Ink.rect(g, '#fff', x - 2, y + 9, 5, 1);
+    },
+  };
   Object.assign(foes, def.foes({
     T, W, H, arena, get s() { return s; }, get hero() { return s.hero; }, add, kill, mark, hurt, tile, solidAt, boxHits, overlap, random,
     byId: id => s.foes.find(f => f.id === id && !f.dead && !(f.gone > 0)),
@@ -170,6 +191,12 @@ Manga.Stage = (def, felt, check = 0) => {
     if (!s.locked && h.x > arena + 28) { s.locked = true; for (let y = 0; y < ROWS; y++) s.tiles[arena / T][y] = '#'; }
   }
 
+  function drawFloor(dt) {                                             // the undrawn floor is inked in ahead of him
+    const h = s.hero, cx = Math.floor((h.x + 5) / T), cy = Math.floor((h.y + h.h) / T);
+    for (const at in s.inked) if ((s.inked[at] += dt) > RUBBED) delete s.inked[at];
+    for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 2; y++) if (tile(x, y) === 'u' && !((x + ',' + y) in s.inked)) { s.inked[x + ',' + y] = 0; Sound.tone(1200, 1500, 0.03, 0.015); }
+  }
+
   function update(dt, pad) {
     s.time += dt; s.t += dt; s.shake = Math.max(0, s.shake - dt);
     s.marks = s.marks.filter(m => (m.t += dt) < 0.8);
@@ -181,7 +208,7 @@ Manga.Stage = (def, felt, check = 0) => {
       if (s.t > 5.6) result = 'won';
       return;
     }
-    moveHero(dt, pad);
+    moveHero(dt, pad); drawFloor(dt);
     if (s.phase !== 'play') return;
     s.cam = s.locked ? s.cam + Math.max(-3, Math.min(3, arena - s.cam)) : camera();
     for (const f of s.foes.slice()) {
@@ -229,6 +256,10 @@ Manga.Stage = (def, felt, check = 0) => {
         if (!solid(x, y - 1)) g.fillRect(px, py, T, 2); if (!solid(x, y + 1) && y < ROWS - 1) g.fillRect(px, py + T - 2, T, 2);
         if (!solid(x - 1, y)) g.fillRect(px, py, 2, T); if (!solid(x + 1, y)) g.fillRect(px + T - 2, py, 2, T);
         if (c === 'X') { Ink.line(g, INK, px + 3, py, px + 9, py + 7); Ink.line(g, INK, px + 9, py + 7, px + 5, py + 15); Ink.line(g, INK, px + 9, py + 7, px + 15, py + 10); }
+      } else if (c === 'u') {
+        const t = s.inked[x + ',' + y];
+        if (t === undefined || t > INKED) { if (t === undefined) { g.fillStyle = '#8fb8dc'; for (let i = 0; i < T; i += 4) { g.fillRect(px + i, py, 2, 1); g.fillRect(px + i, py + 9, 2, 1); } } }
+        else if (t < INKED - 0.45 || Math.floor(t * 16) % 2) { g.fillStyle = INK; g.fillRect(px, py, T, 10); g.fillStyle = '#fff'; g.fillRect(px + 1, py + 2, T - 2, 7); }
       } else if (c === 'w') {
         g.fillStyle = '#d9d4c2'; g.fillRect(px, py, T, T);
         g.fillStyle = '#c4beaa'; g.fillRect(px, py + 7, T, 1); g.fillRect(px, py + 15, T, 1); g.fillRect(px + 4, py, 1, 7); g.fillRect(px + 12, py + 8, 1, 7);
@@ -252,18 +283,18 @@ Manga.Stage = (def, felt, check = 0) => {
   }
   function card(g, a, b) {
     g.fillStyle = INK; g.fillRect(0, 72, W, 76); g.fillStyle = PAPER; g.fillRect(0, 75, W, 70);
-    Font.draw(g, a, W / 2, 90, RED, 4, 0.5);
+    Font.draw(g, a, W / 2, 90, def.color || RED, 4, 0.5);
     Font.wrap(b, 220).forEach((l, i) => Font.draw(g, l, W / 2, 120 + i * 9, INK, 1, 0.5));
   }
 
   function draw(g) {
     const h = s.hero, cam = Math.round(s.cam);
     g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
-    tone(g);
+    if (def.page) def.page(g, s); else tone(g);
     g.save(); g.translate(-cam, s.shake > 0 ? Math.round(Math.sin(s.time * 80) * 2) : 0);
     for (const c of captions) if (c.x < cam + W && c.x > cam - 160) box(g, c.text, c.x, c.y, 120);
     drawTiles(g);
-    for (const c of checks) { Ink.rect(g, INK, c.x + 4, c.y - 2, 2, 22); Ink.rect(g, c.x <= checks[s.check].x ? RED : '#b9b6ac', c.x + 6, c.y - 2, 9, 7); }
+    for (const c of checks) { Ink.rect(g, def.dark ? '#8d8a80' : INK, c.x + 4, c.y - 2, 2, 22); Ink.rect(g, c.x <= checks[s.check].x ? def.color || RED : '#b9b6ac', c.x + 6, c.y - 2, 9, 7); }
     const seen = s.foes.filter(f => !(f.gone > 0) && f.x < cam + W + 160 && f.x + f.w > cam - 160);
     for (const f of seen) if (foes[f.kind].behind) foes[f.kind].behind(g, f);
     for (const f of seen) foes[f.kind].draw(g, f);
@@ -272,13 +303,14 @@ Manga.Stage = (def, felt, check = 0) => {
       const pose = (!h.ground && s.phase === 'play' ? 'jump' : h.run ? 'run' + Math.floor(h.run) % 4 : 'stand') + (h.aim > 0 && s.phase === 'play' ? '!' : '');
       Hero.draw(g, h.x + 5, h.y + h.h, h.face, pose, s.phase === 'won' && s.t > 2.6 ? { ...felt, [def.name]: true } : felt);
     }
-    if (s.phase === 'lost') for (let i = 0; i < 8; i++) Ink.disc(g, INK, h.x + 5 + Math.cos(i * 0.785) * s.t * 90, h.y + 10 + Math.sin(i * 0.785) * s.t * 90, 3);
+    if (s.phase === 'lost') for (let i = 0; i < 8; i++) Ink.disc(g, def.dark ? PAPER : INK, h.x + 5 + Math.cos(i * 0.785) * s.t * 90, h.y + 10 + Math.sin(i * 0.785) * s.t * 90, 3);
+    if (def.dark) for (const m of s.marks) for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) Font.draw(g, m.text, m.x + x, m.y - 8 - m.t * 14 + y, PAPER, m.size, 0.5);
     for (const m of s.marks) Font.draw(g, m.text, m.x, m.y - 8 - m.t * 14, m.color, m.size, 0.5);
     g.restore();
     bar(g, 6, h.hp, HEALTH, '#fff');
     if (def.over) def.over(g, s, { bar, card });
     if (s.phase === 'intro') card(g, def.title, def.orders);
-    if (s.phase === 'lost' && s.t > 0.7) card(g, 'BREATHE', def.advice(s));
+    if (s.phase === 'lost' && s.t > 0.7) card(g, def.lostTitle || 'BREATHE', def.advice(s));
     if (s.phase === 'won' && s.t > 2.8) card(g, def.wonTitle, def.wonText);
     g.fillStyle = INK; for (const [x, y, w, k] of [[0, 0, W, 2], [0, H - 2, W, 2], [0, 0, 2, H], [W - 2, 0, 2, H]]) g.fillRect(x, y, w, k);
   }

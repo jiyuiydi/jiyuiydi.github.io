@@ -1,34 +1,35 @@
 'use strict';
-// Manga Man, as much of it as the arcade needs. The game itself is in the parts, and loads when it's played (see cabinet.js).
+// Manga Boy, as much of it as the arcade needs. The game itself is in the parts, and loads when it's played (see cabinet.js). Its id is still manga-man, from its first name, so saved progress and scores carry on.
 const Manga = { INK: '#101018', PAPER: '#f4f1e4', RED: '#e0483c' };
 Games['manga-man'] = {
-  title: 'MANGA MAN', real: 'Mega Man 2', buttons: { fire: 'SHOOT', action: 'JUMP' },
+  title: 'MANGA BOY', real: 'Mega Man 2', buttons: { fire: 'SHOOT', action: 'JUMP' },
   felt: {}, reached: {},                             // felt: emotions gained, which are saved. reached: the checkpoint in each level, kept until the page is closed
   genre: 'PLATFORMER',      // the second one, in 1988 and 1989, was the big one. then a new one every year, until too many. it came back in 2008 and in 2018
   popularity: [[1986, 0.3], [1987, 1.5], [1989, 7], [1991, 6], [1993, 5], [1997, 3], [2005, 1.5], [2008, 3], [2012, 1.5], [2018, 3], [2030, 2]],
-  parts: ['stage.js', 'anger.js', 'anger-map.js', 'manga-man.js'], space: Manga,
+  parts: ['stage.js', 'anger.js', 'anger-map.js', 'fear.js', 'fear-map.js', 'manga-man.js'], space: Manga,
 };
-Scores.register('manga-man', { title: 'MANGA MAN', unit: 'POINTS', color: '#e0483c', top: 11600, step: 100 });
+Scores.register('manga-man', { title: 'MANGA BOY', unit: 'POINTS', color: '#e0483c', top: 11600, step: 100 });
 
-// The hero is a blank page: ink hair, no face, no color. felt.anger gives him a frown and a red suit.
+// The hero is a blank page: ink hair, no face, no color. Each emotion colors a different part of him. felt.anger gives him a frown and a red suit, and felt.fear wide eyes, and violet gloves and boots.
 Manga.Hero = (() => {
-  const { INK, PAPER, RED } = Manga;
+  const { INK, PAPER, RED } = Manga, VIOLET = '#8a6ad0';
   const cache = {};
   function art(pose, felt) {
-    const key = pose + (felt.anger ? 'a' : '');
+    const key = pose + (felt.anger ? 'a' : '') + (felt.fear ? 'f' : '');
     if (cache[key]) return cache[key];
     const c = makeCanvas(24, 24), g = c.getContext('2d'), r = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x + 4, y + 2, w, h); };
     const suit = felt.anger ? RED : '#fff', shooting = pose.endsWith('!'), step = pose.replace('!', '');
     r('#fff', 5, 4, 8, 6);                                            // the empty face
     r(suit, 5, 10, 7, 5);
-    if (step === 'jump') { r(suit, 3, 14, 4, 3); r(suit, 10, 14, 3, 5); } else {
+    if (step === 'jump') { r(suit, 3, 14, 4, 3); r(suit, 10, 14, 3, 5); if (felt.fear) { r(VIOLET, 3, 14, 2, 3); r(VIOLET, 10, 17, 3, 2); } } else {
       const [a, b] = { stand: [0, 0], run0: [2, -2], run1: [1, 0], run2: [-2, 2], run3: [0, 1] }[step];
-      r(suit, 5 + a, 15, 3, 5); r(suit, 9 + b, 15, 3, 5);
+      r(suit, 5 + a, 15, 3, 5); r(suit, 9 + b, 15, 3, 5); if (felt.fear) { r(VIOLET, 5 + a, 18, 3, 2); r(VIOLET, 9 + b, 18, 3, 2); }
     }
-    if (shooting) { r(suit, 11, 9, 5, 4); r('#fff', 16, 9, 2, 4); } else r(suit, 3, 11, 2, 4);
+    if (shooting) { r(suit, 11, 9, 5, 4); r(felt.fear ? VIOLET : '#fff', 16, 9, 2, 4); } else { r(suit, 3, 11, 2, 4); if (felt.fear) r(VIOLET, 3, 13, 2, 2); }
     const out = outlined(c, INK), o = out.getContext('2d'), k = (x, y, w, h) => { o.fillStyle = INK; o.fillRect(x + 4, y + 2, w, h); };
     k(4, 1, 9, 4); k(2, 2, 3, 2); k(0, 4, 5, 2); k(3, 6, 3, 2); k(6, 0, 3, 1); k(11, 0, 2, 1); k(5, 13, 7, 1);
-    if (felt.anger) { k(7, 6, 2, 1); k(9, 7, 1, 1); k(12, 6, 1, 1); k(8, 8, 1, 1); k(11, 7, 1, 2); }
+    if (felt.anger && !felt.fear) { k(7, 6, 2, 1); k(9, 7, 1, 1); k(12, 6, 1, 1); k(8, 8, 1, 1); k(11, 7, 1, 2); }
+    if (felt.fear) { k(7, 6, 2, 3); k(11, 6, 2, 3); o.fillStyle = '#fff'; o.fillRect(12, 9, 1, 1); o.fillRect(16, 9, 1, 1); if (felt.anger) { k(6, 5, 3, 1); k(11, 5, 2, 1); } }
     return cache[key] = out;
   }
   // x, y: the middle of his feet
@@ -83,7 +84,7 @@ Games['manga-man'].art = (() => {
     },
     screen(p, w, h, n) {                              // the select screen, very small
       r(p, PAPER, 2, 3, 12, 14);
-      for (let i = 0; i < 9; i++) r(p, i === 4 ? '#7fb4e0' : i === 0 ? n ? '#ffb400' : RED : '#8d8a82', 3 + i % 3 * 4, 4 + (i / 3 | 0) * 4, 3, 3);
+      for (let i = 0; i < 9; i++) r(p, i === 4 ? '#7fb4e0' : i === 0 ? n ? '#ffb400' : RED : i === 8 ? '#8a6ad0' : '#8d8a82', 3 + i % 3 * 4, 4 + (i / 3 | 0) * 4, 3, 3);
     },
     closeup: {
       edge: RED, ink: INK,
@@ -94,7 +95,7 @@ Games['manga-man'].art = (() => {
         g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
         Hero.draw(g, x + 24, y + 22, 1, 'stand!', {}); rage(g, x + w - 30, y + 6);
         g.restore();
-        Font.draw(g, 'MANGA MAN', x + w / 2 + 2, y + 8, '#f0a59a', 2, 0.5); Font.draw(g, 'MANGA MAN', x + w / 2, y + 6, INK, 2, 0.5);
+        Font.draw(g, 'MANGA BOY', x + w / 2 + 2, y + 8, '#f0a59a', 2, 0.5); Font.draw(g, 'MANGA BOY', x + w / 2, y + 6, INK, 2, 0.5);
       },
       bezel(g, x, y, w, h) { r(g, INK, x, y, w, h); dots(g, x + 1, y + 1, w - 2, h - 2, '#7a2a28'); },
       panel(g, x, y, w, h) {

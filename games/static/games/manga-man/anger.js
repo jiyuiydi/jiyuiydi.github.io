@@ -7,7 +7,7 @@
 //   R  glaring rivals, in pairs: lightning between their eyes. beat one and the other loses interest
 //   C  charger: speed lines, then he runs. he breaks cracked blocks
 //   s k c  the same, but they come back, because the way on needs them. s always shouts to the right
-//   D  a doodle that turns up from nowhere with health      B  the boss
+//   D  a doodle that turns up from nowhere with health (in stage.js)      B  the boss
 Manga.Anger = (() => {
   const { INK, PAPER, RED, Ink } = Manga, { rect, disc, line, vein } = Ink;
 
@@ -195,25 +195,6 @@ Manga.Anger = (() => {
         },
       },
 
-      doodle: {
-        size: [18, 16],
-        start(f) { f.stay = f.y; },
-        update(f, dt) {
-          if (!f.here) { if (near(f, 40)) { f.here = true; f.y = -20; f.vy = 0; f.t = 0; Sound.tone(500, 1500, 0.3, 0.04); } return; }
-          f.vy += 600 * dt; f.y += f.vy * dt;
-          if (f.y > f.stay) { f.y = f.stay; f.vy = f.vy > 60 ? -f.vy * 0.5 : 0; }
-          if (overlap(f, api.hero)) { api.hero.hp = Math.min(10, api.hero.hp + 5); f.dead = true; mark('PLOP!', f.x + 9, f.y, 2, '#d9608f'); Sound.tone(600, 1200, 0.2, 0.05); }
-        },
-        touch: () => 0,
-        draw(g, f) {                                                  // our own scribble: a dumpling on chicken legs
-          if (!f.here) return;
-          const x = f.x + 9, y = f.y, w = Math.round(Math.sin(f.t * 10)), P = '#f5a3c4';
-          line(g, INK, x - 3, y + 11, x - 4 + w, y + 15); line(g, INK, x + 3, y + 11, x + 4 + w, y + 15); rect(g, INK, x - 7 + w, y + 15, 4, 1); rect(g, INK, x + 4 + w, y + 15, 4, 1);
-          disc(g, INK, x, y + 6, 7); disc(g, P, x, y + 6, 6); disc(g, INK, x + w, y - 1, 3); disc(g, P, x + w, y - 1, 2);
-          rect(g, INK, x - 3, y + 4, 1, 3); rect(g, INK, x + 3, y + 4, 1, 3); rect(g, '#fff', x - 2, y + 9, 5, 1);
-        },
-      },
-
       dust: {
         size: [12, 12],
         update(f, dt) { f.x += f.face * 105 * dt; if (boxHits({ x: f.x, y: f.y, w: f.w, h: f.h - 1 })) f.dead = true; },
@@ -309,7 +290,7 @@ Manga.Anger = (() => {
 
   const again = { again: true };
   return {
-    name: 'anger', title: 'ANGER', orders: 'YOUR ORDERS: FEEL NOTHING. CONQUER IT.',
+    name: 'anger', title: 'ANGER', boss: 6, orders: 'YOUR ORDERS: FEEL NOTHING. CONQUER IT.',
     wonTitle: 'CONQUERED', wonText: 'STRANGE. YOUR FACE FEELS DIFFERENT.',
     advice: s => s.locked ? 'HE FEEDS ON EVERY HIT. LET HIM COOL DOWN, THEN HIT HIM ONCE.' : ['COUNT TO TEN AND TRY AGAIN.', 'NOT EVERYTHING HERE NEEDS SHOOTING.', 'WAITING IS A MOVE TOO.'][Math.floor(s.time) % 3],
     // For the crowd: 0.35 is a small victory, 0.6 a medium one. feat is reaching a ledge marked in the map. boss is each hit he takes
