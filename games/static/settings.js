@@ -1,7 +1,7 @@
 'use strict';
 // The settings, and the pause menu they can be reached from. The title screen has them too (title.js). They're the same for every saved game.
 //   Settings.open()     which key does what (Input in engine.js), and the sound
-//   Pause.open()        everything stops until it's closed
+//   Pause.open()        everything stops until it's closed. EXIT goes to the title, and games left waiting are given up first, so their scores count
 // Two sets of keys are ready to pick, and any key can be set by itself: choose it, and then press the new one.
 const Settings = (() => {
   const W = 226, H = 192, ROW = 16, TOP = 34, LIGHT = '#f4f1e4', GOLD = '#ffcf5a', GRAY = '#8a86a8', BLUE = '#35509a', RED = '#ff9a8a';
@@ -96,13 +96,14 @@ const Settings = (() => {
 const Pause = {
   open() {
     let cursor = 0, box = null;
-    const rows = [{ text: 'GO ON', pick: () => Engine.pop() }, { text: 'SETTINGS', pick: () => Settings.open() }], r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const rows = [{ text: 'GO ON', pick: () => Engine.pop() }, { text: 'SETTINGS', pick: () => Settings.open() }, { text: 'EXIT', pick: () => Engine.tune(() => { Cabinet.drop(); Title.open(); }) }];
+    const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
     Engine.push({
       still: true,
       pixel: (w, h) => Math.max(1, Math.floor(Math.min(w / 180, h / 120))),
       update() {
         if (Input.hit('cancel') || Input.hit('fire')) { Engine.pop(); return; }
-        if (Input.hit('up') || Input.hit('down')) { cursor = 1 - cursor; Sound.tone(660, 660, 0.03, 0.02); }
+        if (Input.hit('up') || Input.hit('down')) { cursor = (cursor + (Input.hit('up') ? rows.length - 1 : 1)) % rows.length; Sound.tone(660, 660, 0.03, 0.02); }
         if (Input.hit('action')) rows[cursor].pick();
       },
       pointer(type, x, y) {                          // anywhere else is to go on
@@ -112,11 +113,11 @@ const Pause = {
         if (type === 'down') (it || rows[0]).pick();
       },
       draw(g, w, h) {
-        const x = Math.floor(w / 2), y = Math.floor(h / 2) - 32;
+        const x = Math.floor(w / 2), y = Math.floor(h / 2) - 41;
         box = { x, y: y + 24 };
         r(g, 'rgba(8,8,20,.6)', 0, 0, w, h); Font.draw(g, 'PAUSED', x, y, '#f4f1e4', 3, 0.5);
         rows.forEach(({ text }, n) => { const top = y + 24 + n * 18, here = n === cursor; r(g, here ? '#35509a' : 'rgba(12,11,24,.8)', x - 50, top, 100, 16); Font.draw(g, text, x, top + 6, here ? '#ffffff' : '#b8b4d0', 1, 0.5); });
-        Font.draw(g, Input.touch ? 'TAP ONE' : Input.pair('up', 'down') + ', THEN ' + Input.name('action'), x, y + 66, '#b9b6c0', 1, 0.5);
+        Font.draw(g, Input.touch ? 'TAP ONE' : Input.pair('up', 'down') + ', THEN ' + Input.name('action'), x, y + 30 + rows.length * 18, '#b9b6c0', 1, 0.5);
       },
     });
   },
