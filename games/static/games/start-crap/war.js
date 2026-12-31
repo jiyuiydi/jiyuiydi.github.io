@@ -1,6 +1,6 @@
 'use strict';
 // Start Crap: the rules. No drawing in here.
-//   war.units              { id, kind, x, y, angle, hp, target, path, act, t }. act: stand, run, attack, leap, or fall. t: how long
+//   war.units              { id, kind, x, y, angle, hp, target, path, act, t }. act: stand, run, back (away, still facing it), attack, leap, or fall. t: how long
 //   war.go(unit, x, y)     walk there
 //   war.attack(unit, who)  chase them, and don't stop until it's settled
 //   war.follow(unit, who)  stay with a friend, and join in whenever they fight. This is how groups are made: order the leader, and the
@@ -9,6 +9,8 @@
 //   war.left()             the sides that still have someone standing
 //   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit. or 'spray', a few times a second while the water's on
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
+// A fight between the other two sides is none of their business. Whoever sees one, and has nothing else to do, turns to face it and backs away until it's out of sight.
+// Dinosaurs turn tail and run instead, and look back once they're far enough.
 StartCrap.kinds = {
   // reach: from middle to middle. wind: from starting to it landing, or leaving the hand. every: how long a whole go takes. shove: how far it knocks them. throws: what, if it does. mouth: how high up that leaves from
   // falls: seconds, for something that's dropped instead. flies: nothing on the ground is in its way, or in the way of throwing at it
@@ -29,8 +31,9 @@ StartCrap.kinds = {
   drone: { side: 'robot', name: 'QUADCOPTER DRONE', hp: 120, speed: 80, size: 9, reach: 13, harm: 26, wind: 0.35, every: 1.7, shove: 0, throws: 'package', mouth: 20, falls: 0.3, flies: true },
 };
 StartCrap.war = (() => {
-  const TURN = 11, BALL = 250, SIGHT = 5 * 32, { kinds, map } = StartCrap;
+  const TURN = 11, BALL = 250, SIGHT = 5 * 32, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
   const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292]];
+  // HEAT: seconds a fight still counts as one after the last blow. BACK: how fast they back away, next to walking
   const heading = (dx, dy) => Math.atan2(dy / 0.6, dx);        // the ground is squashed, so that's how far around they really are
   const ground = (dx, dy) => Math.hypot(dx, dy / 0.6);         // and how far apart
 
@@ -42,9 +45,9 @@ StartCrap.war = (() => {
     const up = u => u.hp > 0, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     const act = (u, what) => { if (u.act !== what) { u.act = what; u.t = 0; } };
 
-    function go(u, x, y) { if (!up(u)) return; u.follow = null; u.target = null; u.path = route(u, x, y); if (u.act === 'attack') act(u, 'stand'); }
+    function go(u, x, y) { if (!up(u)) return; u.follow = null; u.target = null; u.watch = null; u.path = route(u, x, y); if (u.act === 'attack') act(u, 'stand'); }
     function attack(u, who) { if (!up(u) || !up(who) || friends(u, who)) return; u.follow = null; engage(u, who); }
-    function engage(u, who) { u.target = who; u.path = []; u.think = 0; }
+    function engage(u, who) { u.target = who; u.path = []; u.think = 0; u.watch = null; }
     const friends = (a, b) => kinds[a.kind].side === kinds[b.kind].side, group = u => units.filter(o => o === u || o.follow === u);
     function follow(u, who) {
       if (!up(u) || !up(who) || u === who || !friends(u, who)) return;
@@ -61,7 +64,7 @@ StartCrap.war = (() => {
       u.heir = next;
     }
     // Whoever has nothing else to do, or is following someone who isn't walking
-    const free = u => up(u) && !u.target && (u.follow ? u.follow.act !== 'run' : !u.path.length);
+    const free = u => up(u) && !u.target && (u.follow ? u.follow.act !== 'run' || u.follow.shy : !u.path.length);
     const sees = (u, who) => far(u, who) <= SIGHT && clear(u, who, 2);      // 5 tiles, and over anything that can be thrown over
     function alarm(u, by) {                          // u was hit. friends who saw it go for the closest one they can see from that side
       for (const o of units) {
@@ -70,8 +73,10 @@ StartCrap.war = (() => {
         if (foe) engage(o, foe);
       }
     }
+    const hot = (u, foe) => { u.foe = foe; u.heat = HEAT; };
     function hurt(u, by, harm, dx, dy, shove) {
       if (!up(u)) return;
+      hot(u, by); hot(by, u);
       u.hp = Math.max(0, u.hp - harm); u.flash = 0.12; if (kinds[u.kind].balances && u.act === 'stand') u.t = 0;
       const d = Math.hypot(dx, dy) || 1, x = u.x + dx / d * shove, y = u.y + dy / d * shove;
       if (shove && !kinds[u.kind].heavy && !airborne(u) && !wall(u, x, y)) { u.x = x; u.y = y; }
@@ -115,23 +120,48 @@ StartCrap.war = (() => {
       const d = Math.atan2(Math.sin(heading(x - u.x, y - u.y) - u.angle), Math.cos(heading(x - u.x, y - u.y) - u.angle));
       u.angle += Math.sign(d) * Math.min(Math.abs(d), turn * dt); return Math.abs(d) < 0.5;
     }
+    // A fight that's none of their side's business, seen by anyone in this leader's group -> lead.shy, the middle of it, or null. The whole group backs away together
+    function look(lead, dt) {
+      lead.look = (lead.look || 0) - dt; if (lead.target || lead.path.length) { lead.shy = null; return; }
+      if (lead.look > 0) return;
+      lead.look = 0.2;
+      const all = group(lead).filter(up), range = SIGHT + (lead.shy ? 12 : 0), ours = f => friends(f, lead) || friends(f.foe, lead);      // a bit further once they've begun, so they don't dither at the edge
+      const seen = units.filter(f => up(f) && f.heat > 0 && all.some(o => far(o, f) <= range && clear(o, f, 2))).sort((a, b) => far(a, lead) - far(b, lead)), f = seen[0];
+      if (!f && lead.shy && flees(lead)) for (const o of all) { o.watch = lead.shy; o.gaze = 1.3; }      // far enough. now, what was that?
+      lead.shy = !f || seen.some(ours) ? null : [(f.x + f.foe.x) / 2, (f.y + f.foe.y) / 2];
+    }
+    const flees = u => kinds[u.kind].side === 'dinosaur';
+    function back(u, dt) {
+      const lead = u.follow || u, [x, y] = lead.shy, run = flees(u), go = (run ? 1 : BACK) * Math.min(...group(lead).filter(up).map(o => kinds[o.kind].speed)) * dt;
+      u.path = []; if (!run && !face(u, x, y, dt)) { if (u.act !== 'back') act(u, 'stand'); return; }
+      const away = Math.atan2(lead.y - y, lead.x - x), side = u.side || 1;
+      for (const off of [0, 0.5, 1, 1.45, -0.5, -1, -1.45]) {                             // around whatever's behind them. it keeps to the side that worked
+        const a = away + off * side, cx = Math.cos(a), cy = Math.sin(a);
+        if (wall(u, u.x + cx * 7, u.y + cy * 7) || wall(u, u.x + cx * go, u.y + cy * go)) continue;
+        if (off < 0) u.side = -side;
+        u.x += cx * go; u.y += cy * go; if (run) face(u, u.x + cx * 40, u.y + cy * 40, dt); act(u, run ? 'run' : 'back'); return;
+      }
+      act(u, 'stand'); face(u, x, y, dt);                                                 // cornered. keep an eye on it
+    }
     const GAP = 13;                                 // how close followers come, and more for a bigger group
     function tag(u, dt) {                            // a follower does as its leader does
       const lead = u.follow;
       if (lead.target) { if (u.target !== lead.target) engage(u, lead.target); return; }
-      if (u.target && lead.act === 'run') { u.target = null; u.path = []; }                // come on, we're leaving
-      if (u.target) return;
+      if (u.target && lead.act === 'run' && !lead.shy) { u.target = null; u.path = []; }                // come on, we're leaving
+      if (u.target || lead.shy) return;
       const near = GAP + 5 * Math.sqrt(units.filter(o => o.follow === lead).length), d = far(u, lead), plain = clear(u, lead);
       if (d <= near && plain) { u.path = []; return; }
       if (!u.path.length && d < near + 7 && plain) return;                                  // no fidgeting
       u.think -= dt; if (u.think <= 0 || !u.path.length) { u.path = route(u, lead.x, lead.y); u.think = 0.25; }
     }
     function step(u, dt) {
+      if (up(u) && !u.follow) look(u, dt);
       if (u.follow && up(u)) tag(u, dt);
-      const k = kinds[u.kind], who = u.target; u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt;
+      const k = kinds[u.kind], who = u.target; u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt; u.heat = Math.max(0, (u.heat || 0) - dt);
       if (!up(u)) return;
       if (u.act === 'leap') { if (who && !u.from) face(u, who.x, who.y, dt); leap(u); return; }
       if (u.act === 'attack') {                      // once begun, it finishes
+        if (who) hot(u, who);
         if (who && !k.hammers) face(u, who.x, who.y, dt, k.spray && k.spray.turn);
         if (k.spray) spray(u, dt);
         if (!k.spray && !u.struck && u.t >= (k.hammers ? k.hammers[u.end] : k).wind) {
@@ -156,7 +186,8 @@ StartCrap.war = (() => {
         if (k.leap && u.rest <= 0 && d >= k.leap.near && d <= k.leap.reach && spot(u, who)) { u.path = []; if (face(u, who.x, who.y, dt)) { act(u, 'leap'); u.struck = false; u.from = null; } return; }
         u.think -= dt; if (u.think <= 0) { u.path = route(u, who.x, who.y); u.think = 0.35; }
       }
-      if (!u.path.length) { act(u, 'stand'); return; }
+      if (!who && (u.follow || u).shy) { back(u, dt); return; }
+      if (!u.path.length) { act(u, 'stand'); if (u.watch) { face(u, ...u.watch, dt); u.gaze -= dt; if (u.gaze <= 0) u.watch = null; } return; }
       const [x, y] = u.path[0], d = Math.hypot(x - u.x, y - u.y), go = k.speed * dt;
       face(u, x, y, dt); act(u, 'run');
       if (d <= go) { u.x = x; u.y = y; u.path.shift(); } else {

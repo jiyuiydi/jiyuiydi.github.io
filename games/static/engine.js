@@ -107,9 +107,16 @@ const Sound = (() => {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     s.buffer = b; s.connect(envelope(volume, seconds)); s.start();
   }
+  // Something already worked out, or recorded: numbers from -1 to 1, rate of them a second. -> call it to stop early
+  function play(samples, rate, volume = 0.4) {
+    if (!ready()) return () => {};
+    const b = audio.createBuffer(1, samples.length, rate), s = audio.createBufferSource(), v = audio.createGain(); b.copyToChannel(samples, 0);
+    v.gain.value = volume; s.buffer = b; s.connect(v); v.connect(audio.destination); s.start();
+    return () => { const t = audio.currentTime; v.gain.setTargetAtTime(0, t, 0.012); s.stop(t + 0.08); };      // no click
+  }
   // Oh no! Three voices going down. power: 0 to 1, how much of a shame it was
   function groan(power) { for (const [from, to, seconds] of [[230, 120, 0.8], [180, 98, 0.95], [275, 150, 0.65]]) tone(from, to, seconds + power * 0.3, 0.012 + power * 0.012, 'sawtooth'); }
-  return { wake, sleep, tone, hiss, groan, get on() { return on; }, set on(is) { on = is; } };
+  return { wake, sleep, tone, hiss, play, groan, get on() { return on; }, set on(is) { on = is; } };
 })();
 
 const Engine = (() => {

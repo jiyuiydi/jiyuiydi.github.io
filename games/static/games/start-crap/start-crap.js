@@ -8,31 +8,31 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
   const GREEN = '#48e060', RED = '#ff5040', GOLD = '#ffcf5a';
   // How each kind looks and sounds. middle, top: how high up those are. ring: around its feet. wide: how much wider it is than most, to point at. legs: pictures a second when running, and how many there are
-  // stand(t), attack(t, end), leap(t): which picture, that long into it. says: the tones for being picked, following, fighting, and going somewhere, as [from, to, how long, how loud]
+  // stand(t), attack(t, end), leap(t): which picture, that long into it. says: the tones for following, fighting, and going somewhere, as [from, to, how long, how loud]. What they say when they're picked is in voices.js
   const looks = {
     quarterback: { middle: 11, top: 34, ring: 9, legs: [13, 8], stand: t => 'stand' + Math.floor(t * 1.4) % 2,
       attack: t => (t < 0.2 ? 'throw0' : t < 0.42 ? 'throw1' : t < 0.54 ? 'throw2' : t < 0.85 ? 'throw3' : 'stand0'),
-      says: { pick: [[190, 150, 0.12, 0.07]], follow: [[200, 300, 0.16, 0.05]], fight: [[220, 330, 0.14, 0.05]], go: [[170, 200, 0.07, 0.04]] } },
+      says: { follow: [[200, 300, 0.16, 0.05]], fight: [[220, 330, 0.14, 0.05]], go: [[170, 200, 0.07, 0.04]] } },
     compy: { middle: 5, top: 17, ring: 7, legs: [15, 6], stand: t => 'stand' + (t % 5 < 2.4 ? 0 : t % 5 < 3.6 ? 1 : t % 5 < 4.1 ? 0 : 2), attack: t => 'scratch' + (t < 0.1 ? 0 : t < 0.26 ? 1 : 2),
-      says: { pick: [[1100, 1700, 0.07], [1500, 900, 0.12, 0.03]], follow: [[1000, 1500, 0.16, 0.05]], fight: [[1300, 700, 0.14, 0.05]], go: [[1000, 1200, 0.07, 0.04]] } },
+      says: { follow: [[1000, 1500, 0.16, 0.05]], fight: [[1300, 700, 0.14, 0.05]], go: [[1000, 1200, 0.07, 0.04]] } },
     velociraptor: { middle: 11, top: 32, ring: 12, legs: [17, 8], stand: t => 'stand' + (t % 6 < 2.6 ? 0 : t % 6 < 3.6 ? 1 : t % 6 < 4.4 ? 0 : 2), attack: t => (t < 0.13 ? 'bite0' : t < 0.3 ? 'bite1' : t < 0.48 ? 'bite2' : 'stand0'),
       leap: t => 'leap' + (t < 0.25 ? 0 : t < 0.3 ? 1 : t < 0.39 ? 2 : t < 0.5 ? 3 : t < 0.6 ? 4 : 5),
-      says: { pick: [[620, 1150, 0.1, 0.05], [1250, 800, 0.22, 0.04]], follow: [[600, 980, 0.2, 0.05]], fight: [[1400, 480, 0.3, 0.06]], go: [[640, 820, 0.09, 0.04]] } },
+      says: { follow: [[600, 980, 0.2, 0.05]], fight: [[1400, 480, 0.3, 0.06]], go: [[640, 820, 0.09, 0.04]] } },
     firefighter: { middle: 12, top: 35, ring: 10, legs: [12, 8], stand: t => 'stand' + Math.floor(t * 1.2) % 2, attack: t => (t < 0.25 ? 'hose0' : t < 1.75 ? 'hose' + (1 + Math.floor(t * 14) % 2) : t < 2 ? 'hose0' : 'stand0'),
-      says: { pick: [[520, 780, 0.14, 0.05], [780, 520, 0.2, 0.04]], follow: [[440, 660, 0.18, 0.05]], fight: [[600, 1100, 0.2, 0.05], [1100, 600, 0.32, 0.04]], go: [[480, 560, 0.09, 0.04]] } },      // a little siren
+      says: { follow: [[440, 660, 0.18, 0.05]], fight: [[600, 1100, 0.2, 0.05], [1100, 600, 0.32, 0.04]], go: [[480, 560, 0.09, 0.04]] } },      // a little siren
     forklift: { middle: 13, top: 40, ring: 13, legs: [12, 4], stand: t => 'stand' + (t % 7 < 4 ? Math.floor(t * 3) % 2 : t % 7 < 5.2 ? 2 : t % 7 < 6.4 ? 3 : 0), attack: t => (t < 0.2 ? 'fork0' : t < 0.36 ? 'fork1' : t < 0.66 ? 'fork2' : t < 0.9 ? 'fork3' : 'stand0'),
-      says: { pick: [[980, 980, 0.08, 0.04], [90, 70, 0.3, 0.06]], follow: [[90, 130, 0.25, 0.06]], fight: [[330, 330, 0.16, 0.05], [415, 415, 0.16, 0.04]], go: [[80, 115, 0.18, 0.06]] } },      // it beeps, rumbles, and honks
+      says: { follow: [[90, 130, 0.25, 0.06]], fight: [[330, 330, 0.16, 0.05], [415, 415, 0.16, 0.04]], go: [[80, 115, 0.18, 0.06]] } },      // it beeps, rumbles, and honks
     brachiosaurus: { middle: 19, top: 66, ring: 21, wide: 10, legs: [7, 6], stand: t => 'stand' + (t % 8 < 3.6 ? 0 : t % 8 < 5 ? 1 : t % 8 < 6 ? 0 : 2),
       attack: (t, end) => (end === 'tail' ? (t < 0.38 ? 'tail0' : t < 0.52 ? 'tail1' : t < 1 ? 'tail2' : t < 1.4 ? 'tail3' : 'stand0') : t < 0.18 ? 'stand0' : t < 0.68 ? 'head0' : t < 1.35 ? 'head1' : t < 1.9 ? 'head2' : 'stand0'),
-      says: { pick: [[70, 120, 0.5, 0.09], [140, 90, 0.7, 0.04]], follow: [[90, 150, 0.5, 0.08]], fight: [[150, 55, 0.6, 0.1]], go: [[75, 95, 0.3, 0.08]] } },
-    mule: { middle: 17, top: 44, ring: 15, wide: 4, legs: [8, 8], stand: t => (t < 2 ? 'balance' + Math.floor(t * 10) % 6 : 'stand0'),      // it steps in place until it has its balance, and then it's still, so the screen can be too
+      says: { follow: [[90, 150, 0.5, 0.08]], fight: [[150, 55, 0.6, 0.1]], go: [[75, 95, 0.3, 0.08]] } },
+    mule: { middle: 17, top: 37, ring: 15, wide: 4, legs: [8, 8], stand: t => (t < 2 ? 'balance' + Math.floor(t * 10) % 6 : 'stand0'),      // it steps in place until it has its balance, and then it's still, so the screen can be too
       attack: t => (t < 0.3 ? 'laser0' : t < 0.7 ? 'laser1' : t < 1 ? 'laser2' : 'stand0'),
-      says: { pick: [[240, 130, 0.16, 0.05], [330, 190, 0.26, 0.05]], follow: [[180, 300, 0.2, 0.05]], fight: [[130, 1300, 0.3, 0.05]], go: [[150, 150, 0.06, 0.05], [200, 200, 0.12, 0.04]] } },      // hee, haw
+      says: { follow: [[180, 300, 0.2, 0.05]], fight: [[130, 1300, 0.3, 0.05]], go: [[150, 150, 0.06, 0.05], [200, 200, 0.12, 0.04]] } },
     drone: { middle: 21, top: 44, ring: 12, legs: [16, 2], stand: t => 'stand' + (Math.floor(t * 16) % 2 + (Math.sin(t * 2.2) > 0 ? 2 : 0)),
       attack: t => (t < 1.4 ? 'drop' : 'stand') + (Math.floor(t * 16) % 2 + (t < 0.35 ? 0 : t < 0.95 ? 2 : t < 1.4 ? 4 : 0)),      // it drops one, bobs up, and folds the next box
-      says: { pick: [[660, 660, 0.18, 0.05], [523, 523, 0.4, 0.04]], follow: [[300, 620, 0.2, 0.04]], fight: [[880, 440, 0.16, 0.05]], go: [[340, 420, 0.12, 0.04]] } },      // a doorbell
+      says: { follow: [[300, 620, 0.2, 0.04]], fight: [[880, 440, 0.16, 0.05]], go: [[340, 420, 0.12, 0.04]] } },
     dilophosaurus: { middle: 10, top: 36, ring: 12, legs: [13, 8], stand: t => 'stand' + (t % 6 < 2.8 ? 0 : t % 6 < 4 ? 1 : t % 6 < 4.6 ? 0 : 2), attack: t => (t < 0.16 ? 'spit0' : t < 0.42 ? 'spit1' : t < 0.68 ? 'spit2' : t < 0.88 ? 'spit3' : 'stand0'),
-      says: { pick: [[420, 760, 0.1, 0.05], [700, 520, 0.18, 0.03]], follow: [[400, 640, 0.18, 0.05]], fight: [[620, 260, 0.2, 0.05]], go: [[430, 520, 0.09, 0.04]] } },
+      says: { follow: [[400, 640, 0.18, 0.05]], fight: [[620, 260, 0.2, 0.05]], go: [[430, 520, 0.09, 0.04]] } },
   };
   const SIDES = { human: '#5aa0ff', dinosaur: '#ff9a4a', robot: '#c88aff' };
   const ARC = { football: 26, venom: 14, package: 0 }, SPLAT = {        // how high each flies, and where it lands: a burst of colors, and how wide
@@ -42,6 +42,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
   };
   const say = (u, what) => { for (const tone of looks[u.kind].says[what]) Sound.tone(...tone); };
   let war = StartCrap.war(), page = 'title', time = 0, since = 0, chosen = null, arrow = { x: W / 2, y: VIEW / 2 }, fast = 0, camera = { x: 256, y: 200 }, marks = [], bits = [], beams = [], chart = null, shake = 0, last = null;      // last: who was picked, when, and where, to notice a second press
+  let hush = () => {}, spoke = false; StartCrap.voices.warm();      // hush: stops whoever's talking. spoke: the last thing said was that something else
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n)), turn = to => { page = to; since = 0; };
   const look = (x, y) => { camera.x = clamp(x - W / 2, 0, map.W - W); camera.y = clamp(y - VIEW / 2, 0, map.H - VIEW); };
@@ -54,7 +55,11 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
     for (const u of war.units) if (war.up(u)) { const d = Math.hypot(u.x - camera.x - x, u.y - looks[u.kind].middle - camera.y - y) - (looks[u.kind].wide || 0); if (d < least) { least = d; best = u; } }
     return best;
   }
-  function select(u) { chosen = u; say(u, 'pick'); }
+  // One voice at a time. Pick someone who's already picked, and they might have something else to say. After that it starts over
+  function select(u) {
+    const { next, again } = StartCrap.voices, extra = u === chosen && !spoke && again(u.kind), clip = extra || next(u.kind);
+    spoke = !!extra; chosen = u; hush(); hush = clip ? Sound.play(clip.samples, clip.rate, 0.45) : () => {};
+  }
   // Pressed again, quickly and in the same place? It counts for the same one, even if they've moved, or someone's in front of them
   const again = (x, y) => last && time - last.time < 0.4 && Math.hypot(x - last.x, y - last.y) < 10 && war.up(last.who) ? last.who : null;
   function choose(x, y) {
@@ -91,7 +96,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
       }
       if (what === 'spray') Sound.hiss(0.26, 0.045);
       if (what === 'laser') {
-        const a = by.angle, to = [x, y - looks[unit.kind].middle]; beams.push({ from: [by.x + Math.cos(a) * 19, by.y + Math.sin(a) * 11 - 27], to, t: 0 });
+        const a = by.angle, to = [x, y - looks[unit.kind].middle]; beams.push({ from: [by.x + Math.cos(a) * 6, by.y + Math.sin(a) * 3.6 - 25], to, t: 0 });
         Sound.tone(2200, 240, 0.26, 0.06); Sound.tone(1100, 90, 0.2, 0.05);
         for (let i = 0; i < 9; i++) bits.push({ x: to[0], y: to[1], dx: Math.cos(i * 0.7) * 38, dy: Math.sin(i * 0.7) * 26 - 16, t: 0, c: ['#ff3a58', '#ffd0d8', '#ff8a5a'][i % 3] });
       }
@@ -110,6 +115,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
   function picture(u) {
     const way = ((Math.round(u.angle / (Math.PI * 2) * 16) % 16) + 16) % 16, { t } = u, { legs, stand, attack, leap } = looks[u.kind], name = what => u.kind + '-' + what + '-' + way;
     if (u.act === 'run') return name('run' + Math.floor(t * legs[0]) % legs[1]);
+    if (u.act === 'back') return name(kinds[u.kind].flies ? stand(t) : 'run' + (legs[1] - 1 - Math.floor(t * legs[0] * 0.45) % legs[1]));      // the same steps, slower and in reverse
     if (u.act === 'fall') return name('fall' + (t < 0.14 ? 0 : 1));
     if (u.act === 'leap') return name(leap(t));
     return name(u.act === 'attack' ? attack(t, u.end) : stand(t));
