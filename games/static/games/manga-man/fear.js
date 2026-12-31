@@ -7,7 +7,7 @@
 //   F  fainter: his ghost floats out over the gap and back, and can be ridden. shoot him and he wakes up, for a while
 //   B  the boss      and from stage.js: u  floor that isn't drawn yet, D  the doodle
 Manga.Fear = (() => {
-  const { INK, PAPER, RED, Ink } = Manga, { rect, disc, line } = Ink;
+  const { INK, PAPER, RED, Ink } = Manga, { rect, disc, line, drip, say } = Ink;
   const DARK = '#24222e', BLACK = '#0b0a12', VIOLET = '#8a6ad0', PALE = '#c9b8ea', DROP = '#7fc4f0', LAMPS = 5, STAY = 1.6;
 
   // The black shape, by its size: 1 fills most of the page. x and feet are the middle of the bottom, look is which way its eyes go
@@ -19,8 +19,6 @@ Manga.Fear = (() => {
     const deep = R * 0.24;
     for (let i = -4; i <= 4; i++) for (let j = 0; j < deep; j++) { const w = Math.max(1, R * 0.14 * (1 - j / deep)); rect(g, '#fff', x + i * R * 0.15 + look * R * 0.07 - w / 2, cy + R * 0.3 + j, w, 1); }
   }
-  const drip = (g, x, y, r) => { disc(g, INK, x, y, r + 1); rect(g, INK, x - 1, y - r - 3, 3, 4); disc(g, DROP, x, y, r); rect(g, DROP, x, y - r - 2, 1, 3); if (r > 1) rect(g, '#fff', x - 1, y - 1, 1, 1); };
-  const say = (g, text, x, y) => { const w = Font.width(text) + 8; rect(g, INK, x - w / 2 - 1, y - 1, w + 2, 13); rect(g, '#fff', x - w / 2, y, w, 11); Font.draw(g, text, x, y + 3, INK, 1, 0.5); };
   const crate = (g, x, floor) => { rect(g, INK, x - 12, floor - 22, 24, 22); rect(g, '#c9a878', x - 10, floor - 20, 20, 18); line(g, INK, x - 10, floor - 20, x + 9, floor - 3); line(g, INK, x + 9, floor - 20, x - 10, floor - 3); };
 
   function foes(api) {

@@ -6,6 +6,7 @@
 //   def.sections   maps, 14 rows of text each, joined left to right
 //   def.foes(api)  { kindName: { size: [w, h], start?, update?, hit?, touch?, draw } }
 //   def.letters    { mapLetter: [kindName, extra fields] }
+//   def.begin(state), tick(state, dt, pad)               optional: its own things in the state, and a look at them on every update
 //   def.page(g, state), color, dark, lostTitle   optional: its own background, the color of its titles, is that background dark, and what a loss says
 //
 // Map letters every level has:
@@ -27,6 +28,8 @@ Manga.Ink = {
     g.fillStyle = c;
     for (let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + (x1 - x0) * i / n - (w - 1) / 2), Math.round(y0 + (y1 - y0) * i / n - (w - 1) / 2), w, w);
   },
+  drip(g, x, y, r) { const { rect, disc } = Manga.Ink; disc(g, Manga.INK, x, y, r + 1); rect(g, Manga.INK, x - 1, y - r - 3, 3, 4); disc(g, '#7fc4f0', x, y, r); rect(g, '#7fc4f0', x, y - r - 2, 1, 3); if (r > 1) rect(g, '#fff', x - 1, y - 1, 1, 1); },
+  say(g, text, x, y) { const { rect } = Manga.Ink, w = Font.width(text) + 8; rect(g, Manga.INK, x - w / 2 - 1, y - 1, w + 2, 13); rect(g, '#fff', x - w / 2, y, w, 11); Font.draw(g, text, x, y + 3, Manga.INK, 1, 0.5); },
   // the popping vein mark: four bent corners around an empty cross
   vein(g, c, x, y, r) {
     const gap = Math.max(1, r * 0.25), t = Math.max(1, Math.round(r * 0.3));
@@ -74,9 +77,10 @@ Manga.Stage = (def, felt, check = 0) => {
   function begin() {
     const c = checks[check];
     s = {
-      time: 0, seed: 7, next: 1, phase: 'intro', t: 0, tiles: map.map(col => col.slice()), check, foes: [], shots: [], marks: [], inked: {}, cam: 0, locked: false, on: 0, shake: 0,
+      time: 0, seed: 7, next: 1, phase: 'intro', t: 0, tiles: map.map(col => col.slice()), check, foes: [], shots: [], marks: [], inked: {}, cheers: {}, cam: 0, locked: false, on: 0, shake: 0,
       hero: { x: c.x, y: c.y, w: 10, h: 20, vx: 0, vy: 0, face: 1, ground: true, late: 0, early: 0, run: 0, hp: HEALTH, safe: 0, stun: 0, aim: 0 },
     };
+    if (def.begin) def.begin(s);
     for (const start of starts) add(start.kind, start.cx, start.feet, start);
     for (const f of s.foes) if (foes[f.kind].link) foes[f.kind].link(f);
     s.cam = camera();
@@ -137,6 +141,7 @@ Manga.Stage = (def, felt, check = 0) => {
     T, W, H, arena, get s() { return s; }, get hero() { return s.hero; }, add, kill, mark, hurt, tile, solidAt, boxHits, overlap, random,
     byId: id => s.foes.find(f => f.id === id && !f.dead && !(f.gone > 0)),
     setTile(x, y, c) { s.tiles[x][y] = c; },
+    cheer(power, who) { if (!s.cheers[who]) s.cheers[who] = power; },      // something the crowd would like, that isn't beating a foe. it counts once for each who
     win() { s.phase = 'won'; s.t = 0; s.shots = []; },
   }));
 
@@ -208,7 +213,7 @@ Manga.Stage = (def, felt, check = 0) => {
       if (s.t > 5.6) result = 'won';
       return;
     }
-    moveHero(dt, pad); drawFloor(dt);
+    moveHero(dt, pad); drawFloor(dt); if (def.tick) def.tick(s, dt, pad); if (s.phase !== 'play') return;
     if (s.phase !== 'play') return;
     s.cam = s.locked ? s.cam + Math.max(-3, Math.min(3, arena - s.cam)) : camera();
     for (const f of s.foes.slice()) {
@@ -300,7 +305,7 @@ Manga.Stage = (def, felt, check = 0) => {
     for (const f of seen) foes[f.kind].draw(g, f);
     for (const o of s.shots) { Ink.disc(g, INK, o.x + 3, o.y + 2, 3); Ink.rect(g, '#fff', o.x + 2, o.y + 1, 2, 2); }
     if (s.phase !== 'lost' && (h.safe <= 0 || Math.floor(s.time * 20) % 2 || s.phase === 'won')) {
-      const pose = (!h.ground && s.phase === 'play' ? 'jump' : h.run ? 'run' + Math.floor(h.run) % 4 : 'stand') + (h.aim > 0 && s.phase === 'play' ? '!' : '');
+      const pose = (!h.ground && s.phase === 'play' && !(s.wet && s.resting) ? 'jump' : h.run ? 'run' + Math.floor(h.run) % 4 : 'stand') + (h.aim > 0 && s.phase === 'play' ? '!' : '');
       Hero.draw(g, h.x + 5, h.y + h.h, h.face, pose, s.phase === 'won' && s.t > 2.6 ? { ...felt, [def.name]: true } : felt);
     }
     if (s.phase === 'lost') for (let i = 0; i < 8; i++) Ink.disc(g, def.dark ? PAPER : INK, h.x + 5 + Math.cos(i * 0.785) * s.t * 90, h.y + 10 + Math.sin(i * 0.785) * s.t * 90, 3);

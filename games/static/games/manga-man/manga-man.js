@@ -2,7 +2,7 @@
 // Manga Boy: the select screen, and which emotions he has taken in so far. The levels run on stage.js.
 // He is a blank page sent to conquer his emotions. Each one he beats, he gains.
 Games['manga-man'].start = (crowd, keep, pay = then => then(), reward = () => { }) => {
-  const W = 256, H = 224, { felt, reached } = Games['manga-man'], { INK, PAPER, Hero } = Manga, LEVELS = { ANGER: Manga.Anger, FEAR: Manga.Fear }, FACES = faces(), SHAME = 25;      // a loss is only worth the crowd's while if he lasted this many seconds
+  const W = 256, H = 224, { felt, reached } = Games['manga-man'], { INK, PAPER, Hero } = Manga, LEVELS = { ANGER: Manga.Anger, FEAR: Manga.Fear, JOY: Manga.Joy, SADNESS: Manga.Sadness }, FACES = faces(), SHAME = 25;      // a loss is only worth the crowd's while if he lasted this many seconds
   for (const name in felt) delete felt[name]; Object.assign(felt, Save.read('manga-man'));      // this one's, not whoever played last
   // The wheel of emotions, going around the page, so each one's opposite is straight across from it: panel 8 - n. One without a level is still to come
   const EMOTIONS = ['ANGER', 'ANTICIPATION', 'JOY', 'DISGUST', null, 'TRUST', 'SADNESS', 'SURPRISE', 'FEAR'], ACROSS = 8;
@@ -125,14 +125,15 @@ Games['manga-man'].start = (crowd, keep, pay = then => then(), reward = () => { 
     // What a crowd would notice, by comparing the stage with how it was one update ago
     function watch() {
       const s = stage.state, alive = new Map(s.foes.filter(f => !(f.gone > 0)).map(f => [f.id, f])), boss = s.foes.find(f => f.kind === 'boss');
-      const now = { alive, check: s.check, phase: s.phase, boss: boss ? boss.hp : 0, fight: s.locked && s.phase === 'play' }, feat = stage.feat();
-      crowd.tension(now.fight ? 0.55 + 0.45 * (1 - Math.min(boss ? boss.hp / def.boss : 1, s.hero.hp / 10)) : 0);      // the boss is on! and the closer either one is to losing, the worse it gets
+      const now = { alive, check: s.check, phase: s.phase, boss: boss ? boss.hp : 0, fight: s.locked && s.phase === 'play' && !s.calm, cheers: { ...s.cheers } }, feat = stage.feat();
+      crowd.tension(now.fight ? def.hush || 0.55 + 0.45 * (1 - Math.min(boss ? boss.hp / def.boss : 1, s.hero.hp / 10)) : 0);      // the boss is on! and the closer either one is to losing, the worse it gets
       if (was && was.phase === 'play') {
         let power = 0;
         for (const [id, f] of was.alive) if (!alive.has(id)) {
           power = Math.max(power, thrill[f.kind] || 0);
           if (thrill[f.kind] && f.kind !== 'boss' && !counted.has(who(f))) { counted.add(who(f)); points += FOE; }
         }
+        for (const who in now.cheers) if (!was.cheers[who]) { power = Math.max(power, now.cheers[who]); if (!counted.has(who)) { counted.add(who); points += FOE; } }
         if (now.check > was.check) { power = Math.max(power, thrill.check); points += SECTION * (now.check - was.check); safe = points; banked = new Set(counted); }
         if (now.boss < was.boss) power = Math.max(power, thrill.boss);
         if (feat >= 0 && !cleared.has(feat)) { cleared.add(feat); power = Math.max(power, thrill.feat); }

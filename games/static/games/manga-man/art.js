@@ -6,16 +6,16 @@ Games['manga-man'] = {
   felt: {}, reached: {},                             // felt: emotions gained, which are saved. reached: the checkpoint in each level, kept until the page is closed
   genre: 'PLATFORMER',      // the second one, in 1988 and 1989, was the big one. then a new one every year, until too many. it came back in 2008 and in 2018
   popularity: [[1986, 0.3], [1987, 1.5], [1989, 7], [1991, 6], [1993, 5], [1997, 3], [2005, 1.5], [2008, 3], [2012, 1.5], [2018, 3], [2030, 2]],
-  parts: ['stage.js', 'anger.js', 'anger-map.js', 'fear.js', 'fear-map.js', 'manga-man.js'], space: Manga,
+  parts: ['stage.js', 'anger.js', 'anger-map.js', 'fear.js', 'fear-map.js', 'joy.js', 'joy-map.js', 'sadness.js', 'sadness-map.js', 'manga-man.js'], space: Manga,
 };
 Scores.register('manga-man', { title: 'MANGA BOY', unit: 'POINTS', color: '#e0483c', top: 11600, step: 100 });
 
-// The hero is a blank page: ink hair, no face, no color. Each emotion colors a different part of him. felt.anger gives him a frown and a red suit, and felt.fear wide eyes, and violet gloves and boots.
+// The hero is a blank page: ink hair, no face, no color. Each emotion colors a different part of him. felt.anger gives him a frown and a red suit, felt.fear wide eyes, and violet gloves and boots, felt.joy a smile and a yellow scarf, and felt.sadness blue in his hair.
 Manga.Hero = (() => {
   const { INK, PAPER, RED } = Manga, VIOLET = '#8a6ad0';
   const cache = {};
   function art(pose, felt) {
-    const key = pose + (felt.anger ? 'a' : '') + (felt.fear ? 'f' : '');
+    const key = pose + (felt.anger ? 'a' : '') + (felt.fear ? 'f' : '') + (felt.joy ? 'j' : '') + (felt.sadness ? 's' : '');
     if (cache[key]) return cache[key];
     const c = makeCanvas(24, 24), g = c.getContext('2d'), r = (color, x, y, w, h) => { g.fillStyle = color; g.fillRect(x + 4, y + 2, w, h); };
     const suit = felt.anger ? RED : '#fff', shooting = pose.endsWith('!'), step = pose.replace('!', '');
@@ -30,6 +30,12 @@ Manga.Hero = (() => {
     k(4, 1, 9, 4); k(2, 2, 3, 2); k(0, 4, 5, 2); k(3, 6, 3, 2); k(6, 0, 3, 1); k(11, 0, 2, 1); k(5, 13, 7, 1);
     if (felt.anger && !felt.fear) { k(7, 6, 2, 1); k(9, 7, 1, 1); k(12, 6, 1, 1); k(8, 8, 1, 1); k(11, 7, 1, 2); }
     if (felt.fear) { k(7, 6, 2, 3); k(11, 6, 2, 3); o.fillStyle = '#fff'; o.fillRect(12, 9, 1, 1); o.fillRect(16, 9, 1, 1); if (felt.anger) { k(6, 5, 3, 1); k(11, 5, 2, 1); } }
+    if (felt.joy) {
+      const up = step === 'jump' ? 4 : step === 'stand' ? 0 : 1 + step.charCodeAt(3) % 2, y = (a, b, w, h) => { k(a - 1, b - 1, w + 2, h + 2); }, c = (a, b, w, h) => { o.fillStyle = '#f6cf4a'; o.fillRect(a + 4, b + 2, w, h); };
+      y(0, 10 - up, 4, 2); c(0, 10 - up, 4, 2); c(4, 10, 8, 2); c(3, 10 - (up >> 1), 2, 2);
+      if (!felt.anger && !felt.fear) { k(8, 6, 1, 1); k(11, 6, 1, 1); k(7, 7, 1, 1); k(8, 8, 4, 1); } else k(9, 9, 2, 1);
+    }
+    if (felt.sadness) { const b = (x, y, w, h, c = '#4a7ae0') => { o.fillStyle = c; o.fillRect(x + 4, y + 2, w, h); }; b(5, 2, 6, 1); b(3, 3, 3, 1); b(1, 5, 2, 1); b(7, 1, 2, 1, '#a9c4ea'); }
     return cache[key] = out;
   }
   // x, y: the middle of his feet
