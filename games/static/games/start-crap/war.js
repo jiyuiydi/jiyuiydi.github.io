@@ -1,15 +1,18 @@
 'use strict';
 // Start Crap: the rules. No drawing in here.
-//   war.units              { id, kind, x, y, angle, hp, target, path, act, t }. act: stand, run, back (away, still facing it), attack, leap, or fall. t: how long
-//   war.go(unit, x, y)     walk there
-//   war.attack(unit, who)  chase them, and don't stop until it's settled
-//   war.follow(unit, who)  stay with a friend, and join in whenever they fight. This is how groups are made: order the leader, and the
-//                          rest come along. Everyone in a group follows the same leader. Any other order leaves the group
-//   war.group(unit)        them, and everyone following them
+//   war.units              { id, kind, x, y, angle, hp, target, path, act, t }. act: stand, run, back (away, still facing it), attack, heal, set (a trap), zap, stun, leap, or fall. t: how long
+// Orders. who gets one is a unit, or a list of them from the same side:
+//   war.go(who, x, y)      walk there. A list keeps its formation, if it's standing close enough together to have one
+//   war.attack(who, foe)   chase them, and don't stop until it's settled
+//   war.join(who, friend)  go to a friend, and be in a group with them, and with everyone in theirs
+//   war.trap(who, x, y)    walk there and set a trap, if they've got them. war.traps: { x, y, by, shut, t }
+//   war.waves              rings of electricity: { x, y, r, t }
+//   war.group(unit)        everyone in a group with them, and themselves. Whoever gets an order together is a group from then on, and leaves any other. Nobody leads
 //   war.left()             the sides that still have someone standing
-//   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit. or 'spray', a few times a second while the water's on
+//   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit. or 'spray', a few times a second while the water's on. or 'heal', unit by by. or 'trap', set, at x, y. or 'snap', on unit. or 'zap', a ring's on its way out
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
 // A fight between the other two sides is none of their business. Whoever sees one, and has nothing else to do, turns to face it and backs away until it's out of sight.
+// Whoever heals goes to the friend nearby who needs it most, and only fights when told to, or when they're hit and there's nobody to help.
 // Dinosaurs turn tail and run instead, and look back once they're far enough.
 StartCrap.kinds = {
   // reach: from middle to middle. wind: from starting to it landing, or leaving the hand. every: how long a whole go takes. shove: how far it knocks them. throws: what, if it does. mouth: how high up that leaves from
@@ -18,11 +21,17 @@ StartCrap.kinds = {
   // leap: how it gets to someone between near and reach away. wind: crouching first. air: seconds up there. land: seconds after. rest: before it can do it again
   // laser: it gets there at once, but unlike what's thrown, it can't go over a car. balances: a hit sets it stepping again, to stay on its feet
   // spray: everyone in front, out to reach, and wide to either side, in radians. harm: every beat seconds, until last. push: divided by their size, how fast it moves them. turn: while spraying
+  // heals: this much, that far into it, and how long it all takes. sees: how far away they notice someone. from: how much of their health is left, at most, before it's worth it
   quarterback: { side: 'human', name: 'QUARTERBACK', hp: 60, speed: 58, size: 6, reach: 116, harm: 20, wind: 0.42, every: 1.4, shove: 9, throws: 'football', mouth: 24 },
   compy: { side: 'dinosaur', name: 'COMPY', hp: 22, speed: 92, size: 3, reach: 14, harm: 4, wind: 0.16, every: 0.46, shove: 0 },
   velociraptor: { side: 'dinosaur', name: 'VELOCIRAPTOR', hp: 85, speed: 84, size: 6, reach: 21, harm: 12, wind: 0.18, every: 0.7, shove: 0,
     leap: { near: 36, reach: 86, harm: 24, shove: 10, wind: 0.25, air: 0.36, land: 0.2, rest: 3 } },
   firefighter: { side: 'human', name: 'FIREFIGHTER', hp: 90, speed: 50, size: 7, reach: 68, wind: 0.25, every: 2.2, turn: 5, spray: { wide: 0.45, harm: 3, beat: 0.25, last: 1.75, push: 640, turn: 1.8 } },
+  nurse: { side: 'human', name: 'NURSE', hp: 55, speed: 64, size: 6, reach: 16, harm: 5, wind: 0.24, every: 0.95, shove: 5, heals: { much: 12, wind: 0.7, every: 1.3, reach: 17, sees: 112, from: 0.9 } },
+  // zap: a ring that spreads out to reach in grow seconds, and shuts off the robots it gets to for stun seconds. rest: before the next one. it goes off by itself, near a robot that's in a fight with their side
+  // traps: many out at once, each for the first dinosaur to step within wide of it, who's stuck there for stun seconds. wind, every: setting one
+  exterminator: { side: 'human', name: 'EXTERMINATOR', hp: 70, speed: 56, size: 7, reach: 26, harm: 7, wind: 0.2, every: 0.9, shove: 0,
+    zap: { reach: 3 * 32, wind: 0.4, grow: 0.35, over: 0.9, rest: 8, stun: 3 }, traps: { many: 3, wide: 12, harm: 10, stun: 5, wind: 0.7, every: 1 } },
   forklift: { side: 'human', name: 'FORKLIFT', hp: 110, speed: 70, size: 9, reach: 24, harm: 18, wind: 0.34, every: 1.3, shove: 12 },
   dilophosaurus: { side: 'dinosaur', name: 'DILOPHOSAURUS', hp: 85, speed: 66, size: 7, reach: 104, harm: 12, wind: 0.5, every: 1.05, shove: 0, throws: 'venom', mouth: 20 },
   brachiosaurus: { side: 'dinosaur', name: 'BRACHIOSAURUS', hp: 300, speed: 38, size: 15, reach: 50, every: 2.6, turn: 3, heavy: true,
@@ -30,45 +39,94 @@ StartCrap.kinds = {
   mule: { side: 'robot', name: 'MULE', hp: 150, speed: 32, size: 10, reach: 136, harm: 30, wind: 0.7, every: 2.4, shove: 0, laser: true, balances: true },
   drone: { side: 'robot', name: 'QUADCOPTER DRONE', hp: 120, speed: 80, size: 9, reach: 13, harm: 26, wind: 0.35, every: 1.7, shove: 0, throws: 'package', mouth: 20, falls: 0.3, flies: true },
 };
+// The campaigns, for now: one battle each. mine: whose orders you give. start: who's there, as [kind, x, y, which way they face]. look: what's in view first
+StartCrap.missions = (() => {
+  const { map, kinds } = StartCrap;
+  // The same luck every time, so it's the same battle every time
+  const luck = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  // All over the map, out in the open, and never within away of (x, y)
+  function scatter(seed, many, [x, y], away) {
+    const rnd = luck(seed), out = [];
+    for (const [kind, n] of Object.entries(many)) for (let i = 0, tries = 0; i < n && tries < 4000; tries++) {
+      const u = 20 + rnd() * (map.W - 40), v = 30 + rnd() * (map.H - 50), room = kinds[kind].size + 3, a = rnd() * Math.PI * 2 - Math.PI, apart = tries < 2000 ? 44 : 26;
+      if (Math.hypot(u - x, v - y) < away || out.some(([, p, q]) => Math.hypot(p - u, q - v) < apart) || [[0, 0], [-room, 0], [room, 0], [0, -room], [0, room]].some(([i, j]) => map.wall(u + i, v + j))) continue;
+      const [p, q] = map.route(x, y, u, v).pop(); if (Math.hypot(p - u, q - v) > 1) continue;      // shut in
+      out.push([kind, Math.round(u), Math.round(v), a]); i++;
+    }
+    return out;
+  }
+  const team = (x, y, angle, list) => list.map(([kind, i, j]) => [kind, x + i, y + j, angle]);
+  const west = [70, 494], east = [690, 172];
+  return {
+    human: { mine: 'human', look: west, start: [...team(...west, -0.6, [['quarterback', 22, -22], ['quarterback', 40, 2], ['quarterback', 2, -12], ['forklift', 30, -8], ['firefighter', 14, 6], ['nurse', -8, 12], ['exterminator', -26, 22]]), ...scatter(3, { drone: 18 }, west, 150)] },
+    robot: { mine: 'robot', look: east, start: [...team(...east, 2.5, [['mule', -8, 8], ['mule', 24, -10], ['drone', -34, 4], ['drone', -10, -22], ['drone', 10, 28], ['drone', 40, 10]]), ...scatter(8, { compy: 26 }, east, 150)] },
+    dinosaur: { mine: 'dinosaur', look: [384, 330], start: [
+      ...team(338, 318, 1.6, [['quarterback', -10, 18], ['quarterback', 14, 24], ['quarterback', -34, 10], ['quarterback', 34, 8], ['forklift', -14, 40], ['firefighter', 12, 46], ['nurse', 4, 4], ['exterminator', 22, -10]]),
+      ...team(428, 318, 1.6, [['mule', 0, 0], ['mule', 26, 26], ['mule', -8, 34], ['drone', -20, -24], ['drone', 16, -28], ['drone', 44, -2], ['drone', 20, 52]]),
+      ...scatter(5, { brachiosaurus: 4, dilophosaurus: 7, velociraptor: 8, compy: 18 }, [384, 330], 135)] },
+  };
+})();
 StartCrap.war = (() => {
   const TURN = 11, BALL = 250, SIGHT = 5 * 32, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
-  const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292]];
+  const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292], ['nurse', 330, 300], ['compy', 396, 384], ['compy', 378, 392], ['compy', 412, 376], ['exterminator', 306, 304], ['compy', 428, 388], ['compy', 330, 392]];
+  const LOOSE = 72;                                  // a group no wider than this, from the middle, keeps its formation
   // HEAT: seconds a fight still counts as one after the last blow. BACK: how fast they back away, next to walking
   const heading = (dx, dy) => Math.atan2(dy / 0.6, dx);        // the ground is squashed, so that's how far around they really are
   const ground = (dx, dy) => Math.hypot(dx, dy / 0.6);         // and how far apart
 
   return start => {
-    const units = [], balls = []; let news = [];
+    const units = [], balls = [], traps = [], waves = []; let news = [];
     const flies = u => !!kinds[u.kind].flies, wall = (u, x, y) => (flies(u) ? x < 0 || y < 0 || x > map.W || y > map.H : map.wall(x, y)), clear = (a, b, what) => flies(a) || flies(b) || map.clear(a.x, a.y, b.x, b.y, what);      // clear: nothing between those two
     const route = (u, x, y) => (flies(u) ? [[Math.max(8, Math.min(map.W - 8, x)), Math.max(8, Math.min(map.H - 8, y))]] : map.route(u.x, u.y, x, y));
-    (start || START).forEach(([kind, x, y], id) => { if (!kinds[kind].flies) [x, y] = map.nearest(x, y); units.push({ id, kind, x, y, angle: kinds[kind].side === 'dinosaur' && kind !== 'brachiosaurus' ? -1.9 : 1.2, hp: kinds[kind].hp, target: null, follow: null, path: [], act: 'stand', t: id * 0.7, struck: false, think: 0, rest: 0 }); });
+    (start || START).forEach(([kind, x, y, angle], id) => { if (!kinds[kind].flies) [x, y] = map.nearest(x, y); units.push({ id, kind, x, y, angle: angle !== undefined ? angle : kinds[kind].side === 'dinosaur' && kind !== 'brachiosaurus' ? -1.9 : 1.2, hp: kinds[kind].hp, target: null, team: null, path: [], act: 'stand', t: id * 0.7, struck: false, think: 0, rest: 0 }); });
     const up = u => u.hp > 0, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     const act = (u, what) => { if (u.act !== what) { u.act = what; u.t = 0; } };
 
-    function go(u, x, y) { if (!up(u)) return; u.follow = null; u.target = null; u.watch = null; u.path = route(u, x, y); if (u.act === 'attack') act(u, 'stand'); }
-    function attack(u, who) { if (!up(u) || !up(who) || friends(u, who)) return; u.follow = null; engage(u, who); }
-    function engage(u, who) { u.target = who; u.path = []; u.think = 0; u.watch = null; }
-    const friends = (a, b) => kinds[a.kind].side === kinds[b.kind].side, group = u => units.filter(o => o === u || o.follow === u);
-    function follow(u, who) {
-      if (!up(u) || !up(who) || u === who || !friends(u, who)) return;
-      if (who.follow === u) who.follow = null;       // told to follow one of its own: that one leads now
-      who = who.follow || who;                       // following a follower is following their leader
-      for (const o of units) if (o.follow === u && o !== who) { o.follow = who; o.think = 0; }      // and it brings its own followers along
-      u.follow = who; u.target = null; u.path = []; u.think = 0; if (u.act === 'attack') act(u, 'stand');
+    const list = who => [].concat(who).filter(up);
+    const group = u => (u.team ? units.filter(o => o.team === u.team && up(o)) : [u]);
+    function band(all) {                             // they're a group now, unless they already were
+      const now = all.length ? group(all[0]) : []; if (now.length === all.length && all.every(u => now.includes(u))) return;
+      const team = all.length > 1 ? {} : null; for (const u of all) u.team = team;
     }
-    // The leader is out. Whoever is closest takes over, and carries on with the same orders
-    function succeed(u) {
-      const rest = units.filter(o => o.follow === u && up(o)).sort((a, b) => far(a, u) - far(b, u)), next = rest[0]; if (!next) return;
-      for (const o of rest) o.follow = o === next ? null : next;
-      if (u.target) { if (next.target !== u.target) engage(next, u.target); } else if (u.path.length) { const [x, y] = u.path[u.path.length - 1]; next.target = null; next.path = route(next, x, y); }
-      u.heir = next;
+    // Where each of them goes, for all of them to end up around there. Close together, they keep their formation. Spread out, they close up
+    function spots(all, x, y) {
+      const cx = all.reduce((n, u) => n + u.x, 0) / all.length, cy = all.reduce((n, u) => n + u.y, 0) / all.length, wide = Math.max(1, ...all.map(u => Math.hypot(u.x - cx, u.y - cy))), k = wide <= LOOSE ? 1 : Math.min(1, pack(all) / wide);
+      return all.map(u => { const to = [x + (u.x - cx) * k, y + (u.y - cy) * k]; return flies(u) || !map.wall(...to) && map.clear(...map.nearest(x, y), ...to) ? to : [x, y]; });
     }
-    // Whoever has nothing else to do, or is following someone who isn't walking
-    const free = u => up(u) && !u.target && (u.follow ? u.follow.act !== 'run' || u.follow.shy : !u.path.length);
+    const pack = all => 10 * Math.sqrt(all.length);
+    function go(who, x, y) { const all = list(who); if (!all.length) return; band(all); const to = spots(all, x, y); all.forEach((u, i) => walk(u, ...to[i])); }
+    function walk(u, x, y) { u.target = null; u.watch = null; u.ward = null; u.along = false; u.plan = null; u.path = route(u, x, y); if (u.act === 'attack' || u.act === 'heal' || u.act === 'set') act(u, 'stand'); }
+    function attack(who, foe) { const all = list(who); if (!all.length || !up(foe) || friends(all[0], foe)) return; band(all); charge(all, foe); }
+    function charge(all, foe) { const fights = all.some(u => !kinds[u.kind].heals); for (const u of all) if (fights && kinds[u.kind].heals) { walk(u, u.x, u.y); u.path = []; } else engage(u, foe); }      // whoever heals leaves it to the rest
+    function engage(u, who) { u.target = who; u.path = []; u.think = 0; u.watch = null; u.ward = null; u.along = false; u.plan = null; }
+    const friends = (a, b) => kinds[a.kind].side === kinds[b.kind].side;
+    function join(who, friend) {
+      const all = list(who).filter(u => u !== friend); if (!all.length || !up(friend) || !friends(all[0], friend)) return;
+      band([...new Set([...group(friend), ...all])]);
+      if (friend.target) { charge(all, friend.target); return; }
+      const [x, y] = friend.path.length ? friend.path[friend.path.length - 1] : [friend.x, friend.y], cx = all.reduce((n, u) => n + u.x, 0) / all.length, cy = all.reduce((n, u) => n + u.y, 0) / all.length, d = Math.hypot(cx - x, cy - y) || 1, near = Math.min(d, 18 + (all.length > 1 ? pack(all) : 0));      // next to them, on the side they come from
+      const to = spots(all, x + (cx - x) / d * near, y + (cy - y) / d * near); all.forEach((u, i) => walk(u, ...to[i]));
+    }
+    function trap(who, x, y) {                       // the closest one who has them sets it, and the rest come along
+      const all = list(who), u = all.filter(u => kinds[u.kind].traps).sort((a, b) => far(a, { x, y }) - far(b, { x, y }))[0]; go(all, x, y);
+      if (u) { walk(u, x, y); u.plan = map.nearest(x, y); }
+    }
+    // Out of it for a while. held: stuck in one place, too
+    function stun(u, seconds, held = false) { if (!up(u)) return; u.stun = Math.max(u.stun || 0, seconds); u.held = held || u.held; u.path = []; u.shy = null; u.from = null; act(u, 'stun'); }
+    function snap(it, u) { const { harm, stun: long } = kinds[it.by.kind].traps; it.shut = true; it.t = 0; it.lasts = long; [u.x, u.y] = [it.x, it.y]; news.push({ what: 'snap', unit: u, by: it.by }); hurt(u, it.by, harm, 0, 0, 0); stun(u, long, true); }
+    // Set it down where they were told to. Only so many at once: the oldest one goes
+    function lay(u) {
+      const [x, y] = u.plan; u.plan = null; for (let i = traps.length - 1; i >= 0; i--) if (!traps[i].shut && far(traps[i], { x, y }) < 24) traps.splice(i, 1);
+      const mine = traps.filter(it => it.by === u && !it.shut); if (mine.length >= kinds[u.kind].traps.many) traps.splice(traps.indexOf(mine[0]), 1);
+      traps.push({ x, y, by: u, shut: false, t: 0 }); news.push({ what: 'trap', unit: u, x, y });
+    }
+    // A robot in reach, that's in a fight with their side, or that they were sent after
+    const bug = u => units.find(o => up(o) && kinds[o.kind].side === 'robot' && !friends(o, u) && !(o.stun > 0) && far(o, u) <= kinds[u.kind].zap.reach && (u.target === o || o.heat > 0 && friends(o.foe, u)));
+    const free = u => up(u) && !u.target && (!u.path.length || u.along);      // nothing else to do
     const sees = (u, who) => far(u, who) <= SIGHT && clear(u, who, 2);      // 5 tiles, and over anything that can be thrown over
     function alarm(u, by) {                          // u was hit. friends who saw it go for the closest one they can see from that side
       for (const o of units) {
-        if (o === u || !friends(o, u) || friends(o, by) || !free(o) || !sees(o, u)) continue;
+        if (o === u || !friends(o, u) || friends(o, by) || kinds[o.kind].heals || !free(o) || !sees(o, u)) continue;
         const foe = units.filter(f => up(f) && friends(f, by) && sees(o, f)).sort((a, b) => far(a, o) - far(b, o))[0];
         if (foe) engage(o, foe);
       }
@@ -79,9 +137,9 @@ StartCrap.war = (() => {
       hot(u, by); hot(by, u);
       u.hp = Math.max(0, u.hp - harm); u.flash = 0.12; if (kinds[u.kind].balances && u.act === 'stand') u.t = 0;
       const d = Math.hypot(dx, dy) || 1, x = u.x + dx / d * shove, y = u.y + dy / d * shove;
-      if (shove && !kinds[u.kind].heavy && !airborne(u) && !wall(u, x, y)) { u.x = x; u.y = y; }
-      if (!u.hp) { succeed(u); u.follow = null; u.target = null; u.path = []; act(u, 'fall'); for (const o of units) if (o.target === u) { o.target = null; o.path = []; } news.push({ what: 'out', unit: u, by }); alarm(u, by); return; }
-      if (free(u) && up(by) && !friends(u, by)) engage(u, by);      // hey!
+      if (shove && !kinds[u.kind].heavy && !u.held && !airborne(u) && !wall(u, x, y)) { u.x = x; u.y = y; }
+      if (!u.hp) { u.stun = 0; u.held = false; u.team = null; u.target = null; u.path = []; act(u, 'fall'); for (const o of units) if (o.target === u) { o.target = null; o.path = []; } news.push({ what: 'out', unit: u, by }); alarm(u, by); return; }
+      if (free(u) && up(by) && !friends(u, by) && !(kinds[u.kind].heals && needy(u))) engage(u, by);      // hey!
       alarm(u, by);
     }
     // Everyone the head or the tail came down on. It hits the spot, not whoever it was meant for, so they can still get out of the way
@@ -99,7 +157,7 @@ StartCrap.war = (() => {
         if (!up(o) || friends(o, u) || d > kinds[u.kind].reach + 6 || Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) > wide + 5 / d || !clear(u, o, 2)) continue;
         if (airborne(o) && !map.wall(o.x, o.y)) { o.rest = kinds[o.kind].leap.rest; act(o, 'stand'); }
         const go = push / kinds[o.kind].size * dt, x = o.x + dx / d * go, y = o.y + dy / d * go;
-        if (!kinds[o.kind].heavy && !airborne(o) && !wall(o, x, y)) { o.x = x; o.y = y; }
+        if (!kinds[o.kind].heavy && !o.held && !airborne(o) && !wall(o, x, y)) { o.x = x; o.y = y; }
         if (hit) hurt(o, u, harm, 0, 0, 0);
       }
     }
@@ -120,21 +178,22 @@ StartCrap.war = (() => {
       const d = Math.atan2(Math.sin(heading(x - u.x, y - u.y) - u.angle), Math.cos(heading(x - u.x, y - u.y) - u.angle));
       u.angle += Math.sign(d) * Math.min(Math.abs(d), turn * dt); return Math.abs(d) < 0.5;
     }
-    // A fight that's none of their side's business, seen by anyone in this leader's group -> lead.shy, the middle of it, or null. The whole group backs away together
-    function look(lead, dt) {
-      lead.look = (lead.look || 0) - dt; if (lead.target || lead.path.length) { lead.shy = null; return; }
-      if (lead.look > 0) return;
-      lead.look = 0.2;
-      const all = group(lead).filter(up), range = SIGHT + (lead.shy ? 12 : 0), ours = f => friends(f, lead) || friends(f.foe, lead);      // a bit further once they've begun, so they don't dither at the edge
-      const seen = units.filter(f => up(f) && f.heat > 0 && all.some(o => far(o, f) <= range && clear(o, f, 2))).sort((a, b) => far(a, lead) - far(b, lead)), f = seen[0];
-      if (!f && lead.shy && flees(lead)) for (const o of all) { o.watch = lead.shy; o.gaze = 1.3; }      // far enough. now, what was that?
-      lead.shy = !f || seen.some(ours) ? null : [(f.x + f.foe.x) / 2, (f.y + f.foe.y) / 2];
+    // A fight that's none of their side's business, seen by them or anyone in their group who's close by -> u.shy, the middle of it, or null. Those back away together
+    const close = u => (u.team ? group(u).filter(o => o === u || !o.target && !o.path.length && far(o, u) < 96) : [u]);
+    function look(u, dt) {
+      u.look = (u.look || 0) - dt; if (u.target || u.path.length) { u.shy = null; return; }
+      if (u.look > 0) return;
+      u.look = 0.2;
+      const all = close(u), range = SIGHT + (u.shy ? 12 : 0), ours = f => friends(f, u) || friends(f.foe, u);      // a bit further once they've begun, so they don't dither at the edge
+      const seen = units.filter(f => up(f) && f.heat > 0 && all.some(o => far(o, f) <= range && clear(o, f, 2))).sort((a, b) => far(a, u) - far(b, u)), f = seen[0];
+      if (!f && u.shy && flees(u)) { u.watch = u.shy; u.gaze = 1.3; }                     // far enough. now, what was that?
+      u.shy = !f || seen.some(ours) ? null : [(f.x + f.foe.x) / 2, (f.y + f.foe.y) / 2];
     }
     const flees = u => kinds[u.kind].side === 'dinosaur';
     function back(u, dt) {
-      const lead = u.follow || u, [x, y] = lead.shy, run = flees(u), go = (run ? 1 : BACK) * Math.min(...group(lead).filter(up).map(o => kinds[o.kind].speed)) * dt;
+      const all = close(u), [x, y] = u.shy, run = flees(u), go = (run ? 1 : BACK) * Math.min(...all.map(o => kinds[o.kind].speed)) * dt;
       u.path = []; if (!run && !face(u, x, y, dt)) { if (u.act !== 'back') act(u, 'stand'); return; }
-      const away = Math.atan2(lead.y - y, lead.x - x), side = u.side || 1;
+      const away = Math.atan2(all.reduce((n, o) => n + o.y - y, 0), all.reduce((n, o) => n + o.x - x, 0)), side = u.side || 1;
       for (const off of [0, 0.5, 1, 1.45, -0.5, -1, -1.45]) {                             // around whatever's behind them. it keeps to the side that worked
         const a = away + off * side, cx = Math.cos(a), cy = Math.sin(a);
         if (wall(u, u.x + cx * 7, u.y + cy * 7) || wall(u, u.x + cx * go, u.y + cy * go)) continue;
@@ -143,20 +202,28 @@ StartCrap.war = (() => {
       }
       act(u, 'stand'); face(u, x, y, dt);                                                 // cornered. keep an eye on it
     }
-    const GAP = 13;                                 // how close followers come, and more for a bigger group
-    function tag(u, dt) {                            // a follower does as its leader does
-      const lead = u.follow;
-      if (lead.target) { if (u.target !== lead.target) engage(u, lead.target); return; }
-      if (u.target && lead.act === 'run' && !lead.shy) { u.target = null; u.path = []; }                // come on, we're leaving
-      if (u.target || lead.shy) return;
-      const near = GAP + 5 * Math.sqrt(units.filter(o => o.follow === lead).length), d = far(u, lead), plain = clear(u, lead);
-      if (d <= near && plain) { u.path = []; return; }
-      if (!u.path.length && d < near + 7 && plain) return;                                  // no fidgeting
-      u.think -= dt; if (u.think <= 0 || !u.path.length) { u.path = route(u, lead.x, lead.y); u.think = 0.25; }
+    // Whoever needs it most, of the friends close enough to notice. Orders come first
+    function needy(u) {
+      const { sees, from } = kinds[u.kind].heals; if (u.target || u.shy || u.path.length && !u.ward && !u.along) return null;
+      const left = o => o.hp / kinds[o.kind].hp - (o === u.ward ? 0.15 : 0);              // and they don't keep changing their mind
+      return units.filter(o => o !== u && up(o) && friends(o, u) && o.hp <= kinds[o.kind].hp * (o === u.ward ? 0.999 : from) && far(o, u) <= sees * (o === u.ward ? 1.3 : 1) && clear(u, o, 2)).sort((a, b) => left(a) - left(b))[0] || null;
+    }
+    function nurse(u, dt) {                          // -> whether there's someone to look after
+      const who = needy(u), { reach } = kinds[u.kind].heals; if (who !== u.ward) { u.ward = who; u.path = []; u.along = false; u.think = 0; } if (!who) { stay(u, dt); return false; }
+      if (far(u, who) <= reach && clear(u, who)) { u.path = []; if (airborne(who)) act(u, 'stand'); else if (face(u, who.x, who.y, dt)) { act(u, 'heal'); u.struck = false; } else act(u, 'stand'); return true; }
+      u.think -= dt; if (u.think <= 0) { u.path = route(u, who.x, who.y); u.think = 0.3; }
+      return false;
+    }
+    function stay(u, dt) {                           // nobody to look after yet: they stay near whoever in their group is fighting. along: that's why they're walking
+      if (u.shy || u.path.length && !u.along) return;
+      const o = group(u).filter(o => o.target).sort((a, b) => far(a, u) - far(b, u))[0];
+      if (!o || far(o, u) < 30 && clear(u, o)) { if (u.along) { u.path = []; u.along = false; } return; }
+      if (!u.along && far(o, u) < 44 && clear(u, o)) return;                                // no fidgeting
+      u.think -= dt; if (u.think <= 0 || !u.path.length) { u.path = route(u, o.x, o.y); u.along = true; u.think = 0.3; }
     }
     function step(u, dt) {
-      if (up(u) && !u.follow) look(u, dt);
-      if (u.follow && up(u)) tag(u, dt);
+      if (up(u) && u.stun > 0) { u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt; u.heat = Math.max(0, (u.heat || 0) - dt); u.stun -= dt; if (u.stun <= 0) { u.held = false; act(u, 'stand'); } return; }
+      if (up(u)) look(u, dt);
       const k = kinds[u.kind], who = u.target; u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt; u.heat = Math.max(0, (u.heat || 0) - dt);
       if (!up(u)) return;
       if (u.act === 'leap') { if (who && !u.from) face(u, who.x, who.y, dt); leap(u); return; }
@@ -174,6 +241,17 @@ StartCrap.war = (() => {
         if (u.t < k.every) return;
         act(u, 'stand');
       }
+      if (u.act === 'heal') {                        // open wide
+        const { much, wind, every, reach } = k.heals, to = u.ward; if (to) face(u, to.x, to.y, dt);
+        if (!u.struck && u.t >= wind) { u.struck = true; if (to && up(to) && far(u, to) < reach + 9) { to.hp = Math.min(kinds[to.kind].hp, to.hp + much); news.push({ what: 'heal', unit: to, by: u }); } }
+        if (u.t < every && to && up(to)) return;
+        act(u, 'stand');
+      }
+      if (k.heals && !who && nurse(u, dt)) return;
+      if (u.act === 'zap') { if (!u.struck && u.t >= k.zap.wind) { u.struck = true; u.rest = k.zap.rest; waves.push({ x: u.x, y: u.y, by: u, r: 0, t: 0, got: new Set() }); news.push({ what: 'zap', unit: u }); } if (u.t < k.zap.over) return; act(u, 'stand'); }
+      if (u.act === 'set') { if (u.plan && u.t >= k.traps.wind) lay(u); if (u.t < k.traps.every && (u.plan || u.t >= k.traps.wind)) return; act(u, 'stand'); }
+      if (k.zap && u.rest <= 0 && (who || !u.path.length) && bug(u)) { u.path = []; act(u, 'zap'); u.struck = false; return; }
+      if (u.plan) { const [x, y] = u.plan; if (Math.hypot(x - u.x, y - u.y) <= 13 || !u.path.length) { u.path = []; if (Math.hypot(x - u.x, y - u.y) > 24) u.plan = null; else if (face(u, x, y, dt)) act(u, 'set'); else act(u, 'stand'); return; } }
       if (who) {
         const d = k.hammers ? ground(who.x - u.x, who.y - u.y) : far(u, who);
         if (k.hammers && d <= k.reach) {                      // whichever end is closer to them. in between, it turns
@@ -186,14 +264,15 @@ StartCrap.war = (() => {
         if (k.leap && u.rest <= 0 && d >= k.leap.near && d <= k.leap.reach && spot(u, who)) { u.path = []; if (face(u, who.x, who.y, dt)) { act(u, 'leap'); u.struck = false; u.from = null; } return; }
         u.think -= dt; if (u.think <= 0) { u.path = route(u, who.x, who.y); u.think = 0.35; }
       }
-      if (!who && (u.follow || u).shy) { back(u, dt); return; }
+      if (!who && u.shy) { back(u, dt); return; }
       if (!u.path.length) { act(u, 'stand'); if (u.watch) { face(u, ...u.watch, dt); u.gaze -= dt; if (u.gaze <= 0) u.watch = null; } return; }
       const [x, y] = u.path[0], d = Math.hypot(x - u.x, y - u.y), go = k.speed * dt;
       face(u, x, y, dt); act(u, 'run');
       if (d <= go) { u.x = x; u.y = y; u.path.shift(); } else {
         const nx = u.x + (x - u.x) / d * go, ny = u.y + (y - u.y) / d * go;
-        if (wall(u, nx, ny) && !wall(u, u.x, u.y)) { const c = map.middle(u.x, u.y); u.path = [c, ...map.route(...c, ...u.path[u.path.length - 1])]; }      // shoved off course: look again
-        else { u.x = nx; u.y = ny; }
+        u.stray = (u.stray || 0) - dt;
+        if (!wall(u, nx, ny) || wall(u, u.x, u.y)) { u.x = nx; u.y = ny; }
+        else { const c = map.middle(u.x, u.y); u.path = [c, ...map.route(...c, ...u.path[u.path.length - 1], u.stray > 0)]; u.stray = 3; }      // shoved off course: look again. if that was a moment ago, they're caught on a corner, or pacing back and forth beside one
       }
     }
     const airborne = u => u.act === 'leap' && u.from && !u.struck;
@@ -202,17 +281,29 @@ StartCrap.war = (() => {
         if (a.id >= b.id || !up(a) || !up(b) || flies(a) !== flies(b) || airborne(a) || airborne(b)) continue;
         const need = kinds[a.kind].size + kinds[b.kind].size, dx = b.x - a.x || 0.01, dy = (b.y - a.y) * 1.3, d = Math.hypot(dx, dy); if (d >= need) continue;
         const push = Math.min(need - d, 60 * dt) / 2, px = dx / d * push, py = dy / d * push;
-        for (const [u, s] of [[a, -1], [b, 1]]) if (!wall(u, u.x + px * s, u.y + py * s)) { u.x += px * s; u.y += py * s; if (u.path.length === 1 && !u.target && !u.follow && Math.hypot(u.path[0][0] - u.x, u.path[0][1] - u.y) < need) u.path = []; }
+        for (const [u, s, o] of [[a, -1, b], [b, 1, a]]) if (!u.held && !wall(u, u.x + px * s, u.y + py * s)) { u.x += px * s; u.y += py * s; if (u.path.length === 1 && !u.target && Math.hypot(u.path[0][0] - u.x, u.path[0][1] - u.y) < need && !o.path.length && Math.hypot(u.path[0][0] - o.x, u.path[0][1] - o.y) < need) u.path = []; }      // someone's already standing there. close enough
       }
+    }
+    function settle(u, dt) {                         // walking for a second and a half, and still in the same place? it's too crowded up ahead. that'll do
+      if (!up(u) || u.target || u.act !== 'run' || !u.path.length || !u.was || Math.hypot(u.x - u.was[0], u.y - u.was[1]) > 5) { u.was = [u.x, u.y]; u.wait = 0; return; }
+      u.wait += dt; if (u.wait > 1.5) { u.path = []; u.wait = 0; }
     }
     function update(dt) {
       news = [];
       for (const u of units) step(u, dt);
       apart(dt);
+      for (const u of units) settle(u, dt);
+      for (const it of traps) { it.t += dt; if (it.shut) continue; const u = units.find(u => up(u) && kinds[u.kind].side === 'dinosaur' && !airborne(u) && !u.held && far(u, it) <= kinds[it.by.kind].traps.wide); if (u) snap(it, u); }
+      for (let i = traps.length - 1; i >= 0; i--) if (traps[i].shut && traps[i].t >= traps[i].lasts) traps.splice(i, 1);
+      for (const w of waves) {
+        const { reach, grow, stun: long } = kinds[w.by.kind].zap; w.t += dt; w.r = reach * Math.min(1, w.t / grow);
+        for (const o of units) if (up(o) && kinds[o.kind].side === 'robot' && !friends(o, w.by) && !w.got.has(o) && far(o, w) <= w.r + 0.01) { w.got.add(o); hurt(o, w.by, 0, 0, 0, 0); stun(o, long); }
+      }
+      for (let i = waves.length - 1; i >= 0; i--) if (waves[i].t > kinds[waves[i].by.kind].zap.grow + 0.2) waves.splice(i, 1);
       for (const b of balls) { b.t += dt; if (b.t >= b.lasts && !b.done) { b.done = true; if (up(b.to)) { news.push({ what: 'hit', unit: b.to, by: b.from }); hurt(b.to, b.from, kinds[b.from.kind].harm, b.to.x - b.x, b.to.y - b.y, kinds[b.from.kind].shove); } } }
       for (let i = balls.length - 1; i >= 0; i--) if (balls[i].done) balls.splice(i, 1);
       return news;
     }
-    return { units, balls, go, attack, follow, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
+    return { units, balls, traps, waves, SIGHT, trap, go, attack, join, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
   };
 })();

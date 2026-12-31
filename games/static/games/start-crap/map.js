@@ -62,10 +62,10 @@ StartCrap.map = (() => {
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) if (!shut[j * across + i]) { const u = (i + 0.5) * CELL, v = (j + 0.5) * CELL, d = (u - x) ** 2 + (v - y) ** 2; if (d < least) { least = d; best = [u, v]; } }
     return best;
   }
-  // The way from one place to another, as corners to walk to in turn. If it can't be reached, as close as it gets
-  function route(x0, y0, x1, y1) {
+  // The way from one place to another, as corners to walk to in turn. If it can't be reached, as close as it gets. careful: one cell at a time, for whoever got caught on a corner
+  function route(x0, y0, x1, y1, careful = false) {
     [x1, y1] = nearest(x1, y1);
-    if (clear(x0, y0, x1, y1)) return [[x1, y1]];
+    if (!careful && clear(x0, y0, x1, y1)) return [[x1, y1]];
     [x0, y0] = nearest(x0, y0);
     const id = (x, y) => Math.floor(y / CELL) * across + Math.floor(x / CELL), from = id(x0, y0), to = id(x1, y1), tx = to % across, ty = Math.floor(to / across);
     const cost = new Float32Array(across * down).fill(1e9), back = new Int32Array(across * down).fill(-1), done = new Uint8Array(across * down);
@@ -86,6 +86,7 @@ StartCrap.map = (() => {
     }
     const cells = []; for (let n = close; n !== -1; n = back[n]) cells.unshift([(n % across + 0.5) * CELL, (Math.floor(n / across) + 0.5) * CELL]);
     if (close === to) cells.push([x1, y1]);
+    if (careful) return cells;
     const out = []; let x = x0, y = y0;              // pull it tight, like a string
     for (let i = 0; i < cells.length;) { let far = i; for (let k = i; k < cells.length; k++) if (clear(x, y, ...cells[k])) far = k; [x, y] = cells[far]; out.push([x, y]); i = far + 1; }
     return out;
