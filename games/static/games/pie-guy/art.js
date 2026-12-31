@@ -6,7 +6,6 @@ Games['pie-guy'] = {
   genre: 'MAZE',            // the biggest craze of them all, in 1981 and 1982, and on everything from bedsheets to cereal. then everyone had seen enough of it
   popularity: [[1979, 0.3], [1980, 11], [1981, 27], [1982, 25], [1983, 13], [1984, 6], [1988, 2], [1999, 1.5], [2005, 2], [2010, 3.5], [2015, 3], [2030, 2]],
   parts: ['looks.js', 'night.js', 'pie-guy.js'], space: PieGuy,
-  unfinished: 155,
 };
 Scores.register('pie-guy', { title: 'PIE-GUY', unit: 'POINTS', color: '#f08020', top: 9850, step: 50 });
 
