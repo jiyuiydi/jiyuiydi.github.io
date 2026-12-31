@@ -15,7 +15,7 @@
 // and its Scores.register(), and any Mementos it can give. When the player leaves the arcade or the studio, whatever the parts put in the space is
 // taken out again, which gives back the memory. What art.js put there stays. See load() and drop().
 // A game for a game machine at home also has its cartridge, see cartridges.js.
-//   start(crowd, keep, pay)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y), drag(x, y) }
+//   start(crowd, keep, pay, reward)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y), drag(x, y) }
 //   tap      a finger on the screen, which has to do for everything
 //   point    optional, the mouse was clicked there. left is then the action button, and right is fire. false: that click was nothing to press for
 //   drag     optional, the mouse moved there with its left button down
@@ -37,6 +37,9 @@
 // Its high scores are in scores.js. leave() is optional, called when it's given up. It can return something to say about the score.
 // playing() is optional too: is there something to come back to?
 // keep(id, page) gives the player a memento (inventory.js). It is theirs at once, and flies over to them when they leave the cabinet.
+// reward(what, n) gives them n pixels (thoughts.js) for getting somewhere in the game, the first time in each story. what: a name for how far that is, of
+// the game's own. Call it whenever that happens. For everything a game saves about how far they've come, there should be one. They fly after a moment.
+// reward(what, n, to) is for something that's counted, such as nights: they've come as far as to. It pays n for each one they hadn't reached before.
 // It owns a 256 x 224 screen and knows nothing about the arcade around it.
 // pad: { x, y } is the joystick, -1 to 1. action and fire are held buttons. hit.left/right/up/down/action/fire are true for one update.
 const Games = {};
@@ -62,10 +65,11 @@ const Cabinet = (() => {
 
   const kept = new Map();                            // machine -> the game someone walked away from there, or is playing
   function begin(name, crowd, at, free, before) {
-    const it = { won: [], tension: 0, slot: null }, game = Games[name];
+    const it = { won: [], tension: 0, slot: null, due: 0 }, game = Games[name];      // due: how long until the pixels they've earned fly
     const keep = (id, page) => { Inventory.add(id, page); if (!it.won.includes(id)) it.won.push(id); };
     const pay = then => { if (free) then(); else it.slot = Slot.open(then); };
-    const start = () => game.start({ ...crowd, tension(power) { it.tension = power; crowd.tension(power); } }, keep, pay);
+    const reward = (what, n, to) => { const id = name + ' ' + what; if (to === undefined ? Pixels.reward(id, n) : Pixels.farther(id, to, n)) it.due = 1.2; };
+    const start = () => game.start({ ...crowd, tension(power) { it.tension = power; crowd.tension(power); } }, keep, pay, reward);
     const go = () => (game.start && (!game.ready || game.ready()) ? start() : tuning(name, () => { if (kept.get(at) === it) it.run = start(); }));
     it.run = before && before(() => { if (kept.get(at) === it) it.run = go(); }) || go();
     kept.set(at, it);
@@ -114,9 +118,9 @@ const Cabinet = (() => {
   const waiting = at => { const it = kept.get(at); return !!it && (it.slot ? it.slot.paid : !!it.run.playing && it.run.playing()); };
   // Give up every game, and let go of what they loaded. -> the news about their scores, if any. at: only the one on that machine, and it stays loaded
   function drop(at) {
-    if (at) { const it = kept.get(at); kept.delete(at); return it && it.run.leave && it.run.leave() || ''; }
+    if (at) { const it = kept.get(at); kept.delete(at); const news = it && it.run.leave && it.run.leave() || ''; Pixels.land(); return news; }
     const news = [...kept.values()].map(it => it.run.leave && it.run.leave()).filter(Boolean).join(' ');
-    kept.clear();
+    kept.clear(); Pixels.land();                       // some only pay when they're given up
     Object.values(Games).forEach(unload);
     return news;
   }
@@ -157,7 +161,7 @@ const Cabinet = (() => {
       return c;
     }
     if (it.tension) crowd.tension(it.tension);              // everyone back, it's still on
-    function leave() { if (it.slot && !it.slot.paid) it.slot = null; crowd.tension(0); Sound.tone(300, 120, 0.12, 0.04); Engine.pop(); left(it.won.splice(0)); }
+    function leave() { if (it.slot && !it.slot.paid) it.slot = null; if (it.due > 0) { it.due = 0; Pixels.land(); } crowd.tension(0); Sound.tone(300, 120, 0.12, 0.04); Engine.pop(); left(it.won.splice(0)); }
 
     function readPad() {
       let x = 0, y = 0, action = false, fire = false;
@@ -214,6 +218,7 @@ const Cabinet = (() => {
           if (slot.done) { it.slot = null; if (slot.paid) slot.then(); }
         } else { it.run.update(dt, pad); if (it.run.over && it.run.over()) { leave(); return; } }
         audience.update(dt);
+        if (it.due > 0 && (it.due -= dt) <= 0) Pixels.shower();
       },
       pointer(type, x, y, id, buttons) {
         const s = spot;

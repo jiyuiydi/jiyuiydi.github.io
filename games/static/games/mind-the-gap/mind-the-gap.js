@@ -2,7 +2,7 @@
 // A ship, one button, and everything made out of blocks. First through space to the station, then through its halls, and then there's the brain. A force field goes
 // round and round in front of it, and one shot takes one block out. Once there's a way all the way through, wait for it to come by, and shoot the brain.
 // Dad says what everything is, because nobody could tell. There are no lives to run out of: a crash only goes back to the start of that part.
-Games['mind-the-gap'].start = crowd => {
+Games['mind-the-gap'].start = (crowd, keep, pay, reward = () => { }) => {
   const W = 256, H = 224, TOP = 8, LOW = 200, INK = '#000000', LIGHT = '#e8e8e8', GOLD = '#ffd050';
   const FLY = 13, HALLS = 24, SPEED = 100, SHOT = 340;             // seconds in space and in the halls, and pixels a second
   const COLS = 5, ROWS = 32, BW = 6, BH = 6, FX = 174, TURN = 24, HITS = 3;      // the force field: how many blocks, how big, where, and how fast it goes around. HITS: what the brain can take
@@ -53,7 +53,7 @@ Games['mind-the-gap'].start = crowd => {
         if (n >= 0) { line[n] = false; s.gone = true; score += 1; Sound.tone(700 + n * 90, 500, 0.05, 0.03); }
         else if (s.x >= BRAIN.x && s.y > BRAIN.y && s.y < BRAIN.y + BRAIN.h) {
           s.gone = true; hits++; score += 100; Sound.tone(200, 800, 0.3, 0.06);
-          if (hits >= HITS) { Save.write('brain', true); turn('won'); crowd.tension(0); crowd.victory(1); [392, 523, 659, 784, 1047].forEach((n, i) => Sound.tone(n, n, 0.15 + i * 0.12, 0.04)); return; }
+          if (hits >= HITS) { Save.write('brain', true); reward('brain', 30); turn('won'); crowd.tension(0); crowd.victory(1); [392, 523, 659, 784, 1047].forEach((n, i) => Sound.tone(n, n, 0.15 + i * 0.12, 0.04)); return; }
           crowd.victory(0.4);
         }
       }

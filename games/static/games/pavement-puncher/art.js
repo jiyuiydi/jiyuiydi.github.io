@@ -6,7 +6,6 @@ Games['pavement-puncher'] = {
   genre: 'FIGHTING',      // the craze of 1991 and 1992. then everyone else made one too, and it faded with the arcades. it came back in 2008
   popularity: [[1990, 0.3], [1991, 28], [1992, 26], [1993, 16], [1995, 7], [1998, 3], [2007, 1.5], [2009, 5], [2015, 3.5], [2023, 4.5], [2030, 3]],
   parts: ['giants.js', 'street.js', 'scenery.js', 'pavement-puncher.js'], space: PavementPuncher,
-  unfinished: 180,
 };
 Scores.register('pavement-puncher', { title: 'PAVEMENT PUNCHER', unit: 'POINTS', color: '#ff7a4a', top: 41250, step: 50 });
 

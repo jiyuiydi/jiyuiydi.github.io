@@ -1,7 +1,7 @@
 'use strict';
 // Breadline: what you see and hear, and shaping the dough. The rules are in run.js.
 // Each push of the joystick adds a lump beside the last one. With the last lump used, the stick slides the loaf along instead.
-Games.breadline.start = (crowd, keep, pay = then => then()) => {
+Games.breadline.start = (crowd, keep, pay = then => then(), reward = () => { }) => {
   const W = 256, H = 224, C = 16, { WIDE, TALL, HANDS } = Breadline, LEFT = 56, FLOOR = 216, OVEN = FLOOR - TALL * C, REPEAT = 0.17, LONG = 180;      // LONG: how many seconds in, being nearly out of room is worth calling people over for
   const NIGHT = '#232a44', DUSK = '#2b3452', INK = '#1a1626', CREAM = '#fff0cc', GOLD = '#ffcf5a', DIM = '#8a90b4';
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
@@ -100,9 +100,10 @@ Games.breadline.start = (crowd, keep, pay = then => then()) => {
     fresh(4);
   }
   const full = () => rows.length >= TALL - 1;
+  const count = () => reward('20 fed', 5, Math.floor(run.fed / 20));      // 5 pixels for every 20 people, past the most they've fed
   function close() {
     crowd.loss(Math.min(1, 0.4 + run.loaves * 0.01));
-    result = Scores.submit('breadline', run.fed); told = false; turn('closed');
+    result = Scores.submit('breadline', run.fed); count(); told = false; turn('closed');
   }
 
   // ---- drawing ----
@@ -239,7 +240,7 @@ Games.breadline.start = (crowd, keep, pay = then => then()) => {
       if (page === 'title') { if (since % 14 < 8) title(g); else Scores.draw(g, 'breadline', time); } else if (page === 'closed') closed(g); else if (page === 'scores') scores.draw(g); else play(g);
     },
     leave() {                                                // giving up still counts
-      if (page === 'play') { return run.fed ? Scores.words(Scores.submit('breadline', run.fed)) : ''; }
+      if (page === 'play') { count(); return run.fed ? Scores.words(Scores.submit('breadline', run.fed)) : ''; }
       return result && !told ? Scores.words(result) : '';
     },
     playing: () => page !== 'title',

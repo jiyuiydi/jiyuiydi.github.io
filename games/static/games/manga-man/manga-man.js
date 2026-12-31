@@ -1,8 +1,9 @@
 'use strict';
 // Manga Man: the select screen, and which emotions he has taken in so far. The levels run on stage.js.
 // He is a blank page sent to conquer his emotions. Each one he beats, he gains.
-Games['manga-man'].start = (crowd, keep, pay = then => then()) => {
+Games['manga-man'].start = (crowd, keep, pay = then => then(), reward = () => { }) => {
   const W = 256, H = 224, { felt, reached } = Games['manga-man'], { INK, PAPER, Hero } = Manga, LEVELS = { ANGER: Manga.Anger }, SHAME = 25;      // a loss is only worth the crowd's while if he lasted this many seconds
+  for (const name in felt) delete felt[name]; Object.assign(felt, Save.read('manga-man'));      // this one's, not whoever played last
   const EMOTIONS = ['ANGER', null, null, null, null, null, null, null];   // null: not chosen yet
   let screen = null, points = 0;                // points: in the level being played
 
@@ -98,7 +99,7 @@ Games['manga-man'].start = (crowd, keep, pay = then => then()) => {
         lasted += dt; played += dt;
         watch();
         reached[def.name] = stage.check;
-        if (stage.result === 'won') { felt[def.name] = true; reached[def.name] = 0; const page = Scores.screen('manga-man', Scores.submit('manga-man', points), crowd); points = 0; screen = { ...page, update(dt, pad) { page.update(dt, pad); if (page.done) screen = select(); } }; }
+        if (stage.result === 'won') { felt[def.name] = true; Save.write('manga-man', { ...felt }); reward(def.name, 40); reached[def.name] = 0; const page = Scores.screen('manga-man', Scores.submit('manga-man', points), crowd); points = 0; screen = { ...page, update(dt, pad) { page.update(dt, pad); if (page.done) screen = select(); } }; }
       },
       draw(g) { stage.draw(g); Font.draw(g, '' + points, W / 2, 7, INK, 1, 0.5); },
     };

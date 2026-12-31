@@ -1,6 +1,6 @@
 'use strict';
 // Pavement Puncher: what you see and hear, page by page. The rules are in street.js, the giants in giants.js, and the road in scenery.js.
-Games['pavement-puncher'].start = (crowd, keep, pay = then => then()) => {
+Games['pavement-puncher'].start = (crowd, keep, pay = then => then(), reward = () => { }) => {
   const W = 256, H = 224, { giants, scenery, LANES, COLS, T, LEFT, TOP, KINDS, middle, way } = PavementPuncher, IDS = Object.keys(giants), INK = '#1a1824', GOLD = '#ffd040', PAPER = '#fff4d8';
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
   const shout = (g, text, y, size, color = GOLD, x = W / 2) => { for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 2], [2, 2], [2, 1]]) Font.draw(g, text, x + i * size / 2, y + j * size / 2, INK, size, 0.5); Font.draw(g, text, x, y, color, size, 0.5); };
@@ -67,6 +67,7 @@ Games['pavement-puncher'].start = (crowd, keep, pay = then => then()) => {
   function choose() { if (chosen) return; chosen = true; since = 0; gong(); }
   function afterRound() {
     if (won < WINS && lost < WINS) { round++; turn('paving'); return; }
+    if (won === WINS) reward(id, 30);
     quote = pick(QUOTES[won === WINS ? id : 'road']); result = Scores.submit('pavement-puncher', points); fight = null; turn(won === WINS ? 'won' : 'lost');
     if (page === 'won') [392, 523, 659, 784].forEach((f, i) => Sound.tone(f, f, 0.3 + i * 0.25, 0.04, 'triangle'));
   }

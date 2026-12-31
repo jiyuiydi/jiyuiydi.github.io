@@ -1,7 +1,7 @@
 'use strict';
 // Vague: what you see and hear, and the joystick menu for deciding what a letter is. The rules are in run.js.
 // Everything unnamed is green on black, like an old terminal. Only what you have named has color.
-Games.vague.start = (crowd, keep = () => { }, pay = then => then()) => {
+Games.vague.start = (crowd, keep = () => { }, pay = then => then(), reward = () => { }) => {
   const W = 256, H = 224, S = 8, TOP = 16, REPEAT = 0.14, REVEAL = 1.6;
   const BACK = '#06100a', GREEN = '#58f080', MID = '#2f9a50', DIM = '#1c5a30', DARK = '#0f3018', GOLD = '#ffd23a';
   const { ROOM } = Vague.floor, WIDE = Vague.floor.W, DEEP = Vague.floor.H;
@@ -67,7 +67,7 @@ Games.vague.start = (crowd, keep = () => { }, pay = then => then()) => {
     pinch(e) { rest = true; rise('SO BIG!', e, '#ffffff'); Sound.tone(500, 800, 0.2); },
     honk(e) { rest = true; rise('HONK!', e, '#ffffff'); Sound.tone(330, 260, 0.2, 0.06); },
     thing() { rest = true; shake = 0.8; Sound.hiss(1.2, 0.06); Sound.tone(220, 1320, 0.6, 0.06); crowd.victory(0.6); },
-    won() { keep('vague-manual', Object.fromEntries(Object.entries(run.wrote).map(([ch, it]) => [ch, it.name]))); crowd.victory(1); Sound.tone(440, 1760, 0.5); },
+    won() { keep('vague-manual', Object.fromEntries(Object.entries(run.wrote).map(([ch, it]) => [ch, it.name]))); reward('out', 50); crowd.victory(1); Sound.tone(440, 1760, 0.5); },
   };
   function react() {
     for (const e of run.events) if (happened[e.kind]) happened[e.kind](e);

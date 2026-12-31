@@ -1,7 +1,7 @@
 'use strict';
 // Castle Vacancy: what you see and hear, page by page. The rules are in castle.js, and what everything looks like is in looks.js.
 // Once PEARL has been to bed, the night isn't over: see ending.js.
-Games['castle-vacancy'].start = (crowd, keep, pay = then => then()) => {
+Games['castle-vacancy'].start = (crowd, keep, pay = then => then(), reward = () => { }) => {
   const VW = 256, VH = 224, TOP = 20, { W, H, NIGHT, CHARM, AGAIN, level, stars, looks } = CastleVacancy, { r, INK, put, GUESTS } = looks, GOLD = '#ffd050', PAPER = '#f4ecd8', IDS = Object.keys(GUESTS);
   const shout = (g, text, x, y, size, color = GOLD) => { for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 2]]) Font.draw(g, text, x + i * Math.ceil(size / 2), y + j * Math.ceil(size / 2), INK, size, 0.5); Font.draw(g, text, x, y, color, size, 0.5); };
   const pick = list => list[Math.floor(Math.random() * list.length)], clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -178,7 +178,7 @@ Games['castle-vacancy'].start = (crowd, keep, pay = then => then()) => {
   return {
     update(dt, pad) {
       time += dt; since += dt; shake = Math.max(0, shake - dt); posed = Math.max(0, posed - dt);
-      if (page === 'ending') { last.update(dt, pad); if (last.done) { turn('book'); tune([392, 494, 587, 784], 0.2, 0.04, 'triangle'); } return; }
+      if (page === 'ending') { last.update(dt, pad); if (last.done) { reward('ending', 50); turn('book'); tune([392, 494, 587, 784], 0.2, 0.04, 'triangle'); } return; }
       if (page !== 'play') { if (pad.hit.action) press(); return; }
       for (const b of bits) { b.t -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 320 * dt; } bits = bits.filter(b => b.t > 0);
       for (const w of winds) { w.t -= dt; w.x += w.d * 260 * dt; } winds = winds.filter(w => w.t > 0);

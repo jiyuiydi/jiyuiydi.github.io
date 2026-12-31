@@ -1,6 +1,6 @@
 'use strict';
 // The cemetery's side of it. One stick steers every ghoul at once: light the lanterns, and then stop the pie that comes for them. The rules are in night.js.
-Games['pie-guy'].start = (crowd, keep, pay) => {
+Games['pie-guy'].start = (crowd, keep, pay, reward = () => { }) => {
   const W = 256, H = 224, T = 12, HALF = T / 2, X0 = (W - PieGuy.W * T) / 2, Y0 = 23, INK = '#08060f', GRASS = '#0c1420', PATH = '#1c2a4c', FENCE = '#7a86b8', GOLD = '#ffd840', PAPER = '#f4f1e4', ORANGE = '#f08020', GRAY = '#8a86a8';
   const { sprite, SMALL } = PieGuy, small = name => sprite(name, true), r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
   const say = (g, text, y, color = PAPER, size = 1) => Font.draw(g, text, W / 2, y, color, size, 0.5), px = x => X0 + (x + 0.5) * T, py = y => Y0 + (y + 0.5) * T;
@@ -70,7 +70,7 @@ Games['pie-guy'].start = (crowd, keep, pay) => {
     else if (page === 'ready') { if (since > (next.risen ? 2.2 : 1.8) || since > 0.4 && (go || pad.x || pad.y)) turn('night'); }
     else if (page === 'night') {
       night.update(dt, ...push(pad)); crumble(dt);
-      if (night.over) { if (night.over === 'won') tallied(); turn('over'); }
+      if (night.over) { if (night.over === 'won') { tallied(); reward('night', 10, n); } turn('over'); }
     }
     else if (page === 'over') { if (since > 1) turn(night.over); }      // a moment to see who got whom, before it's said
     else if (page === 'won') { if (since > 5 || since > 2 && go) { n++; dusk(); } }

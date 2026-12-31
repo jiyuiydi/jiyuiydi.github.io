@@ -4,7 +4,11 @@
 //   Thoughts.about(name)    what the bubble says for one of Games
 //   Thoughts.open(name)     the dialog about it. two chances to name the real game, for a reward, and then the answer is known for good
 //   Thoughts.known(name)    has it been revealed?
-//   Pixels.earn(n, down)    the second currency, after money. n of them burst out of the middle of the screen, or down real pixels below it, and fly to the meter
+//   Pixels.earn(n, down)    experience points: how much the character has been through with video games, which fuels their own project. n of them burst out of the middle of the screen, or down real pixels below it, and fly to the meter
+//   Pixels.reward(id, n)    n of them for getting somewhere, but only the first time in this story. they're saved right away, and fly at the next shower(). -> was it the first time?
+//   Pixels.farther(id, to, n)    the same, for something that's counted, such as nights. only the farthest is saved, and each one past it is worth n. -> was it farther?
+//   Pixels.shower(down)     the ones that haven't flown yet, if any
+//   Pixels.land()           never mind the show. they're on the meter
 //   Pixels.count()          how many you have
 //   Pixels.draw(g)          the meter, or nothing while you have none
 //   Pixels.scale(w, h)      the size of art pixel the meter is drawn in, so that it and the ones flying to it match. rooms use it too
@@ -23,14 +27,23 @@ const Pixels = (() => {
     g.fillStyle = 'rgba(16,16,24,.75)'; g.fillRect(AT, DOWN, Font.width(text) + 19, 13);
     icon(g, AT + 3, DOWN + 3); Font.draw(g, text, AT + 14, DOWN + 4, '#f4f1e4');
   }
+  const bank = n => { have += n; coming += n; Save.write('pixels', have); };
+  function reward(id, n) {
+    const had = Save.read('rewards'), ids = Array.isArray(had) ? had : []; if (ids.includes(id)) return false;
+    Save.write('rewards', [...ids, id]); bank(n); return true;
+  }
+  function farther(id, to, n) {
+    const all = Save.read('farthest') || {}, was = all[id] || 0; if (!(to > was)) return false;
+    Save.write('farthest', { ...all, [id]: to }); bank((to - was) * n); return true;
+  }
+  const earn = (n, down) => { bank(n); shower(down); };
   // Goes on top of whatever is open until the last one lands. Any button or tap lands them all at once.
-  function earn(n, down = 0) {
-    have += n; coming = n;
-    Save.write('pixels', have);
+  function shower(down = 0) {
+    const n = coming; if (!n) return;
     const bits = Array.from({ length: n }, (_, i) => ({ angle: i * 2.4, far: 18 + 44 * Math.sqrt((i * 7 % n + 0.5) / n), leaves: WAIT + i * GAP, done: false }));
     let time = 0;
     const finish = () => { coming = 0; Engine.pop(); };
-    const shower = {
+    const scene = {
       pixel: scale,
       update(dt) {
         time += dt;
@@ -44,15 +57,15 @@ const Pixels = (() => {
         bits.forEach((b, i) => {
           if (b.done) return;
           const out = 1 - (1 - Math.min(1, time / BURST)) ** 3, go = Math.max(0, Math.min(1, (time - b.leaves) / FLY)) ** 2.5, [a, c] = spot(i % 4);       // flung out, slowing down, and pulled in, speeding up
-          const x = W / 2 + Math.cos(b.angle) * b.far * out, y = H / 2 + down / shower.px + Math.sin(b.angle) * b.far * out;
+          const x = W / 2 + Math.cos(b.angle) * b.far * out, y = H / 2 + down / scene.px + Math.sin(b.angle) * b.far * out;
           g.fillStyle = COLORS[i % 4]; g.fillRect(Math.round(x + (AT + 3 + a - x) * go), Math.round(y + (DOWN + 3 + c - y) * go), 3, 3);
         });
       },
     };
-    Engine.push(shower);
+    Engine.push(scene);
   }
   return {
-    count: () => have, earn, scale, icon,
+    count: () => have, earn, reward, farther, shower, land() { coming = 0; }, scale, icon,
     draw(g) { if (have > coming) meter(g); },
   };
 })();

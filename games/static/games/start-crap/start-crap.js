@@ -5,7 +5,7 @@
 // In a campaign, only your own side can be picked. In the sandbox, anyone.
 // SELECT and GO together pause it. Which campaigns have been played is saved with the player's story, as 'start-crap': { human: true, robot: true }
 // GO sends whoever's picked there, sets them on an enemy, or puts them in a group with a friend. With nobody picked, hold it to look around.
-Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
+Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => { }) => {
   const W = 256, H = 224, PANEL = 34, VIEW = H - PANEL, EDGE = 44, { map, kinds } = StartCrap, { frames, stamp } = map;
   const r = (g, c, x, y, w, h) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); };
   const GREEN = '#48e060', RED = '#ff5040', GOLD = '#ffcf5a';
@@ -355,7 +355,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then()) => {
       if (pad.hit.fire) going = { x: arrow.x, y: arrow.y, t: 0 };
       if (going && ((going.t += dt) > 0.07 || !pad.fire)) { const { x, y } = going; going = null; send(x, y); }
       const left = war.left(), lost = mine && !left.includes(mine);      // a campaign's also over when your own side is gone, whoever's still there
-      if (left.length < 2 || lost) { if (lost) crowd.loss(0.6); else crowd.victory(0.6); if (mine) { fresh = !played()[mine]; Save.write('start-crap', { ...played(), [mine]: true }); } turn('over'); }
+      if (left.length < 2 || lost) { if (lost) crowd.loss(0.6); else crowd.victory(0.6); if (mine) { fresh = !played()[mine]; Save.write('start-crap', { ...played(), [mine]: true }); reward(mine, 20); } turn('over'); }
     },
     point(x, y) {                                  // the mouse: the arrow jumps there. on the little map, so do you
       if (page === 'menu') { const i = over(x, y); if (i < 0) return false; light(i); return true; }
