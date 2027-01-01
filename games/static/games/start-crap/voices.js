@@ -139,6 +139,6 @@ StartCrap.voices = (() => {
   }
   const again = kind => special[kind] ? sound(kind, special[kind]) : null;
   const remark = name => sound(name, remarks[name]);
-  function warm() { const todo = [...[0, 1, 2].flatMap(n => Object.keys(lines).filter(kind => lines[kind][n]).map(kind => () => clip(kind, n))), ...Object.keys(special).map(kind => () => again(kind)), ...Object.keys(remarks).map(name => () => remark(name))]; (function some() { if (todo.length) { todo.shift()(); setTimeout(some, 40); } })(); }
+  function warm() { const todo = [...[0, 1, 2].flatMap(n => Object.keys(lines).filter(kind => lines[kind][n]).map(kind => () => clip(kind, n))), ...Object.keys(special).map(kind => () => again(kind)), ...Object.keys(remarks).map(name => () => remark(name))]; (function some() { if (todo.length && StartCrap.recordings) { todo.shift()(); setTimeout(some, 40); } })(); }
   return { next, again, move, remark, warm, kinds: Object.keys(lines), talk, radio, recorded, level, speaker, RATE };
 })();

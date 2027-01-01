@@ -112,7 +112,7 @@
     says: [
       { when: () => true, text: ['THE ROBOTS ARE PACKING UP THE CITY.', 'GET OUT OVER THE BRIDGE, UP AND RIGHT.'] },
       { when: war => lead(war, Math.min) < 590, text: ['WAY TOO MANY DRONES TO FIGHT.', 'STAY OUT OF THEIR LIGHT. WAIT FOR A GAP.'] },
-      { when: (war, seen) => seen('mule') && close(war, 170), text: ['MULES. THEY WON\'T MIND US UNTIL WE START.', 'TAKE YOUR TIME, AND SPREAD OUT.'] },
+      { when: (war, seen) => seen('mule') && close(war, 170), text: ['MULES. THEY WON\'T MIND US UNTIL WE START.', 'SPREAD OUT, AND DON\'T BUMP INTO THEM.'] },
       { when: (war, seen) => seen('mule') && close(war, 110), text: ['WE\'LL HAVE TO START SOME CRAP HERE.', 'USE A FLANK POSITION SO THEY SHOOT EACH OTHER.'] },
       { when: war => !war.units.some(u => u.kind === 'mule' && war.up(u)), text: ['THE GATE\'S OPEN. EVERYBODY OVER.'] },
     ],

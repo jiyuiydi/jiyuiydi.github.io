@@ -241,7 +241,9 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const { BUILDS, TRAINS } = StartCrap, base = () => war.base, tell = text => { told = { text, t: 0 }; }, no = why => { tell(why); Sound.tone(170, 130, 0.12, 0.05); };
   // The building at that spot on the screen: its ground, or anything up to how high it is
   function siteAt(x, y) { if (!base()) return null; const X = x + camera.x, Y = y + camera.y; return [...base().buildings].sort((a, b) => b.y - a.y).find(b => { const f = map.foot(b.thing); for (let z = 0; z <= (b.done ? BUILDS[b.kind].high : 6); z += 4) if (map.inside(f, X, Y + z)) return true; return false; }) || null; }
-  const carAt = (x, y) => war.cars.find(c => { const f = map.foot(c.thing, 2); for (let z = 0; z <= 16; z += 2) if (map.inside(f, x + camera.x, y + camera.y + z)) return true; return false; }) || null;
+  // The car there, if it's any use: quarterbacks can get in, or only forklifts are picked, and they could move it
+  const movers = () => chosen.length > 0 && chosen.every(u => u.kind === 'forklift');
+  const carAt = (x, y) => (war.seats || movers()) && war.cars.find(c => { if (c.by) return false; const f = map.foot(c.thing, 2); for (let z = 0; z <= 16; z += 2) if (map.inside(f, x + camera.x, y + camera.y + z)) return true; return false; }) || null;
   const putUp = kind => ({ text: BUILDS[kind].name, cost: BUILDS[kind].cost, go() { placing = kind; menuOf = null; site = null; arrow.y = Math.min(arrow.y, VIEW - 20); } });
   const closed = () => { menuOf = null; site = null; };
   function openMenu(rows) { menuOf = rows.length ? { rows, spot: 0, since: 0 } : null; }
@@ -278,7 +280,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const again = (x, y) => last && time - last.time < 0.45 && Math.hypot(x - last.x, y - last.y) < 10 && war.up(last.who) ? last.who : null;
   function choose(x, y, u = at(x, y)) {
     const c = (!u || ours(u)) && !again(x, y) && carAt(x, y), crew = c ? war.riders(c) : []; if (crew.length) { closed(); last = { who: crew[0], time, x, y }; select(crew); return; }      // picking a car picks whoever's in it
-    if (c && !u) { closed(); select([]); tell(c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'AN EMPTY CAR. ROOM FOR ' + war.seats + ' QUARTERBACKS.'); return; }
+    if (c && !u && war.seats) { closed(); select([]); tell(c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'AN EMPTY CAR. ROOM FOR ' + war.seats + ' QUARTERBACKS.'); return; }
     const b = !u && !again(x, y) && siteAt(x, y); closed(); if (b) { pickSite(b); return; }
     const twice = again(x, y); u = twice || u; last = twice || !u ? null : { who: u, time, x, y };
     if (!u) select([]);
@@ -294,12 +296,15 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     const sides = {}; for (const u of war.units) { const x = u.x, y = u.y - looks[u.kind].middle; if (war.up(u) && ours(u) && x > a - 4 && x < c + 4 && y > b - 4 && y < d + 4) (sides[kinds[u.kind].side] = sides[kinds[u.kind].side] || []).push(u); }
     return Object.values(sides).sort((p, q) => q.length - p.length)[0] || [];
   }
+  function setDown(u) { if (war.early(u)) { Sound.tone(170, 130, 0.08, 0.04); return; } const why = war.lower(u); if (why) no(why); else { sent = null; say(u, 'go'); } }      // GO on a forklift that's carrying a car
   function send(x, y) {
     if (!chosen.length) return;
-    let who = at(x, y); if (chosen.includes(who)) who = null;
+    let who = at(x, y); if (chosen.length === 1 && who === chosen[0] && who.cargo) { setDown(who); return; }
+    if (chosen.includes(who)) who = null;
     const first = chosen[0], c = (!who || war.friends(who, first)) && carAt(x, y);
     if (c && chosen.every(u => u.car === c)) return;     // already in it
     if (c && chosen.some(u => u.kind === 'quarterback')) { if (war.board(chosen, c)) { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'join'); } else no(c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'THAT CAR\'S FULL.'); return; }
+    if (c && movers() && !war.early(chosen)) { const why = war.lift(chosen, c); if (why) no(why); else { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'go'); } return; }
     const b = !who && siteAt(x, y); if (who && who.hides) who = null;                 // whoever's hiding has to be walked up to
     if (b) { if (base().enter(chosen, b)) { sent = null; marks.push({ x: b.x, y: b.y - 12, t: 0, color: GREEN }); say(first, 'join'); return; } if (b.kind === 'tent' && chosen.some(u => u.kind === 'rebel')) tell(b.done ? 'THAT TENT\'S FULL.' : 'THE TENT ISN\'T UP YET.'); }
     if (!(who && !war.friends(who, first)) && war.early(chosen)) { Sound.tone(170, 130, 0.08, 0.04); return; }      // a drone just told them to halt
@@ -341,8 +346,8 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const glide = (x, y) => { onChart = true; look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); };
   function touch(x, y) {                           // a finger: first who, then where. someone who's picked: only them, and then nobody
     if (menuOf) closed(); arrow = { x, y }; if (placing) { putDown(); return; }
-    const u = at(x, y), b = !u && siteAt(x, y), c = carAt(x, y); if (b && !chosen.some(u => u.kind === 'rebel') || c && (chosen.some(u => u.car === c) || !chosen.some(u => u.kind === 'quarterback'))) { choose(x, y); return; }
-    if (!chosen.length || again(x, y)) choose(x, y); else if (chosen.length === 1 && u === chosen[0]) chosen = []; else if (chosen.includes(u)) choose(x, y); else send(x, y);
+    const u = at(x, y), b = !u && siteAt(x, y), c = carAt(x, y); if (b && !chosen.some(u => u.kind === 'rebel') || c && (chosen.some(u => u.car === c) || !movers() && !chosen.some(u => u.kind === 'quarterback'))) { choose(x, y); return; }
+    if (!chosen.length || again(x, y)) choose(x, y); else if (chosen.length === 1 && u === chosen[0]) { if (u.cargo) setDown(u); else chosen = []; } else if (chosen.includes(u)) choose(x, y); else send(x, y);
   }
   function pan(dt, pad) {                            // the directions move the view
     if (!pad.x && !pad.y) { fast = 0; return; }
@@ -371,7 +376,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       const { what, unit, by } = it;
       if (what === 'spot') { spotted.push({ who: unit, t: 0 }); Sound.tone(500, 1500, 0.1, 0.07); Sound.tone(1500, 1500, 0.22, 0.05); continue; }
       if (what === 'scan') { scanning.push({ who: unit, step: 0, t: 0 }); remark(scanning[scanning.length - 1]); continue; }
-      if (what === 'open' || what === 'found' || what === 'built' || what === 'trained' || what === 'moved in' || what === 'called' || what === 'signed' || what === 'load' || what === 'unload' || what === 'got in' || what === 'wreck' || what === 'raid' || what === 'beaten') { baseNews(it); continue; }
+      if (what === 'open' || what === 'found' || what === 'built' || what === 'trained' || what === 'moved in' || what === 'called' || what === 'signed' || what === 'load' || what === 'unload' || what === 'got in' || what === 'wreck' || what === 'lift' || what === 'set down' || what === 'raid' || what === 'beaten') { baseNews(it); continue; }
       const { x, y } = unit;
       const thrown = kinds[(by || unit).kind].throws;
       if (what === 'slam') {
@@ -415,6 +420,8 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (what === 'called') Sound.tone(330, 440, 0.1, 0.04);
     if (what === 'signed') { Sound.tone(440, 660, 0.1, 0.05); Sound.hiss(0.08, 0.03); }
     if (what === 'got in') { Sound.tone(140, 90, 0.07, 0.08); Sound.tone(420, 300, 0.04, 0.03); }
+    if (what === 'lift') { Sound.tone(70, 190, 0.45, 0.07, 'sawtooth'); Sound.tone(900, 700, 0.05, 0.03); }
+    if (what === 'set down') { Sound.tone(100, 45, 0.2, 0.12); Sound.hiss(0.08, 0.05); dust(x, y, 12, 40, ['#a8a498', '#8a8678', '#c8c4b4']); }
     if (what === 'load') Sound.tone(190, 260, 0.1, 0.04); if (what === 'unload') { Sound.tone(150, 80, 0.12, 0.06); dust(unit.x + Math.cos(unit.angle) * 12, unit.y + Math.sin(unit.angle) * 7, 6, 30, ['#b07c44', '#e0b070']); }
   }
 
@@ -436,7 +443,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const lying = u => u.act === 'fall' ? clamp(4.5 - u.t, 0, 1) : 1;         // they lie there a bit, and then they've gone home
   function people(g) {
     const list = war.units.filter(lying);
-    return [...riding(), ...list.filter(u => !u.car).map(u => ({ y: kinds[u.kind].flies && (war.up(u) && u.act !== 'stun' || map.wall(u.x, u.y)) ? 1e6 + u.y : u.y, draw(g) { const all = g.globalAlpha; g.globalAlpha = all * lying(u); if (u.load && Math.sin(u.angle) < -0.1) crate(g, u); stamp(g, picture(u), u.x + (u.flash || u.held && u.t % 0.9 < 0.3 && u.t * 20 % 2 < 1 ? 1 : 0), u.y); if (u.load && Math.sin(u.angle) >= -0.1) crate(g, u); g.globalAlpha = all; if (u.act === 'fall') for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; if (lying(u) === 1) r(g, GOLD, u.x + Math.cos(a) * 8, u.y - 12 + Math.sin(a) * 3, 2, 2); } } })),
+    return [...riding(), ...list.filter(u => !u.car).map(u => ({ y: kinds[u.kind].flies && (war.up(u) && u.act !== 'stun' || map.wall(u.x, u.y)) ? 1e6 + u.y : u.y, draw(g) { const all = g.globalAlpha; g.globalAlpha = all * lying(u); const held = u.cargo ? cargo : u.load ? crate : null; if (held && Math.sin(u.angle) < -0.1) held(g, u); stamp(g, picture(u), u.x + (u.flash || u.held && u.t % 0.9 < 0.3 && u.t * 20 % 2 < 1 ? 1 : 0), u.y); if (held && Math.sin(u.angle) >= -0.1) held(g, u); g.globalAlpha = all; if (u.act === 'fall') for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; if (lying(u) === 1) r(g, GOLD, u.x + Math.cos(a) * 8, u.y - 12 + Math.sin(a) * 3, 2, 2); } } })),
       ...gate(), ...war.traps.filter(it => it.shut).map(it => ({ y: it.y + 4, draw(g) { stamp(g, 'trap-shut' + (it.t < 0.12 ? 0 : 1), it.x, it.y + 3); } })),
       ...war.balls.map(b => { const thrown = kinds[b.from.kind].throws, k = Math.min(1, b.t / b.lasts), x = b.x + (b.to.x - b.x) * k, y = b.y + (b.to.y - b.y) * k, z = b.z + ((thrown === 'package' ? 6 : 9) - b.z) * k + Math.sin(k * Math.PI) * b.lasts * (ARC[thrown]), way = (Math.round(Math.atan2((b.to.y - b.y) / 0.6, b.to.x - b.x) / (Math.PI * 2) * 16) + 16) % 16; return { y: y + 2, draw(g) { r(g, 'rgba(0,0,0,.4)', x - 2 + z * 0.4, y + z * 0.1, 4, 2); stamp(g, thrown + '-' + Math.floor(time * 24) % 4 + '-' + way, x, y - z * 0.8); } }; })];
   }
@@ -444,11 +451,12 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const riding = () => war.cars.flatMap(c => war.riders(c).sort((a, b) => a.y - b.y).map(u => ({ y: c.y + 13 + u.seat * 0.01, draw(g) { g.save(); g.beginPath(); g.rect(u.x - 40, u.y - 64, 80, 49); g.clip(); stamp(g, picture(u), u.x, u.y - 3); g.restore(); } })));
   function carLife(g) {                            // how the cars are holding up, and how many are in each
     for (const c of war.cars) {
-      const crew = war.riders(c); if (c.wrecked || !crew.length && c.hp === war.whole) continue; const k = c.hp / war.whole, y = c.y - 48, x = c.x - 14; r(g, '#000000', x, y, 28, 4); r(g, '#3a2020', x + 1, y + 1, 26, 2); r(g, c.flash ? '#ffffff' : k > 0.6 ? GREEN : k > 0.3 ? GOLD : RED, x + 1, y + 1, Math.max(1, Math.round(26 * k)), 2);
+      const crew = war.riders(c); if (c.wrecked || c.by || !crew.length && c.hp === war.whole) continue; const k = c.hp / war.whole, y = c.y - 48, x = c.x - 14; r(g, '#000000', x, y, 28, 4); r(g, '#3a2020', x + 1, y + 1, 26, 2); r(g, c.flash ? '#ffffff' : k > 0.6 ? GREEN : k > 0.3 ? GOLD : RED, x + 1, y + 1, Math.max(1, Math.round(26 * k)), 2);
       for (let i = 0; i < war.seats; i++) { r(g, '#0c1008', x + 5 + i * 5, y - 5, 4, 4); r(g, i < crew.length ? SIDES.human : '#4a5044', x + 6 + i * 5, y - 4, 2, 2); }
     }
     for (const c of smoke) for (let i = 0; i < 7; i++) { const t = calm.matches ? i / 7 : (time * 0.45 + i / 7) % 1, s = 2 + t * 4; g.globalAlpha = (1 - t) * 0.5; r(g, i % 2 ? '#2a2826' : '#4a4642', c.x - s / 2 + Math.sin(i * 2.3 + t * 3) * (3 + t * 5), c.y - 9 - t * 34, s, s); g.globalAlpha = 1; }
   }
+  const cargo = (g, { cargo: c }) => stamp(g, c.thing.id, c.x, c.y - c.up * 7);
   const crate = (g, u) => { const way = Math.round(u.angle / (Math.PI * 2) * 16) / 16 * Math.PI * 2; stamp(g, 'vintage', u.x + Math.cos(way) * 17, u.y + Math.sin(way) * 9 - 2); };      // what it's carrying, on its forks
   function edge(g, b, color) { const f = map.foot(b.thing, 2); f.forEach((p, i) => bolt(g, color, 1, p, f[(i + 1) % f.length])); }
   function plan(g) {                               // the grid, where it would go
@@ -471,10 +479,10 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       const under = page === 'play' && (boxed() || placing || menuOf ? null : at(arrow.x, arrow.y)), more = boxed() ? afoot(within(box())) : under && !chosen.includes(under) && ours(under) && (!chosen.length || !war.friends(under, chosen[0])) ? war.group(under) : [];
       if (base() && page === 'play') { if (site) edge(g, site, GREEN); else if (!under && !boxed() && !placing) { const b = siteAt(arrow.x, arrow.y); if (b) edge(g, b, '#2a8a3c'); } }
       for (const u of more) if (!chosen.includes(u) && !u.car) { const k = looks[u.kind].ring - 1; oval(g, '#2a8a3c', u.x, u.y, k, k * 0.52); }      // whoever SELECT would pick
-      if (page === 'play') { const c = !boxed() && !placing && !menuOf && carAt(arrow.x, arrow.y); for (const it of war.cars) { const on = chosen.some(u => u.car === it); if (on || it === c && !it.wrecked && (!under || under.car)) { const f = map.foot(it.thing, 2); f.forEach((p, i) => bolt(g, on ? GREEN : '#2a8a3c', 1, p, f[(i + 1) % 4])); } } }
+      if (page === 'play') { const c = !boxed() && !placing && !menuOf && carAt(arrow.x, arrow.y); for (const it of war.cars) { const on = chosen.some(u => u.car === it); if (on || it === c && (!it.wrecked || movers()) && (!under || under.car)) { const f = map.foot(it.thing, 2); f.forEach((p, i) => bolt(g, on ? GREEN : '#2a8a3c', 1, p, f[(i + 1) % 4])); } } }
       for (const u of chosen) if (!u.car) { const k = looks[u.kind].ring; oval(g, '#0c3014', u.x, u.y + 1, k, k * 0.55); oval(g, GREEN, u.x, u.y, k, k * 0.55); }
       for (const it of war.traps) if (!it.shut) { stamp(g, '~trap-open', it.x, it.y); stamp(g, 'trap-open', it.x, it.y); }
-      for (const u of war.units) if (lying(u) === 1 && !u.car) stamp(g, '~' + picture(u), u.x, u.y);
+      for (const u of war.units) if (lying(u) === 1 && !u.car) { stamp(g, '~' + picture(u), u.x, u.y); if (u.cargo) stamp(g, '~' + u.cargo.thing.id, u.cargo.x, u.cargo.y); }
     });
     g.save(); g.translate(-cx, -cy);
     g.globalAlpha = 0.28; for (const it of list) if (it.draw) it.draw(g); g.globalAlpha = 1;           // a hint of whoever is behind something
@@ -570,7 +578,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     }
     const [one] = chosen, k = kinds[one.kind]; face(g, body(one), 1);
     Font.draw(g, k.name, 40, VIEW + 7, '#ffffff'); Font.draw(g, one.hp + '/' + k.hp, 40, VIEW + 15, GREEN); life(g, one, 70, VIEW + 16, 40, 4);
-    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : one.call ? 'GOING TO THE STADIUM' : one.car ? (one.target ? 'FIGHTING FROM A CAR' : 'IN A CAR') : one.boards ? 'GETTING IN A CAR' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
+    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.cargo ? (one.lower ? 'SETTING IT DOWN' : Input.touch ? 'TAP IT TO SET THE CAR DOWN' : 'GO ON IT SETS THE CAR DOWN') : one.lift ? 'GETTING A CAR' : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : one.call ? 'GOING TO THE STADIUM' : one.car ? (one.target ? 'FIGHTING FROM A CAR' : 'IN A CAR') : one.boards ? 'GETTING IN A CAR' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
   }
   // How long until the next robots, and then how many of them are left
   function alarm(g) {

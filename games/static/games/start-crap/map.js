@@ -3,6 +3,7 @@
 // The crossroads is in here. The city before it was abandoned is in town.js, and gets added with map.add(name, plan):
 // skin(thing, id) changes what something looks like, until it's tidied.
 // put(thing) and take(thing) add something while it's being played, like a building, and take it away again. tidy() takes them all away.
+// lift(car) takes one of the things off the ground, and drop(car, id, x, y) sets it down somewhere else, turned the way id is. tidy() puts them all back.
 //   { W, H, things: [{ id, x, y }], shut(x, y): what's there besides the things, like water, paint(g): the ground, before shadows, gate: [x, y] => whether that's in the gate's way }
 // Everything is in pixels of the map. The ground is 32 x 32 tiles, and getting around is worked out in 8 x 8 cells, both as in StarCraft.
 StartCrap.map = (() => {
@@ -62,19 +63,17 @@ StartCrap.map = (() => {
   let floor = null;
   // What's in the way
   const across = W / CELL, down = H / CELL, shut = new Uint8Array(across * down);          // 1: can't walk there. 2: can't throw past it either
-  function block(t) {                                // -> how each cell it's on was before: [which, what]
-    const p = props[t.id], f = foot(t, 3), was = []; if (!p) return was;
-    for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
+  function block(t) {
+    const p = props[t.id], f = foot(t, 3); if (!p || t.up) return; const xs = f ? f.map(q => q[0]) : [t.x - 99, t.x + 99], ys = f ? f.map(q => q[1]) : [t.y - 99, t.y + 99], cell = (n, most) => Math.max(0, Math.min(most, Math.floor(n / CELL)));
+    for (let j = cell(Math.min(...ys), down - 1); j <= cell(Math.max(...ys), down - 1); j++) for (let i = cell(Math.min(...xs), across - 1); i <= cell(Math.max(...xs), across - 1); i++) {
       const x = (i + 0.5) * CELL, y = (j + 0.5) * CELL, n = j * across + i;
-      if (f ? inside(f, x, y) : p.r && Math.hypot(x - t.x, (y - t.y) * 1.7) < p.r + 2) { was.push([n, shut[n]]); shut[n] = p.a && !p.low ? 2 : Math.max(1, shut[n]); }
+      if (f ? inside(f, x, y) : p.r && Math.hypot(x - t.x, (y - t.y) * 1.7) < p.r + 2) shut[n] = p.a && !p.low ? 2 : Math.max(1, shut[n]);
     }
-    return was;
   }
-  for (const t of things) block(t);
-  if (also) for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) { const n = j * across + i; shut[n] = Math.max(shut[n], also((i + 0.5) * CELL, (j + 0.5) * CELL)); }
-  const gated = []; if (gate) for (let n = 0; n < shut.length; n++) if (!shut[n] && gate((n % across + 0.5) * CELL, (Math.floor(n / across) + 0.5) * CELL)) gated.push(n);
-  const lock = on => { for (const n of gated) shut[n] = on ? 1 : 0; }; lock(true);      // the gate can be thrown over, but not walked through
-  for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) if (i < 1 || j < 2 || i > across - 2 || j > down - 2) shut[j * across + i] = 2;
+  const added = [], always = new Uint8Array(shut.length), gated = []; let locked = true;      // added: whatever's been put there since. always: what's there whatever gets moved
+  for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) { const n = j * across + i, x = (i + 0.5) * CELL, y = (j + 0.5) * CELL; if (gate && gate(x, y)) gated.push(n); always[n] = i < 1 || j < 2 || i > across - 2 || j > down - 2 ? 2 : also ? also(x, y) : 0; }
+  function survey() { shut.set(always); for (const t of things) block(t); for (const t of added) block(t); if (locked) for (const n of gated) shut[n] = Math.max(1, shut[n]); }
+  const lock = on => { locked = on; survey(); }; survey();      // the gate can be thrown over, but not walked through
   const wall = (x, y) => { const i = Math.floor(x / CELL), j = Math.floor(y / CELL); return i < 0 || j < 0 || i >= across || j >= down ? 2 : shut[j * across + i]; };
   function clear(x0, y0, x1, y1, what = 1) {         // a straight line with nothing in the way
     const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3);
@@ -121,8 +120,9 @@ StartCrap.map = (() => {
   // ---- painting ----
   function paintFloor() {
     floor = makeCanvas(W, H); const g = floor.getContext('2d'); paint(g);
-    for (const t of things) stamp(g, '~' + t.id, t.x, t.y);
+    for (const t of things) if (!moves(t)) stamp(g, '~' + t.id, t.x, t.y);
   }
+  const moves = t => /car[abc]-[12]$/.test(t.first || t.id);      // a car, which a forklift could pick up. so its shadow isn't painted on the floor
   // Someone can be behind one end of a building and in front of the other. So anything long is drawn in upright strips, and each
   // strip stands where the building's near edge is, in that strip
   let strips = [];
@@ -138,16 +138,18 @@ StartCrap.map = (() => {
   }
   const sort = () => strips.sort((a, b) => a.y - b.y);
   for (const t of things) slice(t); sort();
-  const added = [];                                  // whatever's been put there since
-  function put(t) { t.was = block(t); added.push(t); slice(t); sort(); }
-  function take(t) { if (!added.includes(t)) return; for (const [n, v] of t.was) shut[n] = v; added.splice(added.indexOf(t), 1); strips = strips.filter(s => s.t !== t); }
+  function put(t) { block(t); added.push(t); slice(t); sort(); }
+  function take(t) { if (!added.includes(t)) return; added.splice(added.indexOf(t), 1); survey(); strips = strips.filter(s => s.t !== t); }
+  function lift(t) { if (!t.first) t.first = t.id; if (!t.home) t.home = [t.x, t.y]; t.up = true; survey(); strips = strips.filter(s => s.t !== t); }
+  function drop(t, id, x, y) { t.up = false; t.x = x; t.y = y; skin(t, id); survey(); }
   function skin(t, id) { if (!t.first) t.first = t.id; t.id = id; strips = strips.filter(s => s.t !== t); slice(t); sort(); }
-  const tidy = () => { for (const t of [...added].reverse()) take(t); for (const t of things) if (t.first) { skin(t, t.first); t.first = null; } };
+  const tidy = () => { for (const t of [...added].reverse()) take(t); for (const t of things) { if (t.home) { [t.x, t.y] = t.home; t.home = null; t.up = false; } if (t.first) { skin(t, t.first); t.first = null; } } survey(); };
   // list: whoever is on the map, as { y, draw(g) }. (cx, cy) is the upper left of the screen
   function draw(g, cx, cy, w, h, list, under) {
     if (!floor) paintFloor();
     g.drawImage(floor, cx, cy, w, h, 0, 0, w, h);
     g.save(); g.translate(-cx, -cy);
+    for (const t of things) if (moves(t) && !t.up) stamp(g, '~' + t.id, t.x, t.y);
     for (const t of added) stamp(g, '~' + t.id, t.x, t.y);
     under(g);
     const seen = strips.filter(s => s.x < cx + w && s.x + s.w > cx && s.top < cy + h && s.top + s.f[4] > cy), all = [...list].sort((a, b) => a.y - b.y);
@@ -157,7 +159,7 @@ StartCrap.map = (() => {
   }
   function small(w, h) { if (!floor) paintFloor(); const c = makeCanvas(w, h), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(floor, 0, 0, w, h); g.fillStyle = '#8f8a7c'; for (const t of things) if (props[t.id] && props[t.id].a && !props[t.id].low) { const f = foot(t); g.beginPath(); f.forEach(([x, y]) => g.lineTo(x * w / W, y * h / H)); g.fill(); } return c; }
 
-  return { W, H, draw, small, route, clear, wall, middle, nearest, things, lock, put, take, skin, tidy, foot, inside };
+  return { W, H, draw, small, route, clear, wall, middle, nearest, things, lock, put, take, lift, drop, skin, tidy, foot, inside };
   }
 
   const all = ART.flatMap(art => Object.entries(art.sheets)); let left = all.length;

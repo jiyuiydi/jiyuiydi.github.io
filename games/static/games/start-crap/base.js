@@ -100,7 +100,7 @@ StartCrap.base = (war, { museum: [mx, my], vintage }, { walk, band, add, leave }
   }
 
   // ---- forklifts at work. haul: { to, job, give (it's got it, and is on its way there), t (how long it's been loading), again (when to look for the way again) }
-  const idle = u => mine(u) && u.kind === 'forklift' && !u.haul && !u.target && !u.path.length && !(u.stun > 0) && u.act !== 'attack';
+  const idle = u => mine(u) && u.kind === 'forklift' && !u.haul && !u.cargo && !u.lift && !u.target && !u.path.length && !(u.stun > 0) && u.act !== 'attack';
   function assign() {
     const dist = (u, b) => Math.hypot(u.x - b.x, u.y - b.y + BUILDS[b.kind].size * GRID / 2);
     for (const need of needs()) while (need.left > 0) {
@@ -139,5 +139,6 @@ StartCrap.base = (war, { museum: [mx, my], vintage }, { walk, band, add, leave }
       if (near(u, b)) { u.into = null; if (b.inside < BUILDS[b.kind].holds) { u.rested = u.hp; b.folks.push(u); news.push({ what: 'moved in', unit: { ...u }, x: b.x, y: b.y }); leave(u); } } else if (!u.path.length) walk(u, ...side(b, u.x, u.y));
     }
   }
-  return { buildings, home, fits, build, train, cancel, enter, update, spare, rebels, coming, near, get open() { return open; }, get vintage() { return store; } };
+  const giveBack = u => { store += u.load; u.load = 0; };      // it needs its forks for something else
+  return { buildings, home, giveBack, fits, build, train, cancel, enter, update, spare, rebels, coming, near, get open() { return open; }, get vintage() { return store; } };
 };

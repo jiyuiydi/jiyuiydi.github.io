@@ -17,11 +17,13 @@
 //           full: how far along they pick up their box. They carry on until they spot an enemy, or get hit, and go back to it when they've lost them
 //   crossfire   lasers hit whoever's in the way, friend or not. together: the one side's a group from the start
 //   war.early(who)         whether one of them was only just told to halt, so an order now was probably meant before that. Don't give it
-//   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw
+//   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw, or by whoever just shoved them
 //   raid    [{ after, from, units }]   robots that come after you. war.raid, in raid.js
 //   cars    how many fit in each car. war.cars: { x, y, thing, hp, wrecked }. war.board(who, car) sends quarterbacks in, and riders(car) is who's in it. u.car is the one they're in. They stay put and throw at any enemy in reach, a bit further than usual, and it takes the hits for them until it's wrecked. Told to go somewhere, they get out
+//   war.lift(who, car)     the closest forklift of them drives up to its long side, and picks it up. -> why not, or null. u.cargo is the car it has, and car.by is who has it. car.up: how far off the ground it is, 0 to 1
+//   war.lower(u)           sets it down right in front. -> why not, or null. news: 'lift', and 'set down', with x, y
 //   base    { museum, vintage }   there's a base to build. war.base has it, and it's in base.js. start can say more about someone, after which way they face: { hides: 1 } is somebody who's hiding with everyone else in camp 1, and doesn't take orders until they've been found
-// Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
+// Nobody fights until they're told to, or somebody hits them, or a friend they can see. Walking into someone and shoving them out of the way counts as hitting them. Then they go for the closest one they can see from that side.
 // A fight between the other two sides is none of their business. Whoever sees one, and has nothing else to do, turns to face it and backs away until it's out of sight.
 // Whoever heals goes to the friend nearby who needs it most, and only fights when told to, or when they're hit and there's nobody to help.
 // Dinosaurs turn tail and run instead, and look back once they're far enough.
@@ -79,11 +81,12 @@ StartCrap.missions = (() => {
   };
 })();
 StartCrap.war = (() => {
-  const CAR = 400, LEAN = 24, TURN = 11, BALL = 250, SIGHT = 5 * 32, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
+  const CAR = 400, LEAN = 24, TURN = 11, BALL = 250, SIGHT = 5 * 32, SHOVED = 1.5, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
   const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292], ['nurse', 330, 300], ['compy', 396, 384], ['compy', 378, 392], ['compy', 412, 376], ['exterminator', 306, 304], ['compy', 428, 388], ['compy', 330, 392], ['rebel', 318, 282]];
   const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110, SCANNING = 4.8, STILL = 3, GRACE = 0.7, RESCAN = 10;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit. SCANNING: how long a drone stops to look someone over. STILL: how long they have to hold still for it, until it says to move along. GRACE: it doesn't count as moving this soon after it says halt
   // CAR: how many hits a car can take. LEAN: how much further they can throw from inside one
   const LOOSE = 72;                                  // a group no wider than this, from the middle, keeps its formation
+  // SHOVED: how far someone from another side can push them before they've had enough. Less is only brushing past
   // HEAT: seconds a fight still counts as one after the last blow. BACK: how fast they back away, next to walking
   const heading = (dx, dy) => Math.atan2(dy / 0.6, dx);        // the ground is squashed, so that's how far around they really are
   const ground = (dx, dy) => Math.hypot(dx, dy / 0.6);         // and how far apart
@@ -104,13 +107,13 @@ StartCrap.war = (() => {
     const act = (u, what) => { if (u.act !== what) { u.act = what; u.t = 0; } };
 
     // ---- cars ----
-    const cars = level.cars ? map.things.filter(t => /car[abc]-[12]$/.test(t.id)).map(thing => ({ x: thing.x, y: thing.y, thing, hp: CAR, wrecked: false })) : [], riders = c => units.filter(u => u.car === c && up(u));
+    const cars = map.things.filter(t => /car[abc]-[12]$/.test(t.id)).map(thing => ({ x: thing.x, y: thing.y, thing, hp: CAR, wrecked: false, by: null, up: 0 })), riders = c => units.filter(u => u.car === c && up(u));
     function past(a, b, what) {                      // a straight line, except for the car somebody's in
       const own = [a.car, b.car].filter(Boolean).map(c => map.foot(c.thing, 9)), n = Math.ceil(far(a, b) / 3) || 1;
       for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, y = a.y + (b.y - a.y) * k / n; if (map.wall(x, y) >= (what || 1) && !own.some(f => map.inside(f, x, y))) return false; }
       return true;
     }
-    const space = c => (c.wrecked ? 0 : level.cars - riders(c).length - units.filter(u => up(u) && u.boards === c).length), beside = (c, x, y, d = 24) => { const k = Math.hypot(x - c.x, (y - c.y) * 2) || 1; return map.nearest(c.x + (x - c.x) / k * d, c.y + (y - c.y) / k * d); };
+    const space = c => (c.wrecked || c.by || !level.cars ? 0 : level.cars - riders(c).length - units.filter(u => up(u) && u.boards === c).length), beside = (c, x, y, d = 24) => { const k = Math.hypot(x - c.x, (y - c.y) * 2) || 1; return map.nearest(c.x + (x - c.x) / k * d, c.y + (y - c.y) / k * d); };
     function board(who, c) {                         // -> whether anyone's getting in
       const all = list(who).filter(u => u.car !== c), able = all.filter(u => u.kind === 'quarterback').sort((a, b) => far(a, c) - far(b, c)); let some = false; if (!all.length || !able.length || space(c) < 1) return false;
       go(all.filter(u => !able.includes(u)), ...beside(c, all[0].x, all[0].y, 44));
@@ -118,7 +121,7 @@ StartCrap.war = (() => {
       return some;
     }
     function boarding(u) {
-      const c = u.boards; if (!c || !up(u)) return; if (c.wrecked || u.target) { u.boards = null; return; }
+      const c = u.boards; if (!c || !up(u)) return; if (c.wrecked || c.by || u.target) { u.boards = null; return; }
       if (!map.inside(map.foot(c.thing, 15), u.x, u.y)) { if (!u.path.length) walk(u, ...beside(c, u.x, u.y)); u.boards = c; return; }
       const taken = riders(c).map(o => o.seat); u.boards = null; if (taken.length >= level.cars) return;
       u.seat = [0, 1, 2, 3, 4, 5, 6, 7].find(n => !taken.includes(n)); const along = [-3, -3, -11, -11][u.seat % 4], across = u.seat % 2 ? 3 : -3, flip = /2$/.test(c.thing.id);      // two in front, and two in back
@@ -130,6 +133,44 @@ StartCrap.war = (() => {
       const reach = kinds[u.kind].reach + LEAN, can = o => up(o) && !friends(o, u) && far(o, u) <= reach && clear(u, o, 2); u.path = []; u.shy = null;
       if (!u.target || !can(u.target)) u.target = units.filter(can).sort((a, b) => far(a, u) - far(b, u))[0] || null;
       if (u.target && face(u, u.target.x, u.target.y, dt)) { act(u, 'attack'); u.struck = false; } else act(u, 'stand');
+    }
+
+    // ---- a car on the forks. It's always held by its long side, so it turns with the forklift, between the two ways a car can stand ----
+    const HOIST = 0.45, OUT = 26, WAYS = [[1, 0.5], [-1, 0.5], [-1, -0.5], [1, -0.5]], flip = dx => dx[0] * dx[1] > 0 ? 2 : 1, turned = (c, n) => c.thing.id.replace(/[12]$/, n);      // HOIST: seconds to lift it. OUT: how far in front. WAYS: where it can be from the forklift when it's picked up, or set down
+    const ahead = u => [u.x + Math.cos(u.angle) * OUT, u.y + Math.sin(u.angle) * OUT * 0.6], bend = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    function roomy(u, id, x, y) {                    // could a car stand there?
+      const f = map.foot({ id, x, y }, 1), close = map.foot({ id, x, y }, 5); for (let j = -18; j <= 18; j += 4) for (let i = -36; i <= 36; i += 4) if (map.inside(f, x + i, y + j) && map.wall(x + i, y + j)) return false;
+      return !units.some(o => o !== u && up(o) && !flies(o) && !o.car && map.inside(close, o.x, o.y));
+    }
+    // Right in front of it, or else the nearest way it could turn to where there's room. -> [x, y, which way the car's turned, which way the forklift is]
+    function room(u) { for (const w of [...WAYS].sort((a, b) => bend(heading(...a), u.angle) - bend(heading(...b), u.angle))) { const x = u.x + w[0] * 20, y = u.y + w[1] * 20; if (roomy(u, turned(u.cargo, flip(w)), x, y)) return [x, y, flip(w), heading(...w)]; } return null; }
+    function lift(who, c) {
+      const all = list(who).filter(u => u.kind === 'forklift').sort((a, b) => far(a, c) - far(b, c)), u = all.find(u => !u.cargo); if (!all.length) return 'ONLY FORKLIFTS CAN DO THAT.'; if (!u) return 'IT HAS A CAR ALREADY.';
+      if (c.by || units.some(o => up(o) && (o.car === c || o.boards === c))) return 'SOMEBODY\'S IN THAT CAR.';
+      const spots = WAYS.filter(w => flip(w) === +c.thing.id.slice(-1)).map(w => [c.x - w[0] * 20, c.y - w[1] * 20]).filter(([x, y]) => !map.wall(x, y)).sort((a, b) => far(u, { x: a[0], y: a[1] }) - far(u, { x: b[0], y: b[1] }));
+      const spot = spots.find(([x, y]) => { const [a, b] = route(u, x, y).pop(); return Math.hypot(a - x, b - y) < 2; }); if (!spot) return 'CAN\'T GET AT ITS LONG SIDE.';
+      u.team = null; walk(u, ...spot); u.lift = { c, spot, tries: 0 }; return null;
+    }
+    function lower(u) { if (!up(u) || !u.cargo) return 'IT ISN\'T CARRYING ANYTHING.'; const to = room(u); if (!to) return 'NO ROOM FOR IT HERE.'; u.path = []; u.target = null; u.lower = to; return null; }
+    function setDown(u, [x, y, n]) { const c = u.cargo; [x, y] = [Math.round(x), Math.round(y)]; map.drop(c.thing, turned(c, n), x, y); Object.assign(c, { x, y, by: null, up: 0 }); u.cargo = null; u.lower = null; news.push({ what: 'set down', unit: u, x, y }); }
+    function letGo(u, must) {                        // at once: there's a fight, or it's out. must: wherever it is, if there's no room anywhere
+      let to = room(u); if (!to && must) for (let d = 30; d < 120 && !to; d += 10) for (let a = 0; a < 12 && !to; a++) for (const n of [1, 2]) { const x = u.x + Math.cos(a * 0.524) * d, y = u.y + Math.sin(a * 0.524) * d * 0.6; if (!to && roomy(u, turned(u.cargo, n), x, y)) to = [x, y, n]; }
+      if (!to && must) to = [u.cargo.x, u.cargo.y, 1]; if (to) setDown(u, to); return !!to;
+    }
+    function fork(u, dt) {                           // -> whether that's all it's doing for now
+      const c = u.cargo;
+      if (c && u.lower) { const a = u.lower[3]; face(u, u.x + Math.cos(a) * 40, u.y + Math.sin(a) * 24, dt); act(u, 'stand'); if (bend(a, u.angle) > 0.06) return true; if (c.up === 1 && !roomy(u, turned(c, u.lower[2]), u.lower[0], u.lower[1])) { u.lower = null; return true; } c.up -= dt / HOIST; if (c.up <= 0) setDown(u, u.lower); return true; }
+      if (c) { if (c.up === 1) return false; c.up = Math.min(1, c.up + dt / HOIST); act(u, 'stand'); return true; }
+      const it = u.lift; if (!it) return false;
+      if (u.target || it.c.by || riders(it.c).length) { u.lift = null; return false; }
+      if (u.path.length) return false;
+      if (Math.hypot(u.x - it.spot[0], u.y - it.spot[1]) > 5) { if (++it.tries > 5) u.lift = null; else u.path = route(u, ...it.spot); return false; }
+      const a = heading(it.c.x - u.x, it.c.y - u.y); face(u, it.c.x, it.c.y, dt); act(u, 'stand'); if (bend(a, u.angle) > 0.06) return true;
+      u.lift = null; u.cargo = it.c; it.c.by = u; it.c.up = 0; if (u.load && api.base) api.base.giveBack(u); map.lift(it.c.thing); const [x, y] = ahead(u); it.c.off = [it.c.x - x, it.c.y - y]; news.push({ what: 'lift', unit: u, x: it.c.x, y: it.c.y }); return true;
+    }
+    function carry(u) {                              // it stays in front, and turns when the forklift does
+      const c = u.cargo, [x, y] = ahead(u), k = 1 - c.up, off = u.lower ? [u.lower[0] - x, u.lower[1] - y] : c.off, lean = Math.sin(u.angle) * Math.cos(u.angle);
+      c.x = x + off[0] * k; c.y = y + off[1] * k; if (c.up === 1 && Math.abs(lean) > 0.15) c.thing.id = turned(c, lean > 0 ? 2 : 1);
     }
 
     const list = who => [].concat(who).filter(up);
@@ -148,7 +189,7 @@ StartCrap.war = (() => {
     function walk(u, x, y) { out(u, x, y); u.boards = null; u.target = null; u.watch = null; u.ward = null; u.along = false; u.plan = null; u.path = route(u, x, y); if (u.act === 'attack' || u.act === 'heal' || u.act === 'set') act(u, 'stand'); }
     function attack(who, foe) { const all = list(who); if (!all.length || !up(foe) || friends(all[0], foe)) return; band(all); charge(all, foe); }
     function charge(all, foe) { const fights = all.some(u => !kinds[u.kind].heals); for (const u of all) if (fights && kinds[u.kind].heals) { walk(u, u.x, u.y); u.path = []; } else engage(u, foe); }      // whoever heals leaves it to the rest
-    function engage(u, who) { u.target = who; u.path = []; u.think = 0; u.watch = null; u.ward = null; u.along = false; u.plan = null; }
+    function engage(u, who) { u.lift = null; if (u.cargo && !letGo(u)) return; u.target = who; u.path = []; u.think = 0; u.watch = null; u.ward = null; u.along = false; u.plan = null; }
     const friends = (a, b) => kinds[a.kind].side === kinds[b.kind].side;
     function join(who, friend) {
       const all = list(who).filter(u => u !== friend); if (!all.length || !up(friend) || !friends(all[0], friend)) return;
@@ -189,9 +230,15 @@ StartCrap.war = (() => {
       u.hp = Math.max(0, u.hp - harm); u.flash = 0.12; if (kinds[u.kind].balances && u.act === 'stand') u.t = 0;
       const d = Math.hypot(dx, dy) || 1, x = u.x + dx / d * shove, y = u.y + dy / d * shove;
       if (shove && !kinds[u.kind].heavy && !u.held && !airborne(u) && !wall(u, x, y)) { u.x = x; u.y = y; }
-      if (!u.hp) { u.stun = 0; u.held = false; u.team = null; u.target = null; u.path = []; act(u, 'fall'); for (const o of units) if (o.target === u) { o.target = null; o.path = []; } news.push({ what: 'out', unit: u, by }); alarm(u, by); return; }
+      if (!u.hp) { if (u.cargo) letGo(u, true); u.stun = 0; u.held = false; u.team = null; u.target = null; u.path = []; act(u, 'fall'); for (const o of units) if (o.target === u) { o.target = null; o.path = []; } news.push({ what: 'out', unit: u, by }); alarm(u, by); return; }
       if (free(u) && up(by) && !friends(u, by) && !(kinds[u.kind].heals && needy(u))) engage(u, by);      // hey!
       alarm(u, by);
+    }
+    // by is walking into u, and moved them that far
+    function shoved(u, by, much) {
+      if (friends(u, by) || u.hides || by.act !== 'run' && by.act !== 'back') return;
+      u.shoved = (u.shoved || 0) + much; if (u.shoved < SHOVED || !free(u) || u.stun > 0 || kinds[u.kind].heals && needy(u)) return;
+      u.shoved = 0; engage(u, by); news.push({ what: 'spot', unit: u, by }); alarm(u, by);      // watch it!
     }
     // Everyone the head or the tail came down on. It hits the spot, not whoever it was meant for, so they can still get out of the way
     function slam(u) {
@@ -258,7 +305,7 @@ StartCrap.war = (() => {
       news.push({ what: 'spot', unit: u, by: who });
     }
     const held = who => check && list(who).find(u => check.all.includes(u)), early = who => !!held(who) && check.t < GRACE;
-    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; for (const u of list(who)) { u.haul = null; u.into = null; u.call = null; u.boards = null; } return order(who, ...rest); };      // an order from the player
+    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; for (const u of list(who)) { u.lift = null; u.lower = null; u.haul = null; u.into = null; u.call = null; u.boards = null; } return order(who, ...rest); };      // an order from the player
     function checking(dt) {
       if (!check) return;
       const { by, broke } = check; check.t += dt;
@@ -326,6 +373,7 @@ StartCrap.war = (() => {
         act(u, 'stand');
       }
       if (u.car) { ride(u, dt); return; }
+      if ((u.cargo || u.lift) && fork(u, dt)) return;
       if (u.act === 'heal') {                        // open wide
         const { much, wind, every, reach } = k.heals, to = u.ward; if (to) face(u, to.x, to.y, dt);
         if (!u.struck && u.t >= wind) { u.struck = true; if (to && up(to) && far(u, to) < reach + 9) { to.hp = Math.min(kinds[to.kind].hp, to.hp + much); news.push({ what: 'heal', unit: to, by: u }); } }
@@ -369,7 +417,7 @@ StartCrap.war = (() => {
         if (a.id >= b.id || a.line && a.line.on || b.line && b.line.on || !up(a) || !up(b) || flies(a) !== flies(b) || airborne(a) || airborne(b) || a.haul && b.haul || a.car || b.car) continue;      // (forklifts at work would only get in each other's way)
         const need = kinds[a.kind].size + kinds[b.kind].size, dx = b.x - a.x || 0.01, dy = (b.y - a.y) * 1.3, d = Math.hypot(dx, dy); if (d >= need) continue;
         const push = Math.min(need - d, 60 * dt) / 2, px = dx / d * push, py = dy / d * push;
-        for (const [u, s, o] of [[a, -1, b], [b, 1, a]]) if (!u.held && !wall(u, u.x + px * s, u.y + py * s)) { u.x += px * s; u.y += py * s; if (u.path.length === 1 && !u.target && Math.hypot(u.path[0][0] - u.x, u.path[0][1] - u.y) < need && !o.path.length && Math.hypot(u.path[0][0] - o.x, u.path[0][1] - o.y) < need) u.path = []; }      // someone's already standing there. close enough
+        for (const [u, s, o] of [[a, -1, b], [b, 1, a]]) if (!u.held && !wall(u, u.x + px * s, u.y + py * s)) { u.x += px * s; u.y += py * s; shoved(u, o, push); if (u.path.length === 1 && !u.target && Math.hypot(u.path[0][0] - u.x, u.path[0][1] - u.y) < need && !o.path.length && Math.hypot(u.path[0][0] - o.x, u.path[0][1] - o.y) < need) u.path = []; }      // someone's already standing there. close enough
       }
     }
     function settle(u, dt) {                         // walking for a second and a half, and still in the same place? it's too crowded up ahead. that'll do
@@ -381,8 +429,8 @@ StartCrap.war = (() => {
       for (const u of units) step(u, dt);
       checking(dt); for (const u of units) if (u.line) watch(u, dt);
       for (const u of units) boarding(u); for (const c of cars) c.flash = Math.max(0, (c.flash || 0) - dt);
-      apart(dt); if (api.raid) api.raid.update(dt, news); if (api.base) api.base.update(dt, news);
-      for (const u of units) settle(u, dt);
+      for (const u of units) if (u.shoved) u.shoved = Math.max(0, u.shoved - dt); apart(dt); if (api.raid) api.raid.update(dt, news); if (api.base) api.base.update(dt, news);
+      for (const u of units) { settle(u, dt); if (u.cargo) carry(u); }
       for (const it of traps) { it.t += dt; if (it.shut) continue; const u = units.find(u => up(u) && kinds[u.kind].side === 'dinosaur' && !airborne(u) && !u.held && far(u, it) <= kinds[it.by.kind].traps.wide); if (u) snap(it, u); }
       for (let i = traps.length - 1; i >= 0; i--) if (traps[i].shut && traps[i].t >= traps[i].lasts) traps.splice(i, 1);
       for (const w of waves) {
@@ -395,7 +443,7 @@ StartCrap.war = (() => {
       return news;
     }
     for (const u of units) if (u.line) work(u, 0);
-    const api = { cars, riders, seats: level.cars, whole: CAR, board: told(board), light, units, balls, traps, waves, SIGHT, trap: told(trap), go: told(go), attack: told(attack), join: told(join), early, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
+    const api = { cars, riders, seats: level.cars || 0, lift: told(lift), lower: told(lower), whole: CAR, board: told(board), light, units, balls, traps, waves, SIGHT, trap: told(trap), go: told(go), attack: told(attack), join: told(join), early, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
     const add = (kind, x, y) => { const u = { id: Math.max(...units.map(u => u.id)) + 1, kind, x, y, angle: 2.3, hp: kinds[kind].hp, target: null, team: null, path: [], act: 'stand', t: 0, struck: false, think: 0, rest: 0 }; units.push(u); return u; };
     if (level.raid) api.raid = StartCrap.raid(api, level.raid, { walk, engage, free, sees, add });
     if (level.base) api.base = StartCrap.base(api, level.base, { walk, band, add,
