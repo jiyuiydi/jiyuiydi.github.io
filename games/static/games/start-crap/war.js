@@ -18,6 +18,7 @@
 //   crossfire   lasers hit whoever's in the way, friend or not. together: the one side's a group from the start
 //   war.early(who)         whether one of them was only just told to halt, so an order now was probably meant before that. Don't give it
 //   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw
+//   base    { museum, vintage, room }   there's a base to build. war.base has it, and it's in base.js. start can say more about someone, after which way they face: { hides: 1 } is somebody who's hiding with everyone else in camp 1, and doesn't take orders until they've been found
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
 // A fight between the other two sides is none of their business. Whoever sees one, and has nothing else to do, turns to face it and backs away until it's out of sight.
 // Whoever heals goes to the friend nearby who needs it most, and only fights when told to, or when they're hit and there's nobody to help.
@@ -88,9 +89,9 @@ StartCrap.war = (() => {
     const units = [], balls = [], traps = [], waves = []; let news = [];
     const flies = u => !!kinds[u.kind].flies, wall = (u, x, y) => (flies(u) ? x < 0 || y < 0 || x > map.W || y > map.H : map.wall(x, y)), clear = (a, b, what) => flies(a) || flies(b) || map.clear(a.x, a.y, b.x, b.y, what);      // clear: nothing between those two
     const route = (u, x, y) => (flies(u) ? [[Math.max(8, Math.min(map.W - 8, x)), Math.max(8, Math.min(map.H - 8, y))]] : map.route(u.x, u.y, x, y));
-    (start || START).forEach(([kind, x, y, angle], id) => { if (!kinds[kind].flies) [x, y] = map.nearest(x, y); units.push({ id, kind, x, y, angle: angle !== undefined ? angle : kinds[kind].side === 'dinosaur' && kind !== 'brachiosaurus' ? -1.9 : 1.2, hp: kinds[kind].hp, target: null, team: null, path: [], act: 'stand', t: id * 0.7, struck: false, think: 0, rest: 0 }); });
+    (start || START).forEach(([kind, x, y, angle, more], id) => { if (!kinds[kind].flies) [x, y] = map.nearest(x, y); units.push({ id, kind, x, y, angle: angle !== undefined ? angle : kinds[kind].side === 'dinosaur' && kind !== 'brachiosaurus' ? -1.9 : 1.2, hp: kinds[kind].hp, target: null, team: null, path: [], act: 'stand', t: id * 0.7, struck: false, think: 0, rest: 0, ...more }); });
     let clock = 0, scanned = 0, check = null;        // scanned: when they can scan someone again. check: the scan that's going on: { by, all (who has to hold still), t, broke (who didn't) }
-    if (level.together) { const team = {}; for (const u of units) if (kinds[u.kind].side === level.together) u.team = team; }
+    if (level.together) { const team = {}; for (const u of units) if (kinds[u.kind].side === level.together && !u.hides) u.team = team; }
     for (const lane of level.lanes || []) {
       const [x0, y0] = lane.from, [x1, y1] = lane.to, long = lane.long = Math.hypot(x1 - x0, y1 - y0); lane.way = [(x1 - x0) / long, (y1 - y0) / long];
       const many = Math.round(long / lane.every);
@@ -224,7 +225,7 @@ StartCrap.war = (() => {
       news.push({ what: 'spot', unit: u, by: who });
     }
     const held = who => check && list(who).find(u => check.all.includes(u)), early = who => !!held(who) && check.t < GRACE;
-    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; order(who, ...rest); };      // an order from the player
+    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; for (const u of list(who)) { u.haul = null; u.into = null; } order(who, ...rest); };      // an order from the player
     function checking(dt) {
       if (!check) return;
       const { by, broke } = check; check.t += dt;
@@ -331,7 +332,7 @@ StartCrap.war = (() => {
     const airborne = u => u.act === 'leap' && u.from && !u.struck;
     function apart(dt) {                             // nobody stands on anybody. whoever flies only makes room for the others that do
       for (const a of units) for (const b of units) {
-        if (a.id >= b.id || a.line && a.line.on || b.line && b.line.on || !up(a) || !up(b) || flies(a) !== flies(b) || airborne(a) || airborne(b)) continue;
+        if (a.id >= b.id || a.line && a.line.on || b.line && b.line.on || !up(a) || !up(b) || flies(a) !== flies(b) || airborne(a) || airborne(b) || a.haul && b.haul) continue;      // (forklifts at work would only get in each other's way)
         const need = kinds[a.kind].size + kinds[b.kind].size, dx = b.x - a.x || 0.01, dy = (b.y - a.y) * 1.3, d = Math.hypot(dx, dy); if (d >= need) continue;
         const push = Math.min(need - d, 60 * dt) / 2, px = dx / d * push, py = dy / d * push;
         for (const [u, s, o] of [[a, -1, b], [b, 1, a]]) if (!u.held && !wall(u, u.x + px * s, u.y + py * s)) { u.x += px * s; u.y += py * s; if (u.path.length === 1 && !u.target && Math.hypot(u.path[0][0] - u.x, u.path[0][1] - u.y) < need && !o.path.length && Math.hypot(u.path[0][0] - o.x, u.path[0][1] - o.y) < need) u.path = []; }      // someone's already standing there. close enough
@@ -345,7 +346,7 @@ StartCrap.war = (() => {
       news = []; clock += dt;
       for (const u of units) step(u, dt);
       checking(dt); for (const u of units) if (u.line) watch(u, dt);
-      apart(dt);
+      apart(dt); if (api.base) api.base.update(dt, news);
       for (const u of units) settle(u, dt);
       for (const it of traps) { it.t += dt; if (it.shut) continue; const u = units.find(u => up(u) && kinds[u.kind].side === 'dinosaur' && !airborne(u) && !u.held && far(u, it) <= kinds[it.by.kind].traps.wide); if (u) snap(it, u); }
       for (let i = traps.length - 1; i >= 0; i--) if (traps[i].shut && traps[i].t >= traps[i].lasts) traps.splice(i, 1);
@@ -359,6 +360,10 @@ StartCrap.war = (() => {
       return news;
     }
     for (const u of units) if (u.line) work(u, 0);
-    return { light, units, balls, traps, waves, SIGHT, trap: told(trap), go: told(go), attack: told(attack), join: told(join), early, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
+    const api = { light, units, balls, traps, waves, SIGHT, trap: told(trap), go: told(go), attack: told(attack), join: told(join), early, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
+    if (level.base) api.base = StartCrap.base(api, level.base, { walk, band,
+      add(kind, x, y) { const u = { id: Math.max(...units.map(u => u.id)) + 1, kind, x, y, angle: 2.3, hp: kinds[kind].hp, target: null, team: null, path: [], act: 'stand', t: 0, struck: false, think: 0, rest: 0 }; units.push(u); return u; },
+      leave(u) { u.hp = 0; u.team = null; units.splice(units.indexOf(u), 1); } });
+    return api;
   };
 })();

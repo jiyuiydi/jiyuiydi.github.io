@@ -2,6 +2,7 @@
 // Start Crap: what you see and hear, and giving orders.
 // The arrow is the joystick's. SELECT picks whoever is under it, along with their group, or lets go of everyone if nobody's there. Hold it, and
 // the arrow drags a box. On someone who's already picked, it picks only them. Twice on someone picks everyone like them that they could see.
+// SELECT on a building opens its menu in the panel, and so does SELECT on a forklift that's already the only one picked. While it's open, the directions are the menu's, and GO closes it.
 // In a campaign, only your own side can be picked. In the sandbox, anyone.
 // SELECT and GO together pause it. Which campaigns have been played is saved with the player's story, as 'start-crap': { human: true, robot: true }
 // GO sends whoever's picked there, sets them on an enemy, or puts them in a group with a friend. With nobody picked, hold it to look around.
@@ -66,12 +67,13 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   // What's told before each battle, a card at a time: [picture, from dev-assets/cards.js, and what it says]
   const STORY = {
     escape: [['card-created', 'HUMANS CREATED THE ROBOTS.'], ['card-outlawed', 'THE ROBOTS OUTLAWED ANY', 'TECHNOLOGY BEYOND 1930,', 'AND TOOK IT ALL AWAY.']],
-    human: [],                                     // straight on from the escape
+    base: [],                                      // straight on from the escape
+    human: [],
     robot: [['card-dinosaurs', 'THEN THE ROBOTS BROUGHT BACK', 'THE DINOSAURS.'], ['card-loose', 'THE DINOSAURS DIDN\'T WANT', 'TO BE IN ZOOS.']],
     dinosaur: [['card-wild', 'THE DINOSAURS HELPED THE WILD', 'TAKE BACK THE CITIES.']],
   };
   const played = () => Save.read('start-crap') || {}, first = i => (i && i < SANDBOX ? SIDE[i - 1] : null), locked = i => !!first(i) && !played()[kinds[first(i).kind].side];      // each campaign waits for the one before it
-  const LEVELS = { human: ['escape', 'human'], robot: ['robot'], dinosaur: ['dinosaur'] };      // the missions in each campaign, in order
+  const LEVELS = { human: ['escape', 'base', 'human'], robot: ['robot'], dinosaur: ['dinosaur'] };      // the missions in each campaign, in order
   let level = null, later = false, said = [], saying = null, won = false;      // level: which mission. later: they got far enough to start again from there. said: which captions have been up. saying: the one that is: { text, t }. won: they got out
   let card = 0;                                    // how many cards they've seen of this story
   let mine = null;                                 // whose orders you give. null: everyone's
@@ -137,7 +139,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   }
   function place(name) { scanning = []; spotted = []; if (map.name !== name) { map.use(name); chart = null; } }
   const mission = () => (level ? StartCrap.missions[level] : null);
-  function newPlay() { const m = mission(), from = later ? m.later : m; place(m && m.map || 'crossroads'); if (m && m.gate) map.lock(true); war = m ? StartCrap.war(from.start, m.level) : StartCrap.war(); said = m && m.says && later ? m.says.slice(0, 2) : []; saying = null; won = false; opened = false; chosen = m && m.level && m.level.together ? war.units.filter(ours) : []; last = null; sent = null; grip = null; pause = null; going = null; marks = []; bits = []; beams = []; arrow = { x: W / 2, y: VIEW / 2 }; look(...(m ? from.look : [392, 280])); Sound.tone(200, 600, 0.2); turn('play'); }
+  function newPlay() { site = null; menuOf = null; placing = null; told = null; const m = mission(), from = later ? m.later : m; place(m && m.map || 'crossroads'); if (m && m.gate) map.lock(true); war = m ? StartCrap.war(from.start, m.level) : StartCrap.war(); said = m && m.says && later ? m.says.slice(0, 2) : []; saying = null; won = false; opened = false; chosen = m && m.level && m.level.together ? war.units.filter(ours) : []; last = null; sent = null; grip = null; pause = null; going = null; marks = []; bits = []; beams = []; arrow = { x: W / 2, y: VIEW / 2 }; look(...(m ? from.look : [392, 280])); Sound.tone(200, 600, 0.2); turn('play'); }
 
   // ---- the scene before a level: some talking, and maybe a change of clothes ----
   // act: { step (which one it's on), t (how long), shown (how much of what they're saying), changed }
@@ -200,13 +202,35 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     ROWS.forEach((s, i) => { const y = 88 + i * 18, on = pause.spot === i; if (on) r(g, '#33503a', 78, y, 100, 16); Font.draw(g, s, W / 2, y + 6, on ? '#ffffff' : '#9aa08c', 1, 0.5); });
   }
 
+  // ---- buildings ----
+  // site: the one that's picked. menuOf: the menu that's open in the panel: { rows: [{ text, cost, go() }], spot, since }. placing: what's about to be put up. told: why something can't be done, or how it's going: { text, t }
+  let site = null, menuOf = null, placing = null, told = null;
+  const { BUILDS, TRAINS } = StartCrap, base = () => war.base, tell = text => { told = { text, t: 0 }; }, no = why => { tell(why); Sound.tone(170, 130, 0.12, 0.05); };
+  // The building at that spot on the screen: its ground, or anything up to how high it is
+  function siteAt(x, y) { if (!base()) return null; const X = x + camera.x, Y = y + camera.y; return [...base().buildings].sort((a, b) => b.y - a.y).find(b => { const f = map.foot(b.thing); for (let z = 0; z <= (b.done ? BUILDS[b.kind].high : 6); z += 4) if (map.inside(f, X, Y + z)) return true; return false; }) || null; }
+  const putUp = kind => ({ text: BUILDS[kind].name, cost: BUILDS[kind].cost, go() { placing = kind; menuOf = null; site = null; arrow.y = Math.min(arrow.y, VIEW - 20); } });
+  const closed = () => { menuOf = null; site = null; };
+  function openMenu(rows) { menuOf = rows.length ? { rows, spot: 0, since: 0 } : null; }
+  function pickSite(b) {
+    chosen = []; last = null; site = b; told = null; Sound.tone(260, 390, 0.1, 0.05); const { makes = [] } = BUILDS[b.kind];
+    if (!b.done) openMenu([{ text: 'KEEP BUILDING', go: closed }, { text: 'CALL IT OFF', go() { base().cancel(b); closed(); Sound.tone(300, 120, 0.25, 0.06); } }]);
+    else if (b === base().home && !base().open) openMenu([]);
+    else openMenu([...makes.map(kind => ({ text: kinds[kind].name, cost: TRAINS[kind].cost, go() { const why = base().train(b, kind); if (why) no(why); else Sound.tone(330, 440, 0.1, 0.05); } })), ...(b === base().home ? [putUp('tent'), putUp('stadium')] : [])]);
+  }
+  function menuKeys(pad) {
+    menuOf.since++; const to = clamp(menuOf.spot + (pad.hit.down ? 1 : 0) - (pad.hit.up ? 1 : 0), 0, menuOf.rows.length - 1); if (to !== menuOf.spot) { menuOf.spot = to; Sound.tone(420, 480, 0.05, 0.03); }
+    if (pad.hit.fire) { closed(); Sound.tone(300, 200, 0.06, 0.03); } else if (pad.hit.action && menuOf.since > 12) menuOf.rows[menuOf.spot].go();
+  }
+  const menuRow = (x, y) => (menuOf && x >= 100 && x < 168 && y >= VIEW + 4 && y < VIEW + 4 + menuOf.rows.length * 10 ? Math.floor((y - VIEW - 4) / 10) : -1);
+  function putDown() { const why = base().build(placing, arrow.x + camera.x, arrow.y + camera.y); if (why) { no(why); return; } placing = null; Sound.tone(120, 70, 0.2, 0.1); Sound.hiss(0.15, 0.04); }
+
   // Whoever is at that spot on the screen, or close enough
   function at(x, y) {
     let best = null, least = 15;
     for (const u of war.units) if (war.up(u)) { const d = Math.hypot(u.x - camera.x - x, u.y - looks[u.kind].middle - camera.y - y) - (looks[u.kind].wide || 0); if (d < least) { least = d; best = u; } }
     return best;
   }
-  const ours = u => !mine || kinds[u.kind].side === mine;
+  const ours = u => !u.hides && (!mine || kinds[u.kind].side === mine);
   // One voice at a time. While someone's talking, nobody else answers, and their line waits for next time
   const talking = () => time < quiet;
   function speak(clip) { if (!clip || !clip.samples) return; hush = Sound.play(clip.samples, clip.rate, 0.45) || (() => {}); quiet = time + clip.samples.length / clip.rate; }
@@ -219,10 +243,12 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   // Pressed again, quickly and in the same place? It counts for the same one, even if they've moved, or someone's in front of them
   const again = (x, y) => last && time - last.time < 0.45 && Math.hypot(x - last.x, y - last.y) < 10 && war.up(last.who) ? last.who : null;
   function choose(x, y, u = at(x, y)) {
+    const b = !u && !again(x, y) && siteAt(x, y); closed(); if (b) { pickSite(b); return; }
+    if (u && base() && u.kind === 'forklift' && chosen.length === 1 && chosen[0] === u && base().open) { last = null; Sound.tone(260, 390, 0.1, 0.05); openMenu([putUp('tent'), putUp('stadium')]); return; }
     const twice = again(x, y); u = twice || u; last = twice || !u ? null : { who: u, time, x, y };
     if (!u) select([]);
     else if (!ours(u)) last = null;                 // not yours to pick
-    else if (twice) { select(war.units.filter(o => o.kind === u.kind && war.up(o) && Math.hypot(o.x - u.x, o.y - u.y) <= war.SIGHT), u); for (const who of chosen) marks.push({ who, t: 0, color: GREEN }); }
+    else if (twice) { select(war.units.filter(o => o.kind === u.kind && ours(o) && war.up(o) && Math.hypot(o.x - u.x, o.y - u.y) <= war.SIGHT), u); for (const who of chosen) marks.push({ who, t: 0, color: GREEN }); }
     else select(chosen.includes(u) ? [u] : war.group(u), u);
   }
   // Everyone in the box. Only one side takes orders at a time, so it's whichever has the most in there
@@ -235,7 +261,8 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   function send(x, y) {
     if (!chosen.length) return;
     let who = at(x, y); if (chosen.includes(who)) who = null;
-    const first = chosen[0];
+    const first = chosen[0], b = !who && siteAt(x, y); if (who && who.hides) who = null;                 // whoever's hiding has to be walked up to
+    if (b) { if (base().enter(chosen, b)) { sent = null; marks.push({ x: b.x, y: b.y - 12, t: 0, color: GREEN }); say(first, 'join'); return; } if (b.kind === 'tent' && chosen.some(u => u.kind === 'rebel')) tell(b.done ? 'THAT TENT\'S FULL.' : 'THE TENT ISN\'T UP YET.'); }
     if (!(who && !war.friends(who, first)) && war.early(chosen)) { Sound.tone(170, 130, 0.08, 0.04); return; }      // a drone just told them to halt
     if (who && war.friends(who, first)) { war.join(chosen, who); chosen = [first, ...war.group(first).filter(u => u !== first)]; marks.push({ who, t: 0, color: GREEN }); say(first, 'join'); }      // they're all picked now, so the next order is for the whole group
     else if (who) { war.attack(chosen, who); marks.push({ who, t: 0, color: RED }); say(first, 'fight'); }
@@ -253,7 +280,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (pad.hit.action) grip = { x: arrow.x + camera.x, y: arrow.y + camera.y, who: at(arrow.x, arrow.y), since: 0 };
     if (!grip) return;
     if (pad.action) { grip.since += dt; return; }
-    if (boxed()) { select(within(box())); last = null; } else choose(grip.x - camera.x, grip.y - camera.y, grip.who && war.up(grip.who) ? grip.who : null);
+    if (boxed()) { closed(); select(within(box())); last = null; } else choose(grip.x - camera.x, grip.y - camera.y, grip.who && war.up(grip.who) ? grip.who : null);
     grip = null;
   }
   function pan(dt, pad) {                            // the directions move the view
@@ -283,6 +310,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       const { what, unit, by } = it;
       if (what === 'spot') { spotted.push({ who: unit, t: 0 }); Sound.tone(500, 1500, 0.1, 0.07); Sound.tone(1500, 1500, 0.22, 0.05); continue; }
       if (what === 'scan') { scanning.push({ who: unit, step: 0, t: 0 }); remark(scanning[scanning.length - 1]); continue; }
+      if (what === 'open' || what === 'found' || what === 'built' || what === 'trained' || what === 'moved in' || what === 'load' || what === 'unload') { baseNews(it); continue; }
       const { x, y } = unit;
       const thrown = kinds[(by || unit).kind].throws;
       if (what === 'slam') {
@@ -312,6 +340,17 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     }
   }
 
+  function baseNews({ what, unit, x, y }) {
+    const dust = (x, y, many, wide, colors) => { for (let i = 0; i < many; i++) { const a = i / many * Math.PI * 2; bits.push({ x: x + Math.cos(a) * wide * 0.5, y: y + Math.sin(a) * wide * 0.25, dx: Math.cos(a) * wide, dy: Math.sin(a) * wide * 0.5 - 24, t: 0, c: colors[i % colors.length] }); } };
+    if (what === 'open') [330, 440, 550].forEach((n, i) => Sound.tone(n, n, 0.1 + i * 0.12, 0.05));
+    if (what === 'found') { Sound.tone(330, 495, 0.16, 0.05); Sound.tone(660, 660, 0.3, 0.03); for (const who of war.group(unit)) marks.push({ who, t: 0, color: GREEN }); }
+    if (what === 'built') { Sound.tone(220, 440, 0.3, 0.08); Sound.tone(660, 880, 0.4, 0.04); dust(x, y - 20, 24, 70, ['#c8a878', '#f4ecd8', '#8a6a44']); if (site && site.done && menuOf && site.x === x && site.y === y) pickSite(site); }
+    if (what === 'trained') { const clip = StartCrap.voices.next(unit.kind); marks.push({ who: unit, t: 0, color: GREEN }); if (near(unit) && !talking()) speak(clip); else Sound.tone(440, 660, 0.14, 0.05); }
+    if (what === 'moved in') { Sound.tone(520, 700, 0.09, 0.04); if (chosen.includes(unit)) chosen = chosen.filter(u => u !== unit); }
+    if (!unit || !near(unit)) return;
+    if (what === 'load') Sound.tone(190, 260, 0.1, 0.04); if (what === 'unload') { Sound.tone(150, 80, 0.12, 0.06); dust(unit.x + Math.cos(unit.angle) * 12, unit.y + Math.sin(unit.angle) * 7, 6, 30, ['#b07c44', '#e0b070']); }
+  }
+
   // ---- drawing ----
   const oval = (g, c, x, y, rx, ry) => { g.fillStyle = c; for (let i = 0, n = Math.ceil(rx * 5); i < n; i++) { const a = i / n * Math.PI * 2; g.fillRect(Math.round(x + Math.cos(a) * rx), Math.round(y + Math.sin(a) * ry), 1, 1); } };
   function picture(u) {
@@ -330,16 +369,30 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const lying = u => u.act === 'fall' ? clamp(4.5 - u.t, 0, 1) : 1;         // they lie there a bit, and then they've gone home
   function people(g) {
     const list = war.units.filter(lying);
-    return [...list.map(u => ({ y: kinds[u.kind].flies && (war.up(u) && u.act !== 'stun' || map.wall(u.x, u.y)) ? 1e6 + u.y : u.y, draw(g) { const all = g.globalAlpha; g.globalAlpha = all * lying(u); stamp(g, picture(u), u.x + (u.flash || u.held && u.t % 0.9 < 0.3 && u.t * 20 % 2 < 1 ? 1 : 0), u.y); g.globalAlpha = all; if (u.act === 'fall') for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; if (lying(u) === 1) r(g, GOLD, u.x + Math.cos(a) * 8, u.y - 12 + Math.sin(a) * 3, 2, 2); } } })),
+    return [...list.map(u => ({ y: kinds[u.kind].flies && (war.up(u) && u.act !== 'stun' || map.wall(u.x, u.y)) ? 1e6 + u.y : u.y, draw(g) { const all = g.globalAlpha; g.globalAlpha = all * lying(u); if (u.load && Math.sin(u.angle) < -0.1) crate(g, u); stamp(g, picture(u), u.x + (u.flash || u.held && u.t % 0.9 < 0.3 && u.t * 20 % 2 < 1 ? 1 : 0), u.y); if (u.load && Math.sin(u.angle) >= -0.1) crate(g, u); g.globalAlpha = all; if (u.act === 'fall') for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; if (lying(u) === 1) r(g, GOLD, u.x + Math.cos(a) * 8, u.y - 12 + Math.sin(a) * 3, 2, 2); } } })),
       ...gate(), ...war.traps.filter(it => it.shut).map(it => ({ y: it.y + 4, draw(g) { stamp(g, 'trap-shut' + (it.t < 0.12 ? 0 : 1), it.x, it.y + 3); } })),
       ...war.balls.map(b => { const thrown = kinds[b.from.kind].throws, k = Math.min(1, b.t / b.lasts), x = b.x + (b.to.x - b.x) * k, y = b.y + (b.to.y - b.y) * k, z = b.z + ((thrown === 'package' ? 6 : 9) - b.z) * k + Math.sin(k * Math.PI) * b.lasts * (ARC[thrown]), way = (Math.round(Math.atan2((b.to.y - b.y) / 0.6, b.to.x - b.x) / (Math.PI * 2) * 16) + 16) % 16; return { y: y + 2, draw(g) { r(g, 'rgba(0,0,0,.4)', x - 2 + z * 0.4, y + z * 0.1, 4, 2); stamp(g, thrown + '-' + Math.floor(time * 24) % 4 + '-' + way, x, y - z * 0.8); } }; })];
+  }
+  const crate = (g, u) => { const way = Math.round(u.angle / (Math.PI * 2) * 16) / 16 * Math.PI * 2; stamp(g, 'vintage', u.x + Math.cos(way) * 17, u.y + Math.sin(way) * 9 - 2); };      // what it's carrying, on its forks
+  function edge(g, b, color) { const f = map.foot(b.thing, 2); f.forEach((p, i) => bolt(g, color, 1, p, f[(i + 1) % f.length])); }
+  function plan(g) {                               // the grid, where it would go
+    const { squares, ok } = base().fits(placing, arrow.x + camera.x, arrow.y + camera.y), all = g.globalAlpha;
+    for (const s of squares) { g.globalAlpha = 0.34; g.fillStyle = s.ok ? GREEN : RED; g.beginPath(); s.corners.forEach(([x, y]) => g.lineTo(x, y)); g.fill(); g.globalAlpha = 0.9; s.corners.forEach((p, i) => bolt(g, s.ok ? GREEN : RED, 1, p, s.corners[(i + 1) % 4])); }
+    g.globalAlpha = ok ? 0.6 : 0.25; const { x, y } = base().fits(placing, arrow.x + camera.x, arrow.y + camera.y); stamp(g, placing, x, y); g.globalAlpha = all;
+  }
+  function works(g) {                              // how far along everything is
+    for (const b of base().buildings) {
+      const { size, cost, high } = BUILDS[b.kind], y = b.y - size * StartCrap.GRID / 2 - (b.done ? high : 6) - 10, job = b.jobs[0]; if (b.done && !job) continue;
+      const k = b.done ? Math.max(0, ...b.jobs.map(job => job.t / TRAINS[job.kind].lasts)) : b.got / cost; r(g, '#000000', b.x - 16, y, 32, 5); r(g, '#3a3420', b.x - 15, y + 1, 30, 3); r(g, GOLD, b.x - 15, y + 1, Math.round(30 * Math.min(1, k)), 3);
+    }
   }
   function world(g) {
     const cx = Math.round(camera.x), cy = Math.min(map.H - VIEW, Math.round(camera.y) + (shake > 0 && !calm.matches ? Math.floor(time * 30) % 2 * 2 : 0)), list = people(g);
     map.draw(g, cx, cy, W, page === 'title' || page === 'menu' ? H : VIEW, list, g => {
       if (page !== 'title' && page !== 'menu') lights(g);
       for (const m of marks) { const x = m.who ? m.who.x : m.x, y = m.who ? m.who.y : m.y, k = m.who ? 11 + Math.sin(m.t * 25) * 2 : 9 * (1 - m.t / 0.6) + 2; oval(g, m.color, x, y, k, k * 0.5); }
-      const under = page === 'play' && (boxed() ? null : at(arrow.x, arrow.y)), more = boxed() ? within(box()) : under && !chosen.includes(under) && ours(under) && (!chosen.length || !war.friends(under, chosen[0])) ? war.group(under) : [];
+      const under = page === 'play' && (boxed() || placing ? null : at(arrow.x, arrow.y)), more = boxed() ? within(box()) : under && !chosen.includes(under) && ours(under) && (!chosen.length || !war.friends(under, chosen[0])) ? war.group(under) : [];
+      if (base() && page === 'play') { if (site) edge(g, site, GREEN); else if (!under && !boxed() && !placing) { const b = siteAt(arrow.x, arrow.y); if (b) edge(g, b, '#2a8a3c'); } }
       for (const u of more) if (!chosen.includes(u)) { const k = looks[u.kind].ring - 1; oval(g, '#2a8a3c', u.x, u.y, k, k * 0.52); }      // whoever SELECT would pick
       for (const u of chosen) { const k = looks[u.kind].ring; oval(g, '#0c3014', u.x, u.y + 1, k, k * 0.55); oval(g, GREEN, u.x, u.y, k, k * 0.55); }
       for (const it of war.traps) if (!it.shut) { stamp(g, '~trap-open', it.x, it.y); stamp(g, 'trap-open', it.x, it.y); }
@@ -357,6 +410,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     for (const b of bits) { if (b.plus) { if (b.t > 0) { const y = b.y - b.t * 26; r(g, GREEN, b.x - 1, y, 3, 1); r(g, GREEN, b.x, y - 1, 1, 3); } } else if (b.claw) for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) r(g, b.t < 0.08 ? '#ffffff' : '#ffb0a0', b.x - 4 + i * 3 + j, b.y - 3 + j, 1, 1); else r(g, b.c, b.x + b.dx * b.t, b.y + b.dy * b.t + 110 * b.t * b.t, b.t < 0.2 ? 2 : 1, b.t < 0.2 ? 2 : 1); }
     for (const u of war.units) if (war.up(u) && (chosen.includes(u) || u.hp < kinds[u.kind].hp)) life(g, u, u.x - 9, u.y - looks[u.kind].top, 18, 3);
     if (page !== 'scene') for (const u of war.units) if (u.team && ours(u) && war.up(u)) { const all = war.group(u); if (all[0] === u && all.length > 1) count(g, all); }
+    if (base()) works(g); if (placing && page === 'play' && !pause) plan(g);
     for (const { who, t } of spotted) { const x = Math.round(who.x), y = Math.round(who.y - looks[who.kind].top - 12 - Math.sin(Math.min(1, t * 5) * Math.PI) * 5); r(g, '#0c1008', x - 3, y - 1, 6, 13); r(g, RED, x - 2, y, 4, 7); r(g, RED, x - 2, y + 8, 4, 3); }
     for (const { who, step } of scanning) if (near(who)) {
       const { text } = SCAN[step], w = Math.max(...text.map(s => Font.width(s))) + 9, h = text.length * 8 + 5, tip = Math.round(clamp(who.x, cx + 12, cx + W - 12)), x = clamp(tip - (w >> 1), cx + 3, cx + W - w - 3), y = Math.round(clamp(who.y - looks[who.kind].top - h - 5, cy + (saying ? 30 : 3), cy + VIEW - h - 6));
@@ -415,9 +469,14 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     r(g, '#0c0e10', 0, VIEW, W, PANEL); r(g, '#6a6e60', 0, VIEW, W, 1); r(g, '#33382f', 0, VIEW + 1, W, 2);
     const x = W - 48, y = VIEW + 3, kx = 48 / map.W, ky = 31 / map.H; if (!chart) chart = map.small(48, 31);
     g.drawImage(chart, x, y); r(g, '#33382f', x - 2, y, 2, 31);
-    for (const u of war.units) if (war.up(u) && u.x > 0 && u.y > 0 && u.x < map.W && u.y < map.H) r(g, chosen.includes(u) ? '#ffffff' : SIDES[kinds[u.kind].side], x + u.x * kx - 1, y + u.y * ky - 1, 2, 2);
+    for (const u of war.units) if (war.up(u) && u.x > 0 && u.y > 0 && u.x < map.W && u.y < map.H) r(g, u.hides ? (time % 1 < 0.5 ? GOLD : '#8a6a20') : chosen.includes(u) ? '#ffffff' : SIDES[kinds[u.kind].side], x + u.x * kx - 1, y + u.y * ky - 1, 2, 2);
+    if (base()) { for (const b of base().buildings) r(g, b.done ? '#f4ecd8' : GOLD, x + b.x * kx - 2, y + b.y * ky - 3, 4, 3); stores(g); }
     const a = x + Math.round(camera.x * kx), b = y + Math.round(camera.y * ky), w = Math.round(W * kx), h = Math.round(VIEW * ky); r(g, '#f4f1e4', a, b, w, 1); r(g, '#f4f1e4', a, b + h - 1, w, 1); r(g, '#f4f1e4', a, b, 1, h); r(g, '#f4f1e4', a + w - 1, b, 1, h);
     if (page === 'over') return;
+    if (told && told.t < 2.4) { Font.draw(g, told.text, 8, VIEW + 14, GOLD); return; }
+    if (placing) { [BUILDS[placing].name + ', ' + BUILDS[placing].cost + ' VINTAGE.', Input.touch ? 'TAP WHERE IT SHOULD GO.' : 'SELECT PUTS IT THERE.', Input.touch ? 'TAP HERE TO CANCEL.' : 'GO CANCELS.'].forEach((s, i) => Font.draw(g, s, 8, VIEW + 6 + i * 9, i ? '#c8ccb8' : '#ffffff')); return; }
+    if (site || menuOf) { sitePanel(g); return; }
+    if (!chosen.length && base() && mission().goal && time % 12 < 6) { ['WHAT WE NEED:', ...mission().goal(war)].forEach((s, i) => Font.draw(g, s, 8, VIEW + 6 + i * 9, i ? '#ffffff' : GOLD)); return; }
     if (!chosen.length) { [Input.touch ? 'TAP SOMEONE TO PICK THEM.' : 'SELECT PICKS SOMEONE.', 'HOLD SELECT TO DRAG A BOX.', 'HOLD GO TO LOOK AROUND.', 'BOTH AT ONCE TO PAUSE.'].forEach((s, i) => Font.draw(g, s, 8, VIEW + 5 + i * 7, '#c8ccb8')); return; }
     const some = [...new Set(chosen.map(u => u.kind))];
     if (chosen.length > 1) {                         // a face for each kind, how many of them, and how they're all doing
@@ -426,12 +485,26 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
         if (all.length > 1) { for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) Font.draw(g, n, x + 29 + i, VIEW + 5 + j, '#0c1008', 1, 1); Font.draw(g, n, x + 29, VIEW + 5, '#ffffff', 1, 1); }
         life(g, { kind, hp: all.reduce((n, u) => n + u.hp, 0) / all.length }, x + 1, VIEW + 29, 29, 4);
       });
-      if (some.length < 3 && (mission() || {}).again) (Input.touch ? ['TAP TO SEND THEM THERE.', 'TAP AN ENEMY TO ATTACK.', 'TAP ONE FOR ONLY THEM.'] : ['GO SENDS THEM THERE.', 'GO ON AN ENEMY ATTACKS.', 'SELECT PICKS ONLY ONE.', 'BOTH AT ONCE TO PAUSE.']).forEach((s, i) => Font.draw(g, s, 5 + some.length * 34, VIEW + 5 + i * 7, '#c8ccb8'));      // it's their first time
+      if (some.length < 3 && (mission() || {}).again && !base()) (Input.touch ? ['TAP TO SEND THEM THERE.', 'TAP AN ENEMY TO ATTACK.', 'TAP ONE FOR ONLY THEM.'] : ['GO SENDS THEM THERE.', 'GO ON AN ENEMY ATTACKS.', 'SELECT PICKS ONLY ONE.', 'BOTH AT ONCE TO PAUSE.']).forEach((s, i) => Font.draw(g, s, 5 + some.length * 34, VIEW + 5 + i * 7, '#c8ccb8'));      // it's their first time
       return;
     }
     const [one] = chosen, k = kinds[one.kind]; face(g, body(one), 1);
     Font.draw(g, k.name, 40, VIEW + 7, '#ffffff'); Font.draw(g, one.hp + '/' + k.hp, 40, VIEW + 15, GREEN); life(g, one, 70, VIEW + 16, 40, 4);
-    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
+    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : base() && base().open && one.kind === 'forklift' && !one.path.length ? (Input.touch ? 'TAP AGAIN TO BUILD' : 'SELECT AGAIN TO BUILD') : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
+  }
+  // How much vintage is left, once anyone's been to the museum, and how many of them there's room for
+  function stores(g) {
+    const x = W - 82, y = VIEW + 3; r(g, '#33382f', x - 3, y, 2, 31); if (!base().open) return;
+    r(g, '#b07c44', x, y + 3, 7, 6); r(g, '#d8a058', x, y + 3, 7, 1); r(g, '#4c3420', x + 3, y + 4, 1, 5); Font.draw(g, '' + base().vintage, x + 10, y + 4, base().vintage ? '#ffffff' : RED);
+    r(g, SIDES.human, x + 2, y + 16, 3, 3); r(g, SIDES.human, x, y + 20, 7, 3); Font.draw(g, base().used() + '/' + base().limit(), x + 10, y + 17, base().used() >= base().limit() ? GOLD : '#ffffff');
+  }
+  function sitePanel(g) {
+    if (site) {
+      const { name, cost, holds } = BUILDS[site.kind], f = frames[site.kind], k = Math.min(31 / f[3], 31 / f[4]); r(g, '#26341c', 1, VIEW + 3, 31, 31); g.save(); g.translate(1 + (31 - f[3] * k) / 2, VIEW + 3 + (31 - f[4] * k) / 2); g.scale(k, k); g.imageSmoothingEnabled = true; stamp(g, site.kind, f[5], f[6]); g.restore(); r(g, '#33382f', 32, VIEW + 3, 2, 31);
+      Font.draw(g, name, 38, VIEW + 7, '#ffffff'); const job = site.jobs[0], lines = !site.done ? [site.got + '/' + cost, 'VINTAGE'] : site === base().home && !base().open ? ['NOBODY\'S BEEN HERE YET.'] : holds ? [site.inside + '/' + holds + ' REBELS', Input.touch ? 'PICK REBELS, THEN TAP A TENT.' : 'GO SENDS REBELS IN.'] : job ? [job.got < TRAINS[job.kind].cost ? 'NEEDS VINTAGE' : 'TRAINING', site.jobs.length + ' IN LINE'] : ['READY'];
+      lines.forEach((s, i) => Font.draw(g, s, 38, VIEW + 16 + i * 9, i ? '#8a9080' : GREEN));
+    } else { face(g, 'forklift', 1); Font.draw(g, 'PUT UP A', 38, VIEW + 7, '#ffffff'); }
+    if (menuOf) menuOf.rows.forEach(({ text, cost }, i) => { const y = VIEW + 4 + i * 10, on = menuOf.spot === i, can = !cost || base().spare() >= cost; if (on) r(g, '#33503a', 100, y, 69, 9); Font.draw(g, text, 102, y + 2, !can ? '#6a7064' : on ? '#ffffff' : '#c8ccb8'); if (cost) Font.draw(g, '' + cost, 168, y + 2, can ? GOLD : '#6a7064', 1, 1); });
   }
   function caption(g) {
     const { text, t } = saying, k = Math.min(1, t * 6, (6.5 - t) * 4), h = 7 + text.length * 9, y = Math.round(-h + k * (h + 3)); r(g, 'rgba(8,10,12,.82)', 4, y, W - 8, h); r(g, SIDES[mine], 4, y + h, W - 8, 1);
@@ -439,8 +512,8 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   }
   function pointer(g) {
     const { x, y } = arrow, who = at(x, y);
-    if (who && !boxed()) {
-      const c = !ours(who) || chosen.length && !war.friends(who, chosen[0]) ? RED : GREEN, u = Math.round(who.x - camera.x), v = Math.round(who.y - camera.y - looks[who.kind].middle), s = 11 + (looks[who.kind].wide || 0) + Math.round(Math.sin(time * 9));
+    if (who && !boxed() && !placing) {
+      const c = who.hides ? GOLD : !ours(who) || chosen.length && !war.friends(who, chosen[0]) ? RED : GREEN, u = Math.round(who.x - camera.x), v = Math.round(who.y - camera.y - looks[who.kind].middle), s = 11 + (looks[who.kind].wide || 0) + Math.round(Math.sin(time * 9));
       for (const i of [-1, 1]) for (const j of [-1, 1]) { r(g, c, i < 0 ? u - s : u + s - 4, v + j * s, 5, 1); r(g, c, u + i * s, j < 0 ? v - s : v + s - 4, 1, 5); }
     }
     const X = Math.round(x), Y = Math.round(y);
@@ -458,11 +531,13 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (page === 'play' && pad.action && pad.fire && (pad.hit.action || pad.hit.fire)) { pause = { spot: 0 }; grip = null; going = null; Sound.tone(300, 200, 0.1, 0.04); return; }
       for (const m of marks) m.t += dt; marks = marks.filter(m => m.t < 0.6); for (const b of beams) b.t += dt; beams = beams.filter(b => b.t < 0.2); for (const b of bits) b.t += dt; bits = bits.filter(b => b.t < (b.claw ? 0.16 : 0.5));
       for (const s of spotted) s.t += dt; spotted = spotted.filter(s => s.t < 1.2 && war.up(s.who));
-      if (page === 'play') hold(dt, pad); steer(dt, pad); scans(dt); hear(war.update(dt));
+      if (told) told.t += dt; if (site && !base().buildings.includes(site)) closed(); const busy = page === 'play' && (menuOf || placing);
+      if (busy) { if (menuOf) menuKeys(pad); else if (pad.hit.fire) { placing = null; Sound.tone(300, 200, 0.06, 0.03); } else if (pad.hit.action) putDown(); }
+      if (page === 'play' && !busy) hold(dt, pad); if (!menuOf) steer(dt, pad); scans(dt); hear(war.update(dt));
       if (page === 'over') { grip = null; if (pad.hit.action && since > 1) after(); return; }
-      if (pad.hit.fire) going = { x: arrow.x, y: arrow.y, t: 0 };
+      if (pad.hit.fire && !busy) { site = null; going = { x: arrow.x, y: arrow.y, t: 0 }; }
       if (going && ((going.t += dt) > 0.07 || !pad.fire)) { const { x, y } = going; going = null; send(x, y); }
-      follow(dt); const left = war.left(), lost = mine && !left.includes(mine);      // a campaign's also over when your own side is gone, whoever's still there
+      follow(dt); const left = war.left(), lost = mine && !left.includes(mine) || !won && !!(mission() || {}).lost && mission().lost(war);      // a campaign's also over when your own side is gone, whoever's still there
       if (left.length < 2 && !(mission() || {}).won || lost || won) { if (lost) crowd.loss(0.6); else crowd.victory(0.6); if (mine) { fresh = fresh || !played()[mine]; if (!played()[mine]) Save.write('start-crap', { ...played(), [mine]: true }); reward(mine, 20); } saying = null; turn('over'); }
     },
     point(x, y) {                                  // the mouse: the arrow jumps there. on the little map, so do you
@@ -470,7 +545,9 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (page === 'card') return true;
       if (page !== 'play') return true;
       if (pause) { const i = rowAt(x, y); if (i < 0) return false; pause.spot = i; return true; }
+      if (menuRow(x, y) >= 0) { menuOf.spot = menuRow(x, y); return true; }
       if (y >= VIEW) { if (x >= W - 48) look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); return false; }
+      if (menuOf) { menuOf = null; site = null; }      // never mind the menu
       arrow = { x, y }; return true;
     },
     drag(x, y) { if (page === 'play' && grip && !pause) arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) }; },      // the mouse, with SELECT's button held
@@ -482,8 +559,10 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (page === 'scene') { hurry(); return; }
       if (page === 'over') { if (since > 1) after(); return; }
       if (pause) { const i = rowAt(x, y); if (i >= 0) choice(i); return; }
-      if (y >= VIEW) { if (x >= W - 48) look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); return; }
-      arrow = { x, y }; const u = at(x, y);
+      if (menuRow(x, y) >= 0) { menuOf.spot = menuRow(x, y); menuOf.rows[menuOf.spot].go(); return; }
+      if (y >= VIEW) { if (x >= W - 48) look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); else if (placing) placing = null; return; }
+      if (menuOf) closed(); arrow = { x, y }; if (placing) { putDown(); return; }
+      const u = at(x, y), b = !u && siteAt(x, y); if (b && !chosen.some(u => u.kind === 'rebel') || u && base() && base().open && u.kind === 'forklift' && chosen.length === 1 && u === chosen[0]) { choose(x, y); return; }
       if (!chosen.length || again(x, y)) choose(x, y); else if (chosen.length === 1 && u === chosen[0]) chosen = []; else if (chosen.includes(u)) choose(x, y); else send(x, y);
     },
     draw(g) {
@@ -494,9 +573,9 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (page === 'scene') { sceneDraw(g); return; }
       if (saying) caption(g); panel(g);
       if (pause) pauseDraw(g); else if (page === 'play') pointer(g);
-      if (page === 'over' && since > 0.8) { const [side] = war.left(); shout(g, won ? 'THEY GOT OUT' : mine && side !== mine && !war.left().includes(mine) ? mine.toUpperCase() + 'S LOSE' : side ? side.toUpperCase() + 'S WIN' : 'NOBODY WINS', 60, '#ffb040', 3); if (time % 1 < 0.7) shout(g, (mission() || {}).again && !won ? Input.touch ? 'TAP TO TRY AGAIN' : 'SELECT TRIES AGAIN' : Input.touch ? 'TAP TO GO ON' : 'PRESS SELECT', 150, '#ffffff', 1); }
+      if (page === 'over' && since > 0.8) { const [side] = war.left(); shout(g, won ? mission().cheer || 'THEY GOT OUT' : (mission() || {}).fail && war.left().includes(mine) ? mission().fail : mine && side !== mine && !war.left().includes(mine) ? mine.toUpperCase() + 'S LOSE' : side ? side.toUpperCase() + 'S WIN' : 'NOBODY WINS', 60, '#ffb040', 3); if (time % 1 < 0.7) shout(g, (mission() || {}).again && !won ? Input.touch ? 'TAP TO TRY AGAIN' : 'SELECT TRIES AGAIN' : Input.touch ? 'TAP TO GO ON' : 'PRESS SELECT', 150, '#ffffff', 1); }
     },
     playing: () => page !== 'title',
-    state: () => ({ page, card, pause, mine, spot, show, war, chosen, arrow, camera, level, later, saying, won, act }),                      // for testing
+    state: () => ({ site, menuOf, placing, told, pickSite, page, card, pause, mine, spot, show, war, chosen, arrow, camera, level, later, saying, won, act }),                      // for testing
   };
 };

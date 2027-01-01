@@ -1,0 +1,60 @@
+'use strict';
+// Start Crap: the second human level. Out of the city and into the wild, to find the rebels and set up a base.
+// The road comes up from the city, in the lower left, and runs on up and to the right. A dirt one turns off it, up to an old air museum.
+// For now it's over when the base is ready. The waves of robots aren't here yet.
+(() => {
+  const { map } = StartCrap, W = 1280, H = 960, things = [], rnd = map.luck(23);
+  const ROAD = 880, road = (x, y) => Math.abs(y + x / 2 - ROAD) / 1.118, MUSEUM = [288, 264];      // the road runs 2 across for 1 up, and the dirt one 2 across for 1 down
+  const track = (x, y) => (y + x / 2 > ROAD || y < 262 ? 999 : Math.abs(y - x / 2 - 130 + Math.sin(x * 0.021) * 9) / 1.118);
+  const CAMPS = [[1170, 96], [1156, 850]], START = [92, 800];
+  const put = (id, x, y) => things.push({ id, x: Math.round(x), y: Math.round(y) });
+  put('museum', ...MUSEUM); put('town-cara-1', 150, 268); put('town-carb-2', 214, 318); put('town-carc-1', 404, 262); put('town-carb-1', 436, 296);
+  // Woods and meadows. It's the same luck every time, and it stays clear of the roads, the museum, and wherever somebody's hiding
+  const wave = [0, 1, 2, 3, 4, 5].map(() => [rnd() * 0.012 + 0.004, rnd() * 0.02 - 0.01, rnd() * 6.3]), woods = (x, y) => wave.reduce((n, [a, b, c]) => n + Math.sin(x * a + y * b * 1.7 + c), 0) / 3;
+  const ground = (x, y, [a, b]) => Math.hypot(x - a, (y - b) * 1.6);
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * (W + 20) - 10, y = rnd() * (H + 30), kind = rnd(), deep = woods(x, y), edge = Math.min(x, y, W - x, H + 14 - y), tree = kind < 0.5;
+    if (road(x, y) < (tree ? 50 : 36) || track(x, y) < (tree ? 34 : 22) || ground(x, y, [MUSEUM[0], MUSEUM[1] - 36]) < (tree ? 255 : kind < 0.76 ? 225 : 150) || CAMPS.some(c => ground(x, y, c) < (tree ? 92 : 64)) || ground(x, y, START) < 90) continue;
+    if (edge > 40 && rnd() > 0.2 + deep * 0.9) continue;
+    if (things.some(t => Math.hypot(t.x - x, (t.y - y) * 1.5) < (tree ? /tree/.test(t.id) ? 38 : 16 : 16))) continue;
+    put(tree ? 'tree' + (1 + Math.floor(rnd() * 3)) : kind < 0.76 ? 'bush' + (1 + Math.floor(rnd() * 3)) : 'fern' + (1 + Math.floor(rnd() * 2)), x, y);
+  }
+  function paint(g) {
+    const luck = map.luck(9), grit = new Float32Array(4096).map(() => luck()), T = 32; for (let j = 0; j < H / T; j++) for (let i = 0; i < W / T; i++) map.stamp(g, 'ground-1111-' + Math.floor(luck() * 4), i * T, j * T);
+    const img = g.getImageData(0, 0, W, H), d = img.data, set = (o, [a, b, c], k) => { d[o] = a * k; d[o + 1] = b * k; d[o + 2] = c * k; }, mod = (n, m) => ((n % m) + m) % m;
+    for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o += 4) {
+      const n = grit[(x * 7 + y * 131 + (x * y >> 3)) & 4095], k = n < 0.1 ? 0.9 : n > 0.93 ? 1.08 : 1, r = road(x, y) + (grit[(x >> 2) * 13 + (y >> 2) * 57 & 4095] - 0.5) * 5, t = track(x, y) + (grit[(x >> 1) * 29 + (y >> 1) * 71 & 4095] - 0.5) * 7;
+      if (r < 24) { const mid = Math.abs(y + x / 2 - ROAD) < 1, u = mod(x, 30); set(o, mid && u < 17 ? [224, 192, 80] : [86, 88, 96], k); }      // the same road as the other end of the bridge
+      else if (r < 28) set(o, [168, 156, 124], k);
+      else if (t < 15) { const rut = Math.abs(t - 7) < 2.4; set(o, rut ? [112, 86, 56] : [140, 112, 74], k); }
+      else if (t < 18) set(o, [96, 80, 48], k);
+      else { const light = 1.16 - Math.max(-0.5, Math.min(0.7, woods(x, y))) * 0.42; d[o] = Math.min(255, d[o] * light * 1.05); d[o + 1] = Math.min(255, d[o + 1] * light); d[o + 2] *= light; }
+    }
+    g.putImageData(img, 0, 0);
+  }
+  map.add('wild', { W, H, things, paint });
+
+  const [x, y] = START, camp = ([x, y], n) => [[0, 0], [-20, 9], [18, 11], [-26, -11], [24, -9], [2, 21]].map(([i, j], k) => ['rebel', x + i, y + j, [2.6, 0.2, 2.9, 0.8, 2.2, -1.4][k], { hides: n }]);
+  const units = (war, kind) => war.units.filter(u => u.kind === kind && war.up(u) && !u.hides).length, housed = war => war.base.buildings.reduce((n, b) => n + b.inside, 0), has = (war, kind, done) => war.base.buildings.some(b => b.kind === kind && (b.done || !done));
+  const ARMY = 8, REBELS = 12;
+  // Is there too little vintage left to finish, even if everything that isn't done yet were called off?
+  const short = war => {
+    const { base } = war, { tent, stadium } = StartCrap.BUILDS, tents = base.buildings.filter(b => b.kind === 'tent' && b.done).length * tent.holds, back = base.buildings.reduce((n, b) => n + (b.done ? 0 : StartCrap.BUILDS[b.kind].cost), 0), coming = base.buildings.reduce((n, b) => n + b.jobs.filter(job => job.kind === 'quarterback').length, 0);
+    return Math.max(0, Math.ceil((REBELS - tents) / tent.holds)) * tent.cost + (has(war, 'stadium', true) ? 0 : stadium.cost) + Math.max(0, ARMY - units(war, 'quarterback') - coming) * StartCrap.TRAINS.quarterback.cost > base.spare() + back;
+  };
+  StartCrap.missions.base = {
+    map: 'wild', mine: 'human', look: [x + 40, y - 30], again: true,
+    start: [['quarterback', x + 16, y - 8, -0.5], ['quarterback', x - 14, y - 10, -0.5], ['forklift', x - 2, y + 10, -0.5], ...camp(CAMPS[0], 1), ...camp(CAMPS[1], 2)],
+    level: { together: 'human', base: { museum: MUSEUM, vintage: 250, room: 4 } },
+    won: war => housed(war) >= REBELS && units(war, 'quarterback') >= ARMY, lost: short, cheer: 'THE BASE IS READY', fail: 'OUT OF VINTAGE',
+    goal: war => (!war.base.open ? ['FIND A PLACE FOR A BASE.'] : ['REBELS IN TENTS: ' + housed(war) + '/' + REBELS, 'QUARTERBACKS: ' + units(war, 'quarterback') + '/' + ARMY]),
+    says: [
+      { when: () => true, text: ['WE NEED A PLACE THE ROBOTS WON\'T LOOK.', 'TRY THE DIRT ROAD, UP AND TO THE LEFT.'] },
+      { when: war => war.base.open, text: ['AN AIR MUSEUM. IT\'S ALL FROM BEFORE 1930.', 'PICK IT TO SEE WHAT WE CAN BUILD.'] },
+      { when: war => war.base.buildings.length > 1, text: ['FORKLIFTS BRING THE VINTAGE OVER,', '5 AT A TIME. MORE OF THEM IS FASTER.'] },
+      { when: war => war.units.some(u => u.kind === 'rebel' && !u.hides), text: ['"ARE THOSE SHOULDER PADS?"', 'FIND THE REBELS A TENT, AND SEND THEM IN.'] },
+      { when: war => has(war, 'tent', true), text: ['THERE ARE REBELS HIDING IN THE WOODS,', 'IN BOTH CORNERS ON THE RIGHT.'] },
+      { when: war => has(war, 'stadium', true), text: ['A STADIUM! PICK IT TO TRAIN QUARTERBACKS.', 'REBELS IN TENTS MAKE ROOM FOR MORE.'] },
+    ],
+  };
+})();
