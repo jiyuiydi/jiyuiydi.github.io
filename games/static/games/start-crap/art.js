@@ -3,7 +3,7 @@
 // The game itself is in the parts, and loads when it's first played (see cabinet.js). They all put what they make in StartCrap.
 const StartCrap = {};
 Games['start-crap'] = {
-  title: 'START CRAP', real: 'StarCraft', buttons: { fire: 'GO', action: 'SELECT' },
+  title: 'START CRAP', real: 'StarCraft', buttons: { fire: 'GO', action: 'SELECT', both: 'MENU' },
   genre: 'STRATEGY',      // PC rooms and stadiums full of people, for years. the sequel in 2010 was big too, but not for as long
   popularity: [[1995, 0.3], [1997, 1], [1998, 12], [1999, 20], [2004, 16], [2009, 6], [2010, 10], [2013, 5], [2017, 3.5], [2030, 2]],
   parts: ['sprites.js', 'sprites-town.js', 'sprites-rebel.js', 'sprites-cards.js', 'sprites-base.js', 'map.js', 'war.js', 'town.js', 'base.js', 'raid.js', 'wild.js', 'recordings.js', 'voices.js', 'start-crap.js'], space: StartCrap, ready: () => StartCrap.map.ready,

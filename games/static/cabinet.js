@@ -3,7 +3,7 @@
 //
 // Every mini game waits to be loaded until someone plays it. Only its art.js is in index.html, with what the arcade needs to know:
 //   Games['its-name'] = {
-//     title, buttons: { fire, action },   the words on the panel
+//     title, buttons: { fire, action, both },   the words on the panel. both: optional, what pressing the two at once is for
 //     real,                               the title of the real game it's thinking of, from real-games.js
 //     genre, popularity,                  one of the genres in popularity.js, and how popular it is over the years, see there too
 //     parts: ['rules.js', ...],           the rest of its scripts, in order, from games/its-name/. the last one sets Games['its-name'].start
@@ -20,6 +20,8 @@
 //   point    optional, the mouse was clicked there. left is then the action button, and right is fire. false: that click was nothing to press for
 //   drag     optional, the mouse moved there with a button down. the third thing it gets is which one: 'action' or 'fire'
 //   slide    optional, the mouse moved there after a click that was nothing to press for, with the button still down. or a finger did, after a tap
+//   pan      optional, 2 fingers on the screen moved this far. it's called with 0, 0 when the second one comes down, which isn't a tap
+//   lift     optional, a finger that was on the screen let go
 //   hover    optional, the mouse moved there without it. never for a finger
 // It can also have art, for its cabinet in the room (machine.js), in art.desk for a desk with a PC (desk.js), and in art.closeup for here:
 //   { edge, ink, sign(g, x, y, w, h), bezel(g, x, y, w, h), panel(g, x, y, w, h) }   ink is for words on the panel
@@ -165,6 +167,7 @@ const Cabinet = (() => {
     if (it.tension) crowd.tension(it.tension);              // everyone back, it's still on
     function leave() { if (it.slot && !it.slot.paid) it.slot = null; if (it.due > 0) { it.due = 0; Pixels.land(); } crowd.tension(0); Sound.tone(300, 120, 0.12, 0.04); Engine.pop(); left(it.won.splice(0)); }
 
+    const onScreen = () => [...touches.values()].filter(t => t.kind === 'screen').length;      // how many fingers
     function readPad() {
       let x = 0, y = 0, action = false, fire = false;
       const key = n => Input.held(n) || Input.hit(n);
@@ -211,6 +214,17 @@ const Cabinet = (() => {
       Quarters.coin(g, x + 13, y + 7); Font.draw(g, '' + Quarters.count(), x + 23, y + 8, none ? '#ff7a6a' : '#f4f1e4');
     }
 
+    // A faint line joining the two buttons, like on a diagram, with what they do together. Without room for it below them, it runs between their words
+    function joined(r, g, s, words, color) {
+      const worded = !Input.touch && s.panel >= 64, under = worded ? 12 : 2, { fire, action } = s, half = Math.ceil(Font.width(words.both) / 2) + 3;
+      let a = fire.x, b = action.x, y = fire.y + s.r + under + 2; const row = y + 3 > s.H;
+      if (row) { y = fire.y + s.r + 6; a += Math.ceil(Font.width(words.fire) / 2) + 3; if (action.y === fire.y) b -= Math.ceil(Font.width(words.action) / 2) + 3; }
+      const mid = Math.round((a + b) / 2), from = action.y + s.r + under;
+      g.globalAlpha = 0.45; r(color, a, y, mid - half - a, 1); r(color, mid + half, y, b - mid - half + 1, 1);
+      if (!row) r(color, a, y - 2, 1, 2); if (from < y) r(color, b, from, 1, y - from);
+      g.globalAlpha = 0.75; Font.draw(g, words.both, mid, y - 2, color, 1, 0.5); g.globalAlpha = 1;
+    }
+
     const scene = {
       pixel(w, h) { const k = Math.max(Math.min(w / (WIDE + BESIDE * 2), h / 280), Math.min(w / 272, h / (300 + OVER))); return Math.max(0.5, Math.floor(k * 4) / 4); },   // as big as fits, to a quarter pixel
       update(dt) {
@@ -231,10 +245,10 @@ const Cabinet = (() => {
         if (!s) return;
         const out = x >= s.close.x - 4 && y <= s.close.y + s.close.s + 4;
         if (buttons !== undefined && !(type === 'down' && out) && click(type, x, y, buttons)) return;
-        if (type === 'move') { const t = touches.get(id); if (t && t.kind === 'screen') { if (!it.slot && it.run.slide) it.run.slide(x - s.sx, y - s.sy); } else if (t) { t.x = x; t.y = y; } return; }
-        if (type === 'up') { touches.delete(id); return; }
+        if (type === 'move') { const t = touches.get(id); if (t && t.kind === 'screen' && !it.slot) { const n = onScreen(); if (n > 1 && it.run.pan) it.run.pan((x - t.x) / n, (y - t.y) / n); else if (it.run.slide) it.run.slide(x - s.sx, y - s.sy); } if (t) { t.x = x; t.y = y; } return; }
+        if (type === 'up') { const t = touches.get(id); touches.delete(id); if (t && t.kind === 'screen' && !it.slot && it.run.lift) it.run.lift(); return; }
         if (out) { leave(); return; }
-        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (it.slot) Slot.press(it.slot); else if (it.run.tap) { touches.set(id, { kind: 'screen' }); it.run.tap(x - s.sx, y - s.sy); } return; }
+        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (it.slot) Slot.press(it.slot); else if (it.run.tap) { touches.set(id, { kind: 'screen', x, y }); if (onScreen() > 1 && it.run.pan) it.run.pan(0, 0); else it.run.tap(x - s.sx, y - s.sy); } return; }
         if (y < s.sy) return;
         if (x > s.W / 2) { touches.set(id, { kind: Math.hypot(x - s.fire.x, y - s.fire.y) < Math.hypot(x - s.action.x, y - s.action.y) ? 'fire' : 'action' }); return; }
         const near = Math.hypot(x - s.stick.x, y - s.stick.y) < (art && art.steer ? 42 : 34);     // on the joystick it leans toward the finger. elsewhere it leans the way you drag
@@ -269,6 +283,7 @@ const Cabinet = (() => {
             if (Input.touch) Font.draw(g, word, x, y - up - 2, '#101018', 1, 0.5); else Font.draw(g, key, x + (big > 1 ? 1 : 0), y - up - (big > 1 ? 4 : 2), '#101018', big, 0.5);
             if (!Input.touch && s.panel >= 64) Font.draw(g, word, x, y + s.r + 4, art ? art.ink : '#b9b6c0', 1, 0.5);
           }
+          if ((game.buttons || {}).both) joined(r, g, s, game.buttons, art ? art.ink : '#b9b6c0');
         }
         g.restore();
         if (!free) purse(r, g);

@@ -55,7 +55,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const SCAN = [{ text: ['HALT! SCANNING FOR OBJECTS', 'FROM AFTER CUTOFF'], lasts: 3, voice: 'scan' }, { text: ['MOVE ALONG.'], lasts: 1.8, voice: 'along' }];      // together, as long as SCANNING in war.js. the first one's as long as STILL
   let scanning = [];                               // { who, step, t }
   let spotted = [];                                // drones that have just seen someone: { who, t }
-  let war = StartCrap.war(), page = 'title', time = 0, since = 0, chosen = [], arrow = { x: W / 2, y: VIEW / 2 }, fast = 0, camera = { x: 256, y: 200 }, marks = [], bits = [], beams = [], chart = null, shake = 0, last = null, sent = null, grip = null;      // chosen: everyone who's picked, and the first one does the talking. last: who was picked, when, and where, to notice a second press. sent: the same, for GO. grip: SELECT's being held: { x, y (where on the map it was pressed), who (was there), since }
+  let war = StartCrap.war(), page = 'title', time = 0, since = 0, chosen = [], arrow = { x: W / 2, y: VIEW / 2 }, fast = 0, camera = { x: 256, y: 200 }, marks = [], bits = [], beams = [], chart = null, shake = 0, last = null, sent = null, grip = null;      // chosen: everyone who's picked, and the first one does the talking. last: who was picked, when, and where, to notice a second press. sent: the same, for GO. grip: SELECT's being held: { x, y (where on the map it was pressed), who (was there), since, finger (a finger's drawing the box, not SELECT) }
   let hush = () => {}, quiet = 0, spoke = false; StartCrap.voices.warm();      // hush: stops whoever's talking. quiet: when they'll be done. spoke: the last thing said was that something else
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n)), turn = to => { page = to; since = 0; };
@@ -318,13 +318,32 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   function hold(dt, pad) {
     if (pad.hit.action) grip = { x: arrow.x + camera.x, y: arrow.y + camera.y, who: at(arrow.x, arrow.y), since: 0 };
     if (!grip) return;
-    if (pad.action) { grip.since += dt; return; }
+    if (pad.action || grip.finger) { grip.since += dt; return; }
+    letGo();
+  }
+  function letGo() {
     if (boxed()) { closed(); select(afoot(within(box()))); last = null; } else choose(grip.x - camera.x, grip.y - camera.y, grip.who && war.up(grip.who) ? grip.who : null);
     grip = null;
   }
   // The mouse, or a finger, can move the view too. onChart: it went down on the little map, and hasn't let go. pull: where it was last, with GO's button held and nobody picked
-  let onChart = false, pull = null;
+  // finger: one that just came down on the map. It's a tap once it lets go, unless it moved, which draws a box. If a second one joins it, they're moving the view: { x, y }
+  let onChart = false, pull = null, finger = null;
+  function poke() {                                // it let go
+    const it = finger, g = grip; finger = null; if (page !== 'play' || pause) return;
+    if (it) touch(it.x, it.y); else if (g && g.finger) { if (boxed()) letGo(); else { grip = null; touch(g.x - camera.x, g.y - camera.y); } }
+  }
+  function trace(x, y) {                           // it moved
+    const to = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) };
+    if (finger && placing) finger = arrow = to;      // the building goes along, until it lets go
+    else if (finger && Math.hypot(x - finger.x, y - finger.y) > 5) { if (menuOf) closed(); grip = { x: finger.x + camera.x, y: finger.y + camera.y, who: null, since: 0, finger: true }; finger = null; }
+    if (grip && grip.finger) arrow = to;
+  }
   const glide = (x, y) => { onChart = true; look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); };
+  function touch(x, y) {                           // a finger: first who, then where. someone who's picked: only them, and then nobody
+    if (menuOf) closed(); arrow = { x, y }; if (placing) { putDown(); return; }
+    const u = at(x, y), b = !u && siteAt(x, y), c = carAt(x, y); if (b && !chosen.some(u => u.kind === 'rebel') || c && (chosen.some(u => u.car === c) || !chosen.some(u => u.kind === 'quarterback'))) { choose(x, y); return; }
+    if (!chosen.length || again(x, y)) choose(x, y); else if (chosen.length === 1 && u === chosen[0]) chosen = []; else if (chosen.includes(u)) choose(x, y); else send(x, y);
+  }
   function pan(dt, pad) {                            // the directions move the view
     if (!pad.x && !pad.y) { fast = 0; return; }
     fast = Math.min(1, fast + dt * 2.5); const go = (150 + 210 * fast) * dt / (pad.x && pad.y ? 1.35 : 1);
@@ -538,7 +557,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (placing) { [BUILDS[placing].name + ', ' + BUILDS[placing].cost + ' VINTAGE.', Input.touch ? 'TAP WHERE IT SHOULD GO.' : 'SELECT PUTS IT THERE.', Input.touch ? 'TAP HERE TO CANCEL.' : 'GO CANCELS.'].forEach((s, i) => Font.draw(g, s, 8, VIEW + 6 + i * 9, i ? '#c8ccb8' : '#ffffff')); return; }
     if (site) { sitePanel(g); return; }
     if (!chosen.length && base() && mission().goal && time % 12 < 6) { ['WHAT WE NEED:', ...mission().goal(war)].forEach((s, i) => Font.draw(g, s, 8, VIEW + 6 + i * 9, i ? '#ffffff' : GOLD)); return; }
-    if (!chosen.length) { [Input.touch ? 'TAP SOMEONE TO PICK THEM.' : 'SELECT PICKS SOMEONE.', 'HOLD SELECT TO DRAG A BOX.', 'HOLD GO TO LOOK AROUND.', 'BOTH AT ONCE TO PAUSE.'].forEach((s, i) => Font.draw(g, s, 8, VIEW + 5 + i * 7, '#c8ccb8')); return; }
+    if (!chosen.length) { [Input.touch ? 'TAP SOMEONE TO PICK THEM.' : 'SELECT PICKS SOMEONE.', Input.touch ? 'DRAG TO DRAW A BOX.' : 'HOLD SELECT TO DRAG A BOX.', Input.touch ? 'DRAG 2 FINGERS TO LOOK AROUND.' : 'HOLD GO TO LOOK AROUND.', Input.touch ? 'BOTH BUTTONS FOR THE MENU.' : 'BOTH AT ONCE FOR THE MENU.'].forEach((s, i) => Font.draw(g, s, 8, VIEW + 5 + i * 7, '#c8ccb8')); return; }
     const some = [...new Set(chosen.map(u => u.kind))];
     if (chosen.length > 1) {                         // a face for each kind, how many of them, and how they're all doing
       some.forEach((kind, i) => {
@@ -546,7 +565,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
         if (all.length > 1) { for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) Font.draw(g, n, x + 29 + i, VIEW + 5 + j, '#0c1008', 1, 1); Font.draw(g, n, x + 29, VIEW + 5, '#ffffff', 1, 1); }
         life(g, { kind, hp: all.reduce((n, u) => n + u.hp, 0) / all.length }, x + 1, VIEW + 29, 29, 4);
       });
-      if (some.length < 3 && (mission() || {}).again && !base()) (Input.touch ? ['TAP TO SEND THEM THERE.', 'TAP AN ENEMY TO ATTACK.', 'TAP ONE FOR ONLY THEM.'] : ['GO SENDS THEM THERE.', 'GO ON AN ENEMY ATTACKS.', 'SELECT PICKS ONLY ONE.', 'BOTH AT ONCE TO PAUSE.']).forEach((s, i) => Font.draw(g, s, 5 + some.length * 34, VIEW + 5 + i * 7, '#c8ccb8'));      // it's their first time
+      if (some.length < 3 && (mission() || {}).again && !base()) (Input.touch ? ['TAP TO SEND THEM THERE.', 'TAP AN ENEMY TO ATTACK.', 'TAP ONE FOR ONLY THEM.'] : ['GO SENDS THEM THERE.', 'GO ON AN ENEMY ATTACKS.', 'SELECT PICKS ONLY ONE.', 'BOTH AT ONCE FOR THE MENU.']).forEach((s, i) => Font.draw(g, s, 5 + some.length * 34, VIEW + 5 + i * 7, '#c8ccb8'));      // it's their first time
       return;
     }
     const [one] = chosen, k = kinds[one.kind]; face(g, body(one), 1);
@@ -623,10 +642,15 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (button === 'fire' && !chosen.length) { camera.x = clamp(camera.x + from.x - x, 0, map.W - W); camera.y = clamp(camera.y + from.y - y, 0, map.H - VIEW); pull = { x, y }; }
       arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) };
     },
-    slide(x, y) { if (onChart && page === 'play' && !pause) glide(x, y); },      // the mouse or a finger, still down on the little map. the view keeps up
+    slide(x, y) { if (page === 'play' && !pause) { if (onChart) glide(x, y); else trace(x, y); } },      // the mouse or a finger, still down on the little map: the view keeps up. or a finger on the big one
     hover(x, y) { if (page === 'play') arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) }; },                       // the mouse, just moving. the arrow goes with it
-    tap(x, y) {                                    // a finger: first who, then where. someone who's picked: only them, and then nobody
-      onChart = false;
+    pan(dx, dy) {                                  // 2 fingers. the map goes where they go
+      finger = null; onChart = false; if (grip && grip.finger) grip = null; if (page !== 'play' || pause) return;
+      camera.x = clamp(camera.x - dx, 0, map.W - W); camera.y = clamp(camera.y - dy, 0, map.H - VIEW);
+    },
+    lift: poke,
+    tap(x, y) {
+      onChart = false; finger = null; if (grip && grip.finger) grip = null;
       if (page === 'title') { menu(); return; }
       if (page === 'menu') { const i = over(x, y); if (i >= 0 && since > 0.2) pick(i); return; }
       if (page === 'card') { if (since > 0.4) nextCard(); return; }
@@ -635,9 +659,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (pause) { const i = rowAt(x, y); if (i >= 0) choice(i); return; }
       if (menuRow(x, y) >= 0) { menuOf.spot = menuRow(x, y); menuOf.rows[menuOf.spot].go(); return; }
       if (y >= VIEW) { if (x >= W - 48) glide(x, y); else if (placing) placing = null; return; }
-      if (menuOf) closed(); arrow = { x, y }; if (placing) { putDown(); return; }
-      const u = at(x, y), b = !u && siteAt(x, y), c = carAt(x, y); if (b && !chosen.some(u => u.kind === 'rebel') || c && (chosen.some(u => u.car === c) || !chosen.some(u => u.kind === 'quarterback'))) { choose(x, y); return; }
-      if (!chosen.length || again(x, y)) choose(x, y); else if (chosen.length === 1 && u === chosen[0]) chosen = []; else if (chosen.includes(u)) choose(x, y); else send(x, y);
+      finger = { x, y };
     },
     draw(g) {
       if (page === 'card') { cardDraw(g); return; }
