@@ -38,7 +38,7 @@
   for (const [u, v] of [[612, 470 - 26], [1000, 470 - 26], [470, 190 - 26], [1210, 190 - 26]]) put('boxes1', u, v);      // what the robots have stacked up by the doors so far
   for (const [u, v] of [[300, -286], [352, -270], [408, -292], [520, -296], [950, -292], [1010, -270], [1070, -292]]) put('boxes2', u, v);
   for (const [u, v] of [[470, -262], [575, -250], [890, -262]]) put('boxes3', u, v);
-  for (const [id, u, v] of [['cara-2', 786, 832], ['carb-2', 788, 610], ['carc-2', 548, 700], ['carb-2', 628, 396], ['cara-2', 894, 260], ['carc-2', 1118, 300], ['carc-2', 766, 120], ['cara-2', 528, 20], ['carb-2', 1034, -20], ['cara-1', 800, -254], ['carc-1', 620, -254]]) put(id, u, v);
+  for (const [id, u, v] of [['cara-2', 786, 832], ['carc-2', 548, 700], ['carb-2', 628, 396], ['cara-2', 894, 260], ['carc-2', 1118, 300], ['carc-2', 766, 120], ['cara-2', 528, 20], ['carb-2', 1034, -20], ['cara-1', 800, -254], ['carc-1', 620, -254]]) put(id, u, v);
   for (let v = FAR - 6; v < BANK + 20; v += 32) { put('rail', BRIDGE[0] - 2, v + 32); put('rail', BRIDGE[1] + 2, v + 32); }
   put('post', BRIDGE[0] + 5, GATE); put('post', BRIDGE[1] - 5, GATE);
   for (let i = 0; i < 46; i++) { const u = 480 + rnd() * 620, v = FAR - 20 - rnd() * 230; if (Math.abs(u - 706) > 52) put(one('tree1', 'tree2'), u, v); }      // the other side
@@ -84,6 +84,7 @@
   // How far the first of them has gotten (Math.min), or the last (Math.max). If there's nobody left, not far at all
   const lead = (war, way) => { const all = war.units.filter(u => war.up(u) && StartCrap.kinds[u.kind].side === 'human'); return all.length ? way(...all.map(u => UV(u.x, u.y)[1])) : 1e9; };
   const team = (x, y, a) => [['quarterback', x + 16, y - 8, a], ['quarterback', x - 14, y - 10, a], ['forklift', x - 2, y + 10, a]];
+  const close = (war, far) => war.units.some(m => m.kind === 'mule' && war.up(m) && war.units.some(u => war.up(u) && StartCrap.kinds[u.kind].side === 'human' && Math.hypot(u.x - m.x, u.y - m.y) < far));      // is anybody that close to a MULE?
   const mules = [650, 706, 762].map(u => ['mule', ...XY(u, -300), 2.3]);
   StartCrap.missions.escape = {
     map: 'town', mine: 'human', look: [x + 30, y - 40], start: [...team(x, y, -0.7), ...mules], again: true,
@@ -94,9 +95,11 @@
     gate: [XY(BRIDGE[0] + 5, GATE), XY(BRIDGE[1] - 5, GATE)],
     won: war => lead(war, Math.max) < FAR - 4,
     // Before it starts, the first time. Each step is somebody talking (who: which of them, in order), all of them going somewhere, or changing into the team
+    // The car isn't on the map. It's only there until it gets carried off
     scene: {
       start: [['rebel', x - 70, y + 18, -0.4], ['rebel', x - 42, y + 4, 2.6], ['rebel', x - 50, y + 21, -2]],
       steps: [
+        { carry: 'town-carb-2', at: XY(788, 610) },
         { who: 0, text: 'I SEE YOU GUYS ALSO REFUSE TO WEAR THOSE ZOOT SUITS THEY\'RE HANDING OUT.' },
         { who: 1, text: 'THIS WHOLE THING IS COMPLETELY UNACCEPTABLE. WE HAVE TO FIND A WAY TO GET OUT OF THIS CITY AND PREPARE TO FIGHT BACK.' },
         { who: 2, text: 'LET\'S SEE WHAT WE CAN RUSTLE UP IN THAT OLD WAREHOUSE.' },
@@ -105,12 +108,12 @@
         { who: 2, text: 'AND I\'M SO GLAD FORKLIFTS WERE INVENTED BEFORE 1930.' },
       ],
     },
-    // what gets said along the way, once each
+    // what gets said along the way, once each. The ones about the MULEs wait until most of them are on the screen
     says: [
       { when: () => true, text: ['THE ROBOTS ARE PACKING UP THE CITY.', 'GET OUT OVER THE BRIDGE, UP AND RIGHT.'] },
       { when: war => lead(war, Math.min) < 590, text: ['WAY TOO MANY DRONES TO FIGHT.', 'STAY OUT OF THEIR LIGHT. WAIT FOR A GAP.'] },
-      { when: war => lead(war, Math.min) < QUAY + 24, text: ['MULES. THEY WON\'T MIND US UNTIL WE START.', 'TAKE YOUR TIME, AND SPREAD OUT.'] },
-      { when: war => lead(war, Math.min) < BANK + 62, text: ['"WE MIGHT BE STARTIN\' SOME CRAP HERE."', 'THEIR LASERS HIT WHOEVER\'S IN THE WAY.'] },
+      { when: (war, seen) => seen('mule') && close(war, 170), text: ['MULES. THEY WON\'T MIND US UNTIL WE START.', 'TAKE YOUR TIME, AND SPREAD OUT.'] },
+      { when: (war, seen) => seen('mule') && close(war, 110), text: ['WE\'LL HAVE TO START SOME CRAP HERE.', 'USE A FLANK POSITION SO THEY SHOOT EACH OTHER.'] },
       { when: war => !war.units.some(u => u.kind === 'mule' && war.up(u)), text: ['THE GATE\'S OPEN. EVERYBODY OVER.'] },
     ],
   };

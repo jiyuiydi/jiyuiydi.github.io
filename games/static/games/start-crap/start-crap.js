@@ -52,7 +52,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   };
   const say = (u, what) => { for (const tone of looks[u.kind].says[what]) Sound.tone(...tone); };
   // A drone at work, looking somebody over: what it says, for how long, and how it sounds
-  const SCAN = [{ text: ['HALT! SCANNING FOR OBJECTS', 'FROM AFTER CUTOFF'], lasts: 3, voice: 'scan' }, { text: ['MOVE ALONG.'], lasts: 1.8, voice: 'along' }];      // together, as long as SCANNING in war.js
+  const SCAN = [{ text: ['HALT! SCANNING FOR OBJECTS', 'FROM AFTER CUTOFF'], lasts: 3, voice: 'scan' }, { text: ['MOVE ALONG.'], lasts: 1.8, voice: 'along' }];      // together, as long as SCANNING in war.js. the first one's as long as STILL
   let scanning = [];                               // { who, step, t }
   let spotted = [];                                // drones that have just seen someone: { who, t }
   let war = StartCrap.war(), page = 'title', time = 0, since = 0, chosen = [], arrow = { x: W / 2, y: VIEW / 2 }, fast = 0, camera = { x: 256, y: 200 }, marks = [], bits = [], beams = [], chart = null, shake = 0, last = null, sent = null, grip = null;      // chosen: everyone who's picked, and the first one does the talking. last: who was picked, when, and where, to notice a second press. sent: the same, for GO. grip: SELECT's being held: { x, y (where on the map it was pressed), who (was there), since }
@@ -137,7 +137,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (kind === 'mule') { if (t < 0.2) for (const [w, color] of [[t < 0.09 ? 7 : 4, 'rgba(255,58,88,.35)'], [t < 0.09 ? 4 : 2, '#ff3a58'], [t < 0.09 ? 2 : 0, '#ffffff']]) if (w) bolt(g, color, w, [x, y], [x + 120, y + 60]); return; }
     if (t < 1.2) stamp(g, 'big-' + kinds[kind].throws + '-' + Math.floor(t * 20) % 4, x + t * 230 * Math.sign(from[0]), y + t * 60 - Math.sin(Math.min(1, t * 1.4) * Math.PI) * 16);
   }
-  function place(name) { scanning = []; spotted = []; smoke = []; map.tidy(); if (map.name !== name) { map.use(name); chart = null; } }
+  function place(name) { scanning = []; spotted = []; smoke = []; tow = null; map.tidy(); if (map.name !== name) { map.use(name); chart = null; } }
   const mission = () => (level ? StartCrap.missions[level] : null);
   function newPlay() { site = null; menuOf = null; placing = null; told = null; const m = mission(), from = later ? m.later : m; place(m && m.map || 'crossroads'); if (m && m.gate) map.lock(true); war = m ? StartCrap.war(from.start, m.level) : StartCrap.war(); said = m && m.says && later ? m.says.slice(0, 2) : []; saying = null; won = false; opened = false; chosen = m && m.level && m.level.together ? war.units.filter(ours) : []; last = null; sent = null; grip = null; pause = null; going = null; marks = []; bits = []; beams = []; arrow = { x: W / 2, y: VIEW / 2 }; look(...(m ? from.look : [392, 280])); Sound.tone(200, 600, 0.2); turn('play'); }
 
@@ -146,13 +146,38 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const DARK = 0.7, HOLD = 0.35;                   // seconds to fade out, and to stay that way
   // In the middle of a level it's talk(steps), and everyone holds still for it. act has those steps, and who's saying them
   let act = null; const script = () => act.steps || mission().scene.steps, step = () => script()[act.step], saidAll = () => act.shown >= step().text.length;
+  // A car getting carried off. 4 drones come down to it, hook on, lift it, and take it away over the rooftops. It's over once it's off the screen
+  // tow: { thing (the car, while it's still on the map), x, y, z (how high), dx, hang: each drone's { u, x, y, z } }
+  let tow = null; const COME = 1.9, HOOK = 0.7, LIFT = 1.3, AWAY = [0.87, -0.5];
+  function towing({ carry, at: [x, y] }) {
+    const thing = { id: carry, x: Math.round(x), y: Math.round(y) }, flip = /2$/.test(carry) ? -1 : 1; map.put(thing);
+    tow = { thing, id: carry, x, y, z: 0, speed: 0, hooked: false, hang: [[-20, -10], [20, -10], [-20, 10], [20, 10]].map(([a, b], i) => ({ i, a: (a - b) * flip, b: (a + b) / 2, u: { id: i, kind: 'drone', act: 'run', empty: true, angle: 2.6, t: i * 0.37, hp: 1, path: [] }, x: 0, y: 0, z: 0 })) };
+  }
+  const ease = k => k * k * (3 - 2 * k);
+  function towUpdate(dt) {                         // -> whether it's gone
+    const t = act.t, k = ease(clamp(t / COME, 0, 1)), up = clamp((t - COME - HOOK) / LIFT, 0, 1), off = t > COME + HOOK + LIFT * 0.8;
+    if (!tow.hooked && t > COME + HOOK * 0.5) { tow.hooked = true; for (let i = 0; i < 4; i++) setTimeout(() => Sound.tone(1300, 900, 0.04, 0.03), i * 70); }
+    if (up && tow.thing) { map.take(tow.thing); tow.thing = null; Sound.tone(70, 130, 1.2, 0.07, 'sawtooth'); }
+    tow.z = ease(up) * 30; if (off) { tow.speed = Math.min(95, tow.speed + dt * 70); tow.x += AWAY[0] * tow.speed * dt; tow.y += AWAY[1] * tow.speed * dt; }
+    for (const h of tow.hang) { h.u.t += dt; h.u.angle = k < 1 ? 2.6 : Math.atan2(AWAY[1], AWAY[0]); h.x = tow.x + h.a + (1 - k) * (170 + h.i * 22); h.y = tow.y + h.b - (1 - k) * (60 - h.i * 16); h.z = tow.z + 15 + (1 - k) * 16 + (calm.matches ? 0 : Math.sin(h.u.t * 5) * 1.2); }
+    return tow.x - camera.x > W + 60 || tow.y - tow.z - camera.y < -60;
+  }
+  function towShadows(g) { if (!tow) return; const s = tow.z * 0.5; if (!tow.thing) stamp(g, '~' + tow.id, tow.x + s, tow.y + s * 0.2); for (const h of tow.hang) stamp(g, '~' + picture(h.u), h.x + s, h.y + s * 0.2); }
+  function towDraw(g) {
+    if (!tow) return; if (!tow.thing) stamp(g, tow.id, tow.x, tow.y - tow.z);
+    for (const h of [...tow.hang].sort((a, b) => a.y - b.y)) {
+      if (tow.hooked) { const x0 = h.x, y0 = h.y - h.z - 17, x1 = tow.x + h.a * 0.4, y1 = tow.y + h.b * 0.4 - tow.z - 9, n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let i = 0; i <= n; i++) r(g, i % 3 ? '#2a2c30' : '#a8acb0', Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 1); }
+      stamp(g, picture(h.u), h.x, h.y - h.z);
+    }
+  }
+  const towed = () => { if (tow && tow.thing) map.take(tow.thing); tow = null; };      // it's gone, whether or not anybody waited to see it
   function newScene() {
     const m = mission(); place(m.map); war = StartCrap.war(m.scene.start, { ...m.level, together: null }); chosen = []; marks = []; bits = []; beams = []; spotted = []; saying = null; pause = null; grip = null;
-    look(...m.look); act = { step: 0, t: 0, shown: 0, changed: false }; Sound.tone(200, 400, 0.2, 0.04); turn('scene');
+    look(...m.look); act = { step: 0, t: 0, shown: 0, changed: false }; tow = null; if (step().carry) towing(step()); Sound.tone(200, 400, 0.2, 0.04); turn('scene');
   }
-  function talk(steps) {                           // whoever's closest to what's on the screen says it
-    const cx = camera.x + W / 2, cy = camera.y + VIEW / 2, off = u => Math.hypot(u.x - cx, u.y - cy) - (u.kind === 'quarterback' ? 400 : 0), who = war.units.filter(u => ours(u) && war.up(u)).sort((a, b) => off(a) - off(b))[0]; if (!who) return;
-    act = { step: 0, t: 0, shown: 0, steps, who, from: { ...camera } }; grip = null; going = null; placing = null; saying = null; const x = who.x - camera.x, y = who.y - camera.y; if (x < 30 || x > W - 30 || y < 60 || y > VIEW - 10) look(who.x, who.y - 20); Sound.tone(200, 400, 0.2, 0.04); turn('scene');
+  function talk(steps, one) {                      // whoever's closest to what's on the screen says it, unless it's somebody in particular
+    const cx = camera.x + W / 2, cy = camera.y + VIEW / 2, off = u => Math.hypot(u.x - cx, u.y - cy) - (u.kind === 'quarterback' ? 400 : 0), who = one || war.units.filter(u => ours(u) && war.up(u)).sort((a, b) => off(a) - off(b))[0]; if (!who) return;
+    act = { step: 0, t: 0, shown: 0, steps, who, from: { ...camera } }; grip = null; going = null; placing = null; const x = who.x - camera.x, y = who.y - camera.y; if (x < 30 || x > W - 30 || y < 60 || y > VIEW - 10) look(who.x, who.y - 20); Sound.tone(200, 400, 0.2, 0.04); turn('scene');
   }
   function nextStep() {
     const steps = script(); act.step++; act.t = 0; act.shown = 0; if (act.step >= steps.length && act.steps) { camera = act.from; act = null; turn('play'); return; } if (act.step >= steps.length) { chosen = war.units.filter(ours); act = null; turn('play'); return; }
@@ -165,7 +190,8 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       const was = Math.floor(act.shown); if (act.step || since > 0.5) act.shown = Math.min(now.text.length, act.shown + dt * 32);
       if (Math.floor(act.shown) > was && Math.floor(act.shown) % 3 === 0 && now.text[Math.floor(act.shown) - 1] !== ' ') { const low = [150, 118, 185][(now.who || 0) % 3]; Sound.tone(low + Math.random() * 30, low, 0.04, 0.03); }
       if ((pad.hit.action || pad.hit.fire) && since > 0.4) hurry();
-    } else if (now.go) { if (act.t > 1.1 && war.units.every(u => !ours(u) || !u.path.length) || act.t > 2.5) nextStep(); }
+    } else if (now.carry) { if (towUpdate(dt) || (pad.hit.action || pad.hit.fire) && since > 0.4) { towed(); nextStep(); } }
+    else if (now.go) { if (act.t > 1.1 && war.units.every(u => !ours(u) || !u.path.length) || act.t > 2.5) nextStep(); }
     else if (!act.changed && act.t >= DARK + HOLD / 2) { const a = act; newPlay(); chosen = []; page = 'scene'; act = a; act.changed = true; }
     else if (act.t >= DARK * 2 + HOLD) nextStep();
   }
@@ -183,10 +209,11 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   }
 
   // What a level has going on besides the fighting: captions, the gate, and whether they've made it
-  function follow(dt) {
+  const seen = kind => { const all = war.units.filter(u => u.kind === kind && war.up(u)); return all.filter(u => u.x > camera.x + 8 && u.x < camera.x + W - 8 && u.y > camera.y + 24 && u.y < camera.y + VIEW - 2).length > all.length / 2; };      // are most of them on the screen?
+  function follow(dt) {                            // a caption stays for at least 3 seconds before the next one
     const m = mission(); if (!m) return;
     if (saying && (saying.t += dt) > 6.5) saying = null;
-    for (const it of m.says || []) if (!said.includes(it) && it.when(war)) { said.push(it); if (it.talk) { talk(it.talk); return; } if (it.text) { saying = { text: it.text, t: 0 }; Sound.tone(520, 660, 0.08, 0.03); } break; }
+    for (const it of m.says || []) if (!said.includes(it) && (it.talk || !saying || saying.t > 3) && it.when(war, seen)) { said.push(it); if (it.talk) { talk(it.talk, it.who && it.who(war)); return; } if (it.text) { saying = { text: it.text, t: 0 }; Sound.tone(520, 660, 0.08, 0.03); } break; }
     if (m.later && !later && m.later.when(war)) later = true;
     if (m.guards && !open() && !war.units.some(u => u.kind === m.guards && war.up(u))) { map.lock(false); opened = true; Sound.tone(900, 120, 0.5, 0.06); }
     if (m.won && m.won(war)) won = true;
@@ -214,7 +241,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const { BUILDS, TRAINS } = StartCrap, base = () => war.base, tell = text => { told = { text, t: 0 }; }, no = why => { tell(why); Sound.tone(170, 130, 0.12, 0.05); };
   // The building at that spot on the screen: its ground, or anything up to how high it is
   function siteAt(x, y) { if (!base()) return null; const X = x + camera.x, Y = y + camera.y; return [...base().buildings].sort((a, b) => b.y - a.y).find(b => { const f = map.foot(b.thing); for (let z = 0; z <= (b.done ? BUILDS[b.kind].high : 6); z += 4) if (map.inside(f, X, Y + z)) return true; return false; }) || null; }
-  const carAt = (x, y) => war.cars.find(c => { const f = map.foot(c.thing, 2); for (let z = 0; z <= 14; z += 2) if (map.inside(f, x + camera.x, y + camera.y + z)) return true; return false; }) || null;
+  const carAt = (x, y) => war.cars.find(c => { const f = map.foot(c.thing, 2); for (let z = 0; z <= 16; z += 2) if (map.inside(f, x + camera.x, y + camera.y + z)) return true; return false; }) || null;
   const putUp = kind => ({ text: BUILDS[kind].name, cost: BUILDS[kind].cost, go() { placing = kind; menuOf = null; site = null; arrow.y = Math.min(arrow.y, VIEW - 20); } });
   const closed = () => { menuOf = null; site = null; };
   function openMenu(rows) { menuOf = rows.length ? { rows, spot: 0, since: 0 } : null; }
@@ -222,7 +249,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     chosen = []; last = null; site = b; told = null; Sound.tone(260, 390, 0.1, 0.05); const { makes = [] } = BUILDS[b.kind];
     if (!b.done) openMenu([{ text: 'KEEP BUILDING', go: closed }, { text: 'CALL IT OFF', go() { base().cancel(b); closed(); Sound.tone(300, 120, 0.25, 0.06); } }]);
     else if (b === base().home && !base().open) openMenu([]);
-    else openMenu([...makes.map(kind => ({ text: kinds[kind].name, cost: TRAINS[kind].cost, go() { const why = base().train(b, kind); if (why) no(why); else Sound.tone(330, 440, 0.1, 0.05); } })), ...(b === base().home ? [putUp('tent'), putUp('stadium')] : [])]);
+    else openMenu([...makes.map(kind => ({ text: kinds[kind].name, cost: TRAINS[kind].cost, rebel: TRAINS[kind].rebel, go() { const why = base().train(b, kind); if (why) no(why); else Sound.tone(330, 440, 0.1, 0.05); } })), ...(b === base().home ? [putUp('tent'), putUp('stadium')] : [])]);
   }
   function menuKeys(pad) {                         // up and down pick a row. left and right walk away from it
     menuOf.since++; const to = clamp(menuOf.spot + (pad.hit.down ? 1 : 0) - (pad.hit.up ? 1 : 0), 0, menuOf.rows.length - 1); if (to !== menuOf.spot) { menuOf.spot = to; Sound.tone(420, 480, 0.05, 0.03); }
@@ -295,6 +322,9 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (boxed()) { closed(); select(afoot(within(box()))); last = null; } else choose(grip.x - camera.x, grip.y - camera.y, grip.who && war.up(grip.who) ? grip.who : null);
     grip = null;
   }
+  // The mouse, or a finger, can move the view too. onChart: it went down on the little map, and hasn't let go. pull: where it was last, with GO's button held and nobody picked
+  let onChart = false, pull = null;
+  const glide = (x, y) => { onChart = true; look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); };
   function pan(dt, pad) {                            // the directions move the view
     if (!pad.x && !pad.y) { fast = 0; return; }
     fast = Math.min(1, fast + dt * 2.5); const go = (150 + 210 * fast) * dt / (pad.x && pad.y ? 1.35 : 1);
@@ -322,7 +352,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       const { what, unit, by } = it;
       if (what === 'spot') { spotted.push({ who: unit, t: 0 }); Sound.tone(500, 1500, 0.1, 0.07); Sound.tone(1500, 1500, 0.22, 0.05); continue; }
       if (what === 'scan') { scanning.push({ who: unit, step: 0, t: 0 }); remark(scanning[scanning.length - 1]); continue; }
-      if (what === 'open' || what === 'found' || what === 'built' || what === 'trained' || what === 'moved in' || what === 'load' || what === 'unload' || what === 'got in' || what === 'wreck' || what === 'raid' || what === 'beaten') { baseNews(it); continue; }
+      if (what === 'open' || what === 'found' || what === 'built' || what === 'trained' || what === 'moved in' || what === 'called' || what === 'signed' || what === 'load' || what === 'unload' || what === 'got in' || what === 'wreck' || what === 'raid' || what === 'beaten') { baseNews(it); continue; }
       const { x, y } = unit;
       const thrown = kinds[(by || unit).kind].throws;
       if (what === 'slam') {
@@ -361,8 +391,10 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (what === 'moved in') { Sound.tone(520, 700, 0.09, 0.04); if (chosen.includes(unit)) chosen = chosen.filter(u => u !== unit); }
     if (what === 'raid') { for (let i = 0; i < 3; i++) setTimeout(() => Sound.tone(520, 300, 0.34, 0.08, 'sawtooth'), i * 420); tell('THE ROBOTS ARE COMING!'); }
     if (what === 'beaten') [392, 494, 587, 784].forEach((n, i) => Sound.tone(n, n, 0.1 + i * 0.1, 0.05));
-    if (what === 'wreck') { map.skin(car.thing, 'town-wreck-' + car.thing.id.slice(-1)); smoke.push(car); shake = 0.3; Sound.tone(90, 30, 0.5, 0.16); Sound.hiss(0.5, 0.1); dust(x, y - 6, 26, 95, ['#ff8a3a', '#ffe890', '#3a3632', '#8a8478']); }
+    if (what === 'wreck') { map.skin(car.thing, 'old-wreck-' + car.thing.id.slice(-1)); smoke.push(car); shake = 0.3; Sound.tone(90, 30, 0.5, 0.16); Sound.hiss(0.5, 0.1); dust(x, y - 6, 26, 95, ['#ff8a3a', '#ffe890', '#3a3632', '#8a8478']); }
     if (!unit || !near(unit)) return;
+    if (what === 'called') Sound.tone(330, 440, 0.1, 0.04);
+    if (what === 'signed') { Sound.tone(440, 660, 0.1, 0.05); Sound.hiss(0.08, 0.03); }
     if (what === 'got in') { Sound.tone(140, 90, 0.07, 0.08); Sound.tone(420, 300, 0.04, 0.03); }
     if (what === 'load') Sound.tone(190, 260, 0.1, 0.04); if (what === 'unload') { Sound.tone(150, 80, 0.12, 0.06); dust(unit.x + Math.cos(unit.angle) * 12, unit.y + Math.sin(unit.angle) * 7, 6, 30, ['#b07c44', '#e0b070']); }
   }
@@ -390,10 +422,10 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       ...war.balls.map(b => { const thrown = kinds[b.from.kind].throws, k = Math.min(1, b.t / b.lasts), x = b.x + (b.to.x - b.x) * k, y = b.y + (b.to.y - b.y) * k, z = b.z + ((thrown === 'package' ? 6 : 9) - b.z) * k + Math.sin(k * Math.PI) * b.lasts * (ARC[thrown]), way = (Math.round(Math.atan2((b.to.y - b.y) / 0.6, b.to.x - b.x) / (Math.PI * 2) * 16) + 16) % 16; return { y: y + 2, draw(g) { r(g, 'rgba(0,0,0,.4)', x - 2 + z * 0.4, y + z * 0.1, 4, 2); stamp(g, thrown + '-' + Math.floor(time * 24) % 4 + '-' + way, x, y - z * 0.8); } }; })];
   }
   // Whoever's in a car is sticking up out of the roof, behind it from the chest down
-  const riding = () => war.cars.flatMap(c => war.riders(c).sort((a, b) => a.y - b.y).map(u => ({ y: c.y + 13 + u.seat * 0.01, draw(g) { g.save(); g.beginPath(); g.rect(u.x - 40, u.y - 60, 80, 49); g.clip(); stamp(g, picture(u), u.x, u.y + 1); g.restore(); } })));
+  const riding = () => war.cars.flatMap(c => war.riders(c).sort((a, b) => a.y - b.y).map(u => ({ y: c.y + 13 + u.seat * 0.01, draw(g) { g.save(); g.beginPath(); g.rect(u.x - 40, u.y - 64, 80, 49); g.clip(); stamp(g, picture(u), u.x, u.y - 3); g.restore(); } })));
   function carLife(g) {                            // how the cars are holding up, and how many are in each
     for (const c of war.cars) {
-      const crew = war.riders(c); if (c.wrecked || !crew.length && c.hp === war.whole) continue; const k = c.hp / war.whole, y = c.y - 42, x = c.x - 14; r(g, '#000000', x, y, 28, 4); r(g, '#3a2020', x + 1, y + 1, 26, 2); r(g, c.flash ? '#ffffff' : k > 0.6 ? GREEN : k > 0.3 ? GOLD : RED, x + 1, y + 1, Math.max(1, Math.round(26 * k)), 2);
+      const crew = war.riders(c); if (c.wrecked || !crew.length && c.hp === war.whole) continue; const k = c.hp / war.whole, y = c.y - 48, x = c.x - 14; r(g, '#000000', x, y, 28, 4); r(g, '#3a2020', x + 1, y + 1, 26, 2); r(g, c.flash ? '#ffffff' : k > 0.6 ? GREEN : k > 0.3 ? GOLD : RED, x + 1, y + 1, Math.max(1, Math.round(26 * k)), 2);
       for (let i = 0; i < war.seats; i++) { r(g, '#0c1008', x + 5 + i * 5, y - 5, 4, 4); r(g, i < crew.length ? SIDES.human : '#4a5044', x + 6 + i * 5, y - 4, 2, 2); }
     }
     for (const c of smoke) for (let i = 0; i < 7; i++) { const t = calm.matches ? i / 7 : (time * 0.45 + i / 7) % 1, s = 2 + t * 4; g.globalAlpha = (1 - t) * 0.5; r(g, i % 2 ? '#2a2826' : '#4a4642', c.x - s / 2 + Math.sin(i * 2.3 + t * 3) * (3 + t * 5), c.y - 9 - t * 34, s, s); g.globalAlpha = 1; }
@@ -414,6 +446,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   function world(g) {
     const cx = Math.round(camera.x), cy = Math.min(map.H - VIEW, Math.round(camera.y) + (shake > 0 && !calm.matches ? Math.floor(time * 30) % 2 * 2 : 0)), list = people(g);
     map.draw(g, cx, cy, W, page === 'title' || page === 'menu' ? H : VIEW, list, g => {
+      towShadows(g);
       if (page !== 'title' && page !== 'menu') lights(g);
       for (const m of marks) { const x = m.who ? m.who.x : m.x, y = m.who ? m.who.y : m.y, k = m.who ? 11 + Math.sin(m.t * 25) * 2 : 9 * (1 - m.t / 0.6) + 2; oval(g, m.color, x, y, k, k * 0.5); }
       const under = page === 'play' && (boxed() || placing || menuOf ? null : at(arrow.x, arrow.y)), more = boxed() ? afoot(within(box())) : under && !chosen.includes(under) && ours(under) && (!chosen.length || !war.friends(under, chosen[0])) ? war.group(under) : [];
@@ -426,6 +459,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     });
     g.save(); g.translate(-cx, -cy);
     g.globalAlpha = 0.28; for (const it of list) if (it.draw) it.draw(g); g.globalAlpha = 1;           // a hint of whoever is behind something
+    towDraw(g);
     for (const u of war.units) if (kinds[u.kind].spray && u.act === 'attack') water(g, u);
     for (const w of war.waves) ring(g, w);
     for (const u of war.units) if (u.act === 'stun' && !u.held) sparks(g, u);
@@ -517,7 +551,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     }
     const [one] = chosen, k = kinds[one.kind]; face(g, body(one), 1);
     Font.draw(g, k.name, 40, VIEW + 7, '#ffffff'); Font.draw(g, one.hp + '/' + k.hp, 40, VIEW + 15, GREEN); life(g, one, 70, VIEW + 16, 40, 4);
-    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : one.car ? (one.target ? 'FIGHTING FROM A CAR' : 'IN A CAR') : one.boards ? 'GETTING IN A CAR' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
+    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : one.call ? 'GOING TO THE STADIUM' : one.car ? (one.target ? 'FIGHTING FROM A CAR' : 'IN A CAR') : one.boards ? 'GETTING IN A CAR' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
   }
   // How long until the next robots, and then how many of them are left
   function alarm(g) {
@@ -527,17 +561,17 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   }
   let tick = 0;                                    // the last 10 seconds can be heard
   function ticking() { const { raid } = war; if (!raid || raid.done || raid.foes.length) return; const left = Math.ceil(raid.left); if (left !== tick && left <= 10 && left > 0) Sound.tone(880, 880, 0.05, 0.04); tick = left; }
-  // How much vintage is left, once anyone's been to the museum, and how many of them there's room for
+  // How much vintage is left, once anyone's been to the museum, and how many rebels could still be quarterbacks
   function stores(g) {
     const x = W - 82, y = VIEW + 3; r(g, '#33382f', x - 3, y, 2, 31); if (!base().open) return;
     r(g, '#b07c44', x, y + 3, 7, 6); r(g, '#d8a058', x, y + 3, 7, 1); r(g, '#4c3420', x + 3, y + 4, 1, 5); Font.draw(g, '' + base().vintage, x + 10, y + 4, base().vintage ? '#ffffff' : RED);
-    r(g, SIDES.human, x + 2, y + 16, 3, 3); r(g, SIDES.human, x, y + 20, 7, 3); Font.draw(g, base().used() + '/' + base().limit(), x + 10, y + 17, base().used() >= base().limit() ? GOLD : '#ffffff');
+    r(g, SIDES.human, x + 2, y + 16, 3, 3); r(g, SIDES.human, x, y + 20, 7, 3); Font.draw(g, '' + base().rebels(), x + 10, y + 17, base().rebels() ? '#ffffff' : GOLD);
   }
   function sitePanel(g) {
     const { name, cost, holds } = BUILDS[site.kind], f = frames[site.kind], k = Math.min(31 / f[3], 31 / f[4]); r(g, '#26341c', 1, VIEW + 3, 31, 31); g.save(); g.translate(1 + (31 - f[3] * k) / 2, VIEW + 3 + (31 - f[4] * k) / 2); g.scale(k, k); g.imageSmoothingEnabled = true; stamp(g, site.kind, f[5], f[6]); g.restore(); r(g, '#33382f', 32, VIEW + 3, 2, 31);
-    Font.draw(g, name, 38, VIEW + 7, '#ffffff'); const job = site.jobs[0], lines = !site.done ? [site.got + '/' + cost, 'VINTAGE'] : site === base().home && !base().open ? ['NOBODY\'S BEEN HERE YET.'] : holds ? [site.inside + '/' + holds + ' REBELS', Input.touch ? 'PICK REBELS, THEN TAP A TENT.' : 'GO SENDS REBELS IN.'] : job ? [job.got < TRAINS[job.kind].cost ? 'NEEDS VINTAGE' : 'TRAINING', site.jobs.length + ' IN LINE'] : ['READY'];
+    Font.draw(g, name, 38, VIEW + 7, '#ffffff'); const job = site.jobs[0], lines = !site.done ? [site.got + '/' + cost, 'VINTAGE'] : site === base().home && !base().open ? ['NOBODY\'S BEEN HERE YET.'] : holds ? [site.inside + '/' + holds + ' REBELS', Input.touch ? 'PICK REBELS, THEN TAP A TENT.' : 'GO SENDS REBELS IN.'] : job ? [TRAINS[job.kind].rebel && !job.signed ? (base().coming(job) ? 'REBEL COMING' : 'NEEDS A REBEL') : job.got < TRAINS[job.kind].cost ? 'NEEDS VINTAGE' : 'TRAINING', site.jobs.length + ' IN LINE'] : ['READY'];
     lines.forEach((s, i) => Font.draw(g, s, 38, VIEW + 16 + i * 9, i ? '#8a9080' : GREEN));
-    if (menuOf) menuOf.rows.forEach(({ text, cost }, i) => { const y = VIEW + 4 + i * 10, on = menuOf.spot === i, can = !cost || base().spare() >= cost; if (on) r(g, '#33503a', 100, y, 69, 9); Font.draw(g, text, 102, y + 2, !can ? '#6a7064' : on ? '#ffffff' : '#c8ccb8'); if (cost) Font.draw(g, '' + cost, 168, y + 2, can ? GOLD : '#6a7064', 1, 1); });
+    if (menuOf) menuOf.rows.forEach(({ text, cost, rebel }, i) => { const y = VIEW + 4 + i * 10, on = menuOf.spot === i, can = (!cost || base().spare() >= cost) && (!rebel || base().rebels() > 0); if (on) r(g, '#33503a', 100, y, 69, 9); Font.draw(g, text, 102, y + 2, !can ? '#6a7064' : on ? '#ffffff' : '#c8ccb8'); if (cost) Font.draw(g, '' + cost, 168, y + 2, can ? GOLD : '#6a7064', 1, 1); if (rebel) { r(g, can ? SIDES.human : '#6a7064', 156, y + 1, 3, 3); r(g, can ? SIDES.human : '#6a7064', 154, y + 5, 7, 2); } });      // and a rebel
   }
   function caption(g) {
     const { text, t } = saying, k = Math.min(1, t * 6, (6.5 - t) * 4), h = 7 + text.length * 9, y = Math.round(-h + k * (h + 3)); r(g, 'rgba(8,10,12,.82)', 4, y, W - 8, h); r(g, SIDES[mine], 4, y + h, W - 8, 1);
@@ -570,22 +604,29 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (page === 'over') { grip = null; if (pad.hit.action && since > 1) after(); return; }
       if (pad.hit.fire && !busy) { site = null; going = { x: arrow.x, y: arrow.y, t: 0 }; }
       if (going && ((going.t += dt) > 0.07 || !pad.fire)) { const { x, y } = going; going = null; send(x, y); }
-      ticking(); follow(dt); if (page !== 'play') return; const left = war.left(), lost = mine && !left.includes(mine) || !won && !!(mission() || {}).lost && mission().lost(war);      // a campaign's also over when your own side is gone, whoever's still there
+      ticking(); follow(dt); if (page !== 'play') return; const left = war.left(), lost = mine && !left.includes(mine) && !(mission() || {}).lost || !won && !!(mission() || {}).lost && mission().lost(war);      // a campaign's also over when your own side is gone, whoever's still there
       if (left.length < 2 && !(mission() || {}).won || lost || won) { if (lost) crowd.loss(0.6); else crowd.victory(0.6); if (mine) { fresh = fresh || !played()[mine]; if (!played()[mine]) Save.write('start-crap', { ...played(), [mine]: true }); reward(mine, 20); } saying = null; turn('over'); }
     },
     point(x, y) {                                  // the mouse: the arrow jumps there. on the little map, so do you
+      onChart = false; pull = null;
       if (page === 'menu') { const i = over(x, y); if (i < 0) return false; light(i); return true; }
       if (page === 'card') return true;
       if (page !== 'play') return true;
       if (pause) { const i = rowAt(x, y); if (i < 0) return false; pause.spot = i; return true; }
       if (menuRow(x, y) >= 0) { menuOf.spot = menuRow(x, y); return true; }
-      if (y >= VIEW) { if (x >= W - 48) look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); return false; }
+      if (y >= VIEW) { if (x >= W - 48) glide(x, y); return false; }
       if (menuOf) { menuOf = null; site = null; }      // never mind the menu
       arrow = { x, y }; return true;
     },
-    drag(x, y) { if (page === 'play' && grip && !pause) arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) }; },      // the mouse, with SELECT's button held
+    drag(x, y, button) {                           // the mouse, with a button held. SELECT's draws a box. GO's pulls the map along, if nobody's picked
+      if (page !== 'play' || pause || button !== 'fire' && !grip) return; const from = pull || arrow;
+      if (button === 'fire' && !chosen.length) { camera.x = clamp(camera.x + from.x - x, 0, map.W - W); camera.y = clamp(camera.y + from.y - y, 0, map.H - VIEW); pull = { x, y }; }
+      arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) };
+    },
+    slide(x, y) { if (onChart && page === 'play' && !pause) glide(x, y); },      // the mouse or a finger, still down on the little map. the view keeps up
     hover(x, y) { if (page === 'play') arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) }; },                       // the mouse, just moving. the arrow goes with it
     tap(x, y) {                                    // a finger: first who, then where. someone who's picked: only them, and then nobody
+      onChart = false;
       if (page === 'title') { menu(); return; }
       if (page === 'menu') { const i = over(x, y); if (i >= 0 && since > 0.2) pick(i); return; }
       if (page === 'card') { if (since > 0.4) nextCard(); return; }
@@ -593,7 +634,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (page === 'over') { if (since > 1) after(); return; }
       if (pause) { const i = rowAt(x, y); if (i >= 0) choice(i); return; }
       if (menuRow(x, y) >= 0) { menuOf.spot = menuRow(x, y); menuOf.rows[menuOf.spot].go(); return; }
-      if (y >= VIEW) { if (x >= W - 48) look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); else if (placing) placing = null; return; }
+      if (y >= VIEW) { if (x >= W - 48) glide(x, y); else if (placing) placing = null; return; }
       if (menuOf) closed(); arrow = { x, y }; if (placing) { putDown(); return; }
       const u = at(x, y), b = !u && siteAt(x, y), c = carAt(x, y); if (b && !chosen.some(u => u.kind === 'rebel') || c && (chosen.some(u => u.car === c) || !chosen.some(u => u.kind === 'quarterback'))) { choose(x, y); return; }
       if (!chosen.length || again(x, y)) choose(x, y); else if (chosen.length === 1 && u === chosen[0]) chosen = []; else if (chosen.includes(u)) choose(x, y); else send(x, y);

@@ -6,9 +6,9 @@
   const { map } = StartCrap, W = 1280, H = 960, things = [], rnd = map.luck(23);
   const ROAD = 880, road = (x, y) => Math.abs(y + x / 2 - ROAD) / 1.118, MUSEUM = [288, 264];      // the road runs 2 across for 1 up, and the dirt one 2 across for 1 down
   const track = (x, y) => (y + x / 2 > ROAD || y < 262 ? 999 : Math.abs(y - x / 2 - 130 + Math.sin(x * 0.021) * 9) / 1.118);
-  const CAMPS = [[1170, 96], [1156, 850]], START = [92, 800];
+  const CAMPS = [[1170, 96], [1156, 850]], LONE = [355, 702], START = [92, 800];
   const put = (id, x, y) => things.push({ id, x: Math.round(x), y: Math.round(y) });
-  put('museum', ...MUSEUM); put('town-cara-1', 150, 268); put('town-carb-2', 214, 318); put('town-carc-1', 404, 262); put('town-carb-1', 436, 296);
+  put('museum', ...MUSEUM); put('old-cara-1', 150, 268); put('old-carb-2', 214, 318); put('old-carc-1', 404, 262); put('old-carb-1', 436, 296);      // as old as what's in the museum
   // Woods and meadows. It's the same luck every time, and it stays clear of the roads, the museum, and wherever somebody's hiding
   const wave = [0, 1, 2, 3, 4, 5].map(() => [rnd() * 0.012 + 0.004, rnd() * 0.02 - 0.01, rnd() * 6.3]), woods = (x, y) => wave.reduce((n, [a, b, c]) => n + Math.sin(x * a + y * b * 1.7 + c), 0) / 3;
   const ground = (x, y, [a, b]) => Math.hypot(x - a, (y - b) * 1.6);
@@ -34,25 +34,29 @@
   }
   map.add('wild', { W, H, things, paint });
 
-  const [x, y] = START, camp = ([x, y], n) => [[0, 0], [-20, 9], [18, 11], [-26, -11], [24, -9], [2, 21]].map(([i, j], k) => ['rebel', x + i, y + j, [2.6, 0.2, 2.9, 0.8, 2.2, -1.4][k], { hides: n }]);
-  const units = (war, kind) => war.units.filter(u => u.kind === kind && war.up(u) && !u.hides).length, housed = war => war.base.buildings.reduce((n, b) => n + b.inside, 0), has = (war, kind, done) => war.base.buildings.some(b => b.kind === kind && (b.done || !done));
+  const [x, y] = START, camp = ([x, y], n, many) => [[0, 0], [-20, 9], [18, 11], [-26, -11], [24, -9], [2, 21]].slice(0, many).map(([i, j], k) => ['rebel', x + i, y + j, [2.6, 0.2, 2.9, 0.8, 2.2, -1.4][k], { hides: n }]);
+  const first = war => war.units.find(u => u.first && war.up(u));      // the one by the road, near where they start, who tells them about the others
+  const units = (war, kind) => war.units.filter(u => u.kind === kind && war.up(u) && !u.hides).length, found = war => REBELS - war.units.filter(u => u.hides).length, has = (war, kind, done) => war.base.buildings.some(b => b.kind === kind && (b.done || !done));
   const REBELS = 12, CITY = [26, 866];             // where the robots come from: the road they came in on
   StartCrap.missions.base = {
     map: 'wild', mine: 'human', look: [x + 40, y - 30], again: true,
-    start: [['quarterback', x + 16, y - 8, -0.5], ['quarterback', x - 14, y - 10, -0.5], ['forklift', x - 2, y + 10, -0.5], ...camp(CAMPS[0], 1), ...camp(CAMPS[1], 2)],
-    level: { together: 'human', cars: 4, base: { museum: MUSEUM, vintage: 250, room: 4 },
+    start: [['quarterback', x + 16, y - 8, -0.5], ['quarterback', x - 14, y - 10, -0.5], ['forklift', x - 2, y + 10, -0.5], ...camp(CAMPS[0], 1, 6), ...camp(CAMPS[1], 2, 5), ['rebel', ...LONE, 2.6, { hides: 3, first: true }]],
+    level: { together: 'human', cars: 4, base: { museum: MUSEUM, vintage: 250 },
       raid: [{ after: 180, from: CITY, units: [['drone', 0, 0], ['drone', 24, 16], ['drone', -14, 22], ['drone', 30, -20]] }, { after: 120, from: CITY, units: [['mule', 0, 0], ['mule', 30, -14], ['mule', 20, 18], ['mule', 58, -30], ['mule', 52, 4]] }] },
     won: war => war.raid.done, cheer: 'THE BASE IS SAFE', fail: 'THE BASE IS LOST',
-    lost: war => !war.units.some(u => war.up(u) && !u.hides && StartCrap.kinds[u.kind].side === 'human') && !war.base.buildings.some(b => b.jobs.some(job => job.got)),
-    goal: war => (!war.base.open ? ['FIND A PLACE FOR A BASE.'] : ['REBELS IN TENTS: ' + housed(war) + '/' + REBELS, 'MORE QUARTERBACKS. THERE ARE ' + units(war, 'quarterback') + '.']),
+    // nobody's out there, nobody's about to be, and there's nobody left in a tent or the stadium who could be
+    lost: war => !war.units.some(u => war.up(u) && !u.hides && StartCrap.kinds[u.kind].side === 'human') && !war.base.buildings.some(b => b.jobs.some(job => job.got && (job.signed || job.kind !== 'quarterback')) || war.base.vintage >= 15 && (b.inside || b.jobs.some(job => job.signed))),
+    goal: war => (!war.base.open ? ['FIND A PLACE FOR A BASE.'] : ['REBELS FOUND: ' + found(war) + '/' + REBELS, 'MORE QUARTERBACKS. THERE ARE ' + units(war, 'quarterback') + '.']),
     says: [
       { when: () => true, talk: [{ text: 'WE PROBABLY ONLY HAVE A FEW MINUTES TO PREPARE BEFORE THEY COME AFTER US.' }] },
       { when: () => true, text: ['WE NEED A PLACE THE ROBOTS WON\'T LOOK.', 'TRY THE DIRT ROAD, UP AND TO THE LEFT.'] },
       { when: war => war.base.open, text: ['AN AIR MUSEUM. IT\'S ALL FROM BEFORE 1930.', 'PICK IT TO SEE WHAT WE CAN BUILD.'] },
       { when: war => war.base.buildings.length > 1, text: ['FORKLIFTS BRING THE VINTAGE OVER,', '5 AT A TIME. MORE OF THEM IS FASTER.'] },
-      { when: war => war.units.some(u => u.kind === 'rebel' && !u.hides), text: ['"ARE THOSE SHOULDER PADS?"', 'FIND THE REBELS A TENT, AND SEND THEM IN.'] },
-      { when: war => has(war, 'tent', true), text: ['THERE ARE REBELS HIDING IN THE WOODS,', 'IN BOTH CORNERS ON THE RIGHT.'] },
-      { when: war => has(war, 'stadium', true), text: ['A STADIUM! PICK IT TO TRAIN QUARTERBACKS.', 'REBELS IN TENTS MAKE ROOM FOR MORE.'] },
+      { when: war => first(war) && !first(war).hides, who: first, talk: [{ text: 'WOW, YOU GOT OUT AFTER THEY LOCKED IT DOWN. THERE ARE OTHERS OUT HERE SEARCHING FOR SHELTER.' }] },
+      { when: war => war.units.some(u => u.kind === 'rebel' && !u.hides && !u.first), text: ['"ARE THOSE SHOULDER PADS?"', 'A STADIUM CAN MAKE QUARTERBACKS OF THEM.'] },
+      { when: war => has(war, 'tent') || has(war, 'stadium'), text: ['THERE ARE REBELS HIDING IN THE WOODS,', 'IN BOTH CORNERS ON THE RIGHT.'] },
+      { when: war => has(war, 'tent', true), text: ['REBELS ARE SAFE IN A TENT.', 'THE STADIUM CAN CALL THEM FROM THERE.'] },
+      { when: war => has(war, 'stadium', true), text: ['A STADIUM! PICK IT TO TRAIN QUARTERBACKS.', 'IT TAKES A REBEL, AND 5 VINTAGE.'] },
       { when: war => war.raid.n === 1 && war.raid.left < 118.5, talk: [{ text: 'NOW THAT THEY KNOW WHERE WE ARE, THEY\'RE GONNA SEND THE BIG DOGS. LET\'S USE THE CARS AS A BUNKER.' }] },
       { when: war => war.raid.n === 1 && war.raid.left < 118, text: ['SEND QUARTERBACKS TO A CAR, 4 IN EACH.', 'THEY CAN THROW FARTHER FROM IN THERE.'] },
     ],

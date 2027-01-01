@@ -18,7 +18,8 @@
 //   start(crowd, keep, pay, reward)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y), drag(x, y), hover(x, y) }
 //   tap      a finger on the screen, which has to do for everything
 //   point    optional, the mouse was clicked there. left is then the action button, and right is fire. false: that click was nothing to press for
-//   drag     optional, the mouse moved there with its left button down
+//   drag     optional, the mouse moved there with a button down. the third thing it gets is which one: 'action' or 'fire'
+//   slide    optional, the mouse moved there after a click that was nothing to press for, with the button still down. or a finger did, after a tap
 //   hover    optional, the mouse moved there without it. never for a finger
 // It can also have art, for its cabinet in the room (machine.js), in art.desk for a desk with a PC (desk.js), and in art.closeup for here:
 //   { edge, ink, sign(g, x, y, w, h), bezel(g, x, y, w, h), panel(g, x, y, w, h) }   ink is for words on the panel
@@ -134,7 +135,7 @@ const Cabinet = (() => {
     const it = kept.get(at) || begin(name, crowd, at, free, before), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
     const pad = { x: 0, y: 0, action: true, fire: true, hit: {} };   // the buttons start held, so the press that opened this doesn't count
     let spot = null, shown = 0, shell = null;
-    let mouse = null;                                // which of its buttons are down, once we know
+    let mouse = null, loose = false;                 // which of its buttons are down, once we know. loose: that was a click with nothing to press for
     const held = { action: false, fire: false }, clicked = { action: false, fire: false };      // clicked: since the last update, however quick it was
 
     function layout(W, H) {
@@ -176,6 +177,7 @@ const Cabinet = (() => {
       for (const t of touches.values()) {
         if (t.kind === 'action') { action = true; continue; }
         if (t.kind === 'fire') { fire = true; continue; }
+        if (t.kind === 'screen') continue;
         const dx = t.x - t.cx, dy = t.y - t.cy;
         if (t.near && art && art.steer) { [x, y] = art.steer(dx, dy, spot); continue; }
         if (Math.hypot(dx, dy) < 5) continue;
@@ -192,9 +194,11 @@ const Cabinet = (() => {
       mouse = buttons;
       if (!(buttons & 1)) held.action = false;
       if (!(buttons & 2)) held.fire = false;
-      const press = name => { if (!inside || it.slot || !it.run.point || it.run.point(x - s.sx, y - s.sy) !== false) held[name] = clicked[name] = true; };
+      if (!buttons) loose = false;
+      const press = name => { if (!inside || it.slot || !it.run.point || it.run.point(x - s.sx, y - s.sy) !== false) held[name] = clicked[name] = true; else loose = true; };
       if (fresh & 2) press('fire'); else if (fresh & 1 && inside) press('action');
-      else if (type === 'move' && held.action && !it.slot && it.run.drag) it.run.drag(x - s.sx, y - s.sy);
+      else if (type === 'move' && loose) { if (!it.slot && it.run.slide) it.run.slide(x - s.sx, y - s.sy); }
+      else if (type === 'move' && (held.action || held.fire) && !it.slot && it.run.drag) it.run.drag(x - s.sx, y - s.sy, held.action ? 'action' : 'fire');
       else if (type === 'move' && !held.action && inside && !it.slot && it.run.hover) it.run.hover(x - s.sx, y - s.sy);
       return type === 'down' && (inside || !(fresh & 1));
     }
@@ -227,10 +231,10 @@ const Cabinet = (() => {
         if (!s) return;
         const out = x >= s.close.x - 4 && y <= s.close.y + s.close.s + 4;
         if (buttons !== undefined && !(type === 'down' && out) && click(type, x, y, buttons)) return;
-        if (type === 'move') { const t = touches.get(id); if (t) { t.x = x; t.y = y; } return; }
+        if (type === 'move') { const t = touches.get(id); if (t && t.kind === 'screen') { if (!it.slot && it.run.slide) it.run.slide(x - s.sx, y - s.sy); } else if (t) { t.x = x; t.y = y; } return; }
         if (type === 'up') { touches.delete(id); return; }
         if (out) { leave(); return; }
-        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (it.slot) Slot.press(it.slot); else if (it.run.tap) it.run.tap(x - s.sx, y - s.sy); return; }
+        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (it.slot) Slot.press(it.slot); else if (it.run.tap) { touches.set(id, { kind: 'screen' }); it.run.tap(x - s.sx, y - s.sy); } return; }
         if (y < s.sy) return;
         if (x > s.W / 2) { touches.set(id, { kind: Math.hypot(x - s.fire.x, y - s.fire.y) < Math.hypot(x - s.action.x, y - s.action.y) ? 'fire' : 'action' }); return; }
         const near = Math.hypot(x - s.stick.x, y - s.stick.y) < (art && art.steer ? 42 : 34);     // on the joystick it leans toward the finger. elsewhere it leans the way you drag

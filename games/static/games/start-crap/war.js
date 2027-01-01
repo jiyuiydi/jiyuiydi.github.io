@@ -12,7 +12,7 @@
 //   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit. or 'spray', a few times a second while the water's on. or 'heal', unit by by. or 'trap', set, at x, y. or 'snap', on unit. or 'zap', a ring's on its way out
 // StartCrap.war(start, level). level is all optional:
 //   enemies { robot: ['human'] }   who the drones in a line go for when they see them, without being hit first
-//   scans   { robot: ['human'] }   who they only look over, and then leave alone. news: 'scan', unit, by whoever they saw. That drone stops for SCANNING seconds, and so does everyone in their group. If one of them's told to do something before it's over, it attacks. Otherwise it catches up with the rest. None of them do it again for RESCAN seconds
+//   scans   { robot: ['human'] }   who they only look over, and then leave alone. news: 'scan', unit, by whoever they saw. That drone stops for SCANNING seconds, and so does everyone in their group. If one of them's told to do something in the first STILL seconds, before it says to move along, it attacks. Otherwise it catches up with the rest. None of them do it again for RESCAN seconds
 //   lanes   [{ from, to, speed, every, form, full }]   drones at work. They come along in clusters, every so far apart, each drone at form's [along, across], and start over from the beginning at the end.
 //           full: how far along they pick up their box. They carry on until they spot an enemy, or get hit, and go back to it when they've lost them
 //   crossfire   lasers hit whoever's in the way, friend or not. together: the one side's a group from the start
@@ -20,7 +20,7 @@
 //   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw
 //   raid    [{ after, from, units }]   robots that come after you. war.raid, in raid.js
 //   cars    how many fit in each car. war.cars: { x, y, thing, hp, wrecked }. war.board(who, car) sends quarterbacks in, and riders(car) is who's in it. u.car is the one they're in. They stay put and throw at any enemy in reach, a bit further than usual, and it takes the hits for them until it's wrecked. Told to go somewhere, they get out
-//   base    { museum, vintage, room }   there's a base to build. war.base has it, and it's in base.js. start can say more about someone, after which way they face: { hides: 1 } is somebody who's hiding with everyone else in camp 1, and doesn't take orders until they've been found
+//   base    { museum, vintage }   there's a base to build. war.base has it, and it's in base.js. start can say more about someone, after which way they face: { hides: 1 } is somebody who's hiding with everyone else in camp 1, and doesn't take orders until they've been found
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
 // A fight between the other two sides is none of their business. Whoever sees one, and has nothing else to do, turns to face it and backs away until it's out of sight.
 // Whoever heals goes to the friend nearby who needs it most, and only fights when told to, or when they're hit and there's nobody to help.
@@ -81,7 +81,7 @@ StartCrap.missions = (() => {
 StartCrap.war = (() => {
   const CAR = 400, LEAN = 24, TURN = 11, BALL = 250, SIGHT = 5 * 32, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
   const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292], ['nurse', 330, 300], ['compy', 396, 384], ['compy', 378, 392], ['compy', 412, 376], ['exterminator', 306, 304], ['compy', 428, 388], ['compy', 330, 392], ['rebel', 318, 282]];
-  const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110, SCANNING = 4.8, GRACE = 0.7, RESCAN = 10;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit. SCANNING: how long a drone stops to look someone over. GRACE: it doesn't count as moving this soon after it says halt
+  const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110, SCANNING = 4.8, STILL = 3, GRACE = 0.7, RESCAN = 10;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit. SCANNING: how long a drone stops to look someone over. STILL: how long they have to hold still for it, until it says to move along. GRACE: it doesn't count as moving this soon after it says halt
   // CAR: how many hits a car can take. LEAN: how much further they can throw from inside one
   const LOOSE = 72;                                  // a group no wider than this, from the middle, keeps its formation
   // HEAT: seconds a fight still counts as one after the last blow. BACK: how fast they back away, next to walking
@@ -121,10 +121,10 @@ StartCrap.war = (() => {
       const c = u.boards; if (!c || !up(u)) return; if (c.wrecked || u.target) { u.boards = null; return; }
       if (!map.inside(map.foot(c.thing, 15), u.x, u.y)) { if (!u.path.length) walk(u, ...beside(c, u.x, u.y)); u.boards = c; return; }
       const taken = riders(c).map(o => o.seat); u.boards = null; if (taken.length >= level.cars) return;
-      u.seat = [0, 1, 2, 3, 4, 5, 6, 7].find(n => !taken.includes(n)); const along = (u.seat - (level.cars - 1) / 2) * 6, flip = /2$/.test(c.thing.id) ? -1 : 1;
-      u.car = c; u.team = null; u.path = []; u.x = c.x + along * flip; u.y = c.y + along / 2; act(u, 'stand'); news.push({ what: 'got in', unit: u });
+      u.seat = [0, 1, 2, 3, 4, 5, 6, 7].find(n => !taken.includes(n)); const along = [-3, -3, -11, -11][u.seat % 4], across = u.seat % 2 ? 3 : -3, flip = /2$/.test(c.thing.id);      // two in front, and two in back
+      u.car = c; u.team = null; u.path = []; u.x = c.x + (flip ? across - along : along - across); u.y = c.y + (along + across) / 2; act(u, 'stand'); news.push({ what: 'got in', unit: u });
     }
-    function out(u, x, y) { const c = u.car; if (!c) return; u.car = null; [u.x, u.y] = beside(c, x === undefined || Math.hypot(x - c.x, y - c.y) < 2 ? u.x + u.seat - 1.5 : x, y === undefined ? c.y + 20 : y); act(u, 'stand'); }
+    function out(u, x, y) { const c = u.car; if (!c) return; u.car = null; [u.x, u.y] = beside(c, x === undefined || Math.hypot(x - c.x, y - c.y) < 2 ? c.x + u.seat * 6 - 9 : x, y === undefined ? c.y + 20 : y); act(u, 'stand'); }
     function dent(c, harm) { c.hp = Math.max(0, c.hp - harm); c.flash = 0.12; if (c.hp || c.wrecked) return; c.wrecked = true; news.push({ what: 'wreck', unit: riders(c)[0], x: c.x, y: c.y, car: c }); for (const u of riders(c)) { out(u); u.target = null; } }
     function ride(u, dt) {                           // from inside: whoever's in reach
       const reach = kinds[u.kind].reach + LEAN, can = o => up(o) && !friends(o, u) && far(o, u) <= reach && clear(u, o, 2); u.path = []; u.shy = null;
@@ -258,12 +258,12 @@ StartCrap.war = (() => {
       news.push({ what: 'spot', unit: u, by: who });
     }
     const held = who => check && list(who).find(u => check.all.includes(u)), early = who => !!held(who) && check.t < GRACE;
-    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; for (const u of list(who)) { u.haul = null; u.into = null; u.boards = null; } return order(who, ...rest); };      // an order from the player
+    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; for (const u of list(who)) { u.haul = null; u.into = null; u.call = null; u.boards = null; } return order(who, ...rest); };      // an order from the player
     function checking(dt) {
       if (!check) return;
       const { by, broke } = check; check.t += dt;
       if (broke && up(broke) && up(by) && !by.target) { engage(by, broke); news.push({ what: 'spot', unit: by, by: broke }); }
-      if (broke || by.target || !up(by) || check.t >= SCANNING) check = null;
+      if (broke || by.target || !up(by) || check.t >= STILL) check = null;
     }
     function lose(u, dt) { u.lost = far(u, u.target) > SIGHT || !map.clear(u.x, u.y, u.target.x, u.target.y, 2) ? (u.lost || 0) + dt : 0; if (u.lost > LOST) { u.target = null; u.lost = 0; } }
     // A laser doesn't care who it was meant for. -> whoever's first in the way
