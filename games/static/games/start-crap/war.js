@@ -10,6 +10,12 @@
 //   war.group(unit)        everyone in a group with them, and themselves. Whoever gets an order together is a group from then on, and leaves any other. Nobody leads
 //   war.left()             the sides that still have someone standing
 //   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit. or 'spray', a few times a second while the water's on. or 'heal', unit by by. or 'trap', set, at x, y. or 'snap', on unit. or 'zap', a ring's on its way out
+// StartCrap.war(start, level). level is all optional:
+//   enemies { robot: ['human'] }   who the drones in a line go for when they see them, without being hit first
+//   lanes   [{ from, to, speed, every, form, full }]   drones at work. They come along in clusters, every so far apart, each drone at form's [along, across], and start over from the beginning at the end.
+//           full: how far along they pick up their box. They carry on until they spot somebody, or get hit, and go back to it when they've lost them
+//   crossfire   lasers hit whoever's in the way, friend or not. together: the one side's a group from the start
+//   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
 // A fight between the other two sides is none of their business. Whoever sees one, and has nothing else to do, turns to face it and backs away until it's out of sight.
 // Whoever heals goes to the friend nearby who needs it most, and only fights when told to, or when they're hit and there's nobody to help.
@@ -69,16 +75,24 @@ StartCrap.missions = (() => {
 StartCrap.war = (() => {
   const TURN = 11, BALL = 250, SIGHT = 5 * 32, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
   const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292], ['nurse', 330, 300], ['compy', 396, 384], ['compy', 378, 392], ['compy', 412, 376], ['exterminator', 306, 304], ['compy', 428, 388], ['compy', 330, 392]];
+  const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit
   const LOOSE = 72;                                  // a group no wider than this, from the middle, keeps its formation
   // HEAT: seconds a fight still counts as one after the last blow. BACK: how fast they back away, next to walking
   const heading = (dx, dy) => Math.atan2(dy / 0.6, dx);        // the ground is squashed, so that's how far around they really are
   const ground = (dx, dy) => Math.hypot(dx, dy / 0.6);         // and how far apart
 
-  return start => {
+  return (start, level = {}) => {
     const units = [], balls = [], traps = [], waves = []; let news = [];
     const flies = u => !!kinds[u.kind].flies, wall = (u, x, y) => (flies(u) ? x < 0 || y < 0 || x > map.W || y > map.H : map.wall(x, y)), clear = (a, b, what) => flies(a) || flies(b) || map.clear(a.x, a.y, b.x, b.y, what);      // clear: nothing between those two
     const route = (u, x, y) => (flies(u) ? [[Math.max(8, Math.min(map.W - 8, x)), Math.max(8, Math.min(map.H - 8, y))]] : map.route(u.x, u.y, x, y));
     (start || START).forEach(([kind, x, y, angle], id) => { if (!kinds[kind].flies) [x, y] = map.nearest(x, y); units.push({ id, kind, x, y, angle: angle !== undefined ? angle : kinds[kind].side === 'dinosaur' && kind !== 'brachiosaurus' ? -1.9 : 1.2, hp: kinds[kind].hp, target: null, team: null, path: [], act: 'stand', t: id * 0.7, struck: false, think: 0, rest: 0 }); });
+    let clock = 0;
+    if (level.together) { const team = {}; for (const u of units) if (kinds[u.kind].side === level.together) u.team = team; }
+    for (const lane of level.lanes || []) {
+      const [x0, y0] = lane.from, [x1, y1] = lane.to, long = lane.long = Math.hypot(x1 - x0, y1 - y0); lane.way = [(x1 - x0) / long, (y1 - y0) / long];
+      const many = Math.round(long / lane.every);
+      for (let i = 0; i < many; i++) { const crew = {}; for (const [along, across] of lane.form) units.push({ id: units.length, kind: 'drone', x: x0, y: y0, angle: heading(...lane.way), hp: kinds.drone.hp, target: null, team: null, path: [], act: 'run', t: units.length * 0.7, struck: false, think: 0, rest: 0, line: { lane, crew, at: (i / many * long + (lane.shift || 0) + along + long) % long, across, on: true } }); }
+    }
     const up = u => u.hp > 0, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
     const act = (u, what) => { if (u.act !== what) { u.act = what; u.t = 0; } };
 
@@ -123,7 +137,7 @@ StartCrap.war = (() => {
     // A robot in reach, that's in a fight with their side, or that they were sent after
     const bug = u => units.find(o => up(o) && kinds[o.kind].side === 'robot' && !friends(o, u) && !(o.stun > 0) && far(o, u) <= kinds[u.kind].zap.reach && (u.target === o || o.heat > 0 && friends(o.foe, u)));
     const free = u => up(u) && !u.target && (!u.path.length || u.along);      // nothing else to do
-    const sees = (u, who) => far(u, who) <= SIGHT && clear(u, who, 2);      // 5 tiles, and over anything that can be thrown over
+    const sees = (u, who) => (u.line ? far(u, who) <= NEAR && map.clear(u.x, u.y, who.x, who.y, 2) : far(u, who) <= SIGHT && clear(u, who, 2));      // 5 tiles, and over anything that can be thrown over
     function alarm(u, by) {                          // u was hit. friends who saw it go for the closest one they can see from that side
       for (const o of units) {
         if (o === u || !friends(o, u) || friends(o, by) || kinds[o.kind].heals || !free(o) || !sees(o, u)) continue;
@@ -189,6 +203,29 @@ StartCrap.war = (() => {
       if (!f && u.shy && flees(u)) { u.watch = u.shy; u.gaze = 1.3; }                     // far enough. now, what was that?
       u.shy = !f || seen.some(ours) ? null : [(f.x + f.foe.x) / 2, (f.y + f.foe.y) / 2];
     }
+    // At work: where they should be by now, and on their way back to it if they've been off fighting
+    function work(u, dt) {
+      const { lane, at, across } = u.line, s = (at + clock * lane.speed) % lane.long, x = lane.from[0] + lane.way[0] * s - across, y = lane.from[1] + lane.way[1] * s + across / 2;
+      u.empty = s < lane.full; u.path = []; act(u, 'run');
+      if (!u.line.on) { const d = Math.hypot(x - u.x, y - u.y), go = (kinds[u.kind].speed + 20) * dt; if (d > go) { face(u, x, y, dt); u.x += (x - u.x) / d * go; u.y += (y - u.y) / d * go; return; } u.line.on = true; }
+      u.x = x; u.y = y; u.angle = heading(...lane.way);
+    }
+    const light = u => (u.line && up(u) && !u.target && !(u.stun > 0) ? { x: u.x + Math.cos(u.angle) * LIGHT.out, y: u.y + Math.sin(u.angle) * LIGHT.out * 0.6, wide: LIGHT.wide, tall: LIGHT.tall } : null);
+    function watch(u, dt) {                          // is somebody in its light?
+      const it = light(u), foes = level.enemies && level.enemies[kinds[u.kind].side]; if (!it || !foes) { u.notice = 0; return; }
+      const who = units.find(o => up(o) && foes.includes(kinds[o.kind].side) && ((o.x - it.x) / it.wide) ** 2 + ((o.y - it.y) / it.tall) ** 2 < 1 && map.clear(u.x, u.y, o.x, o.y, 2));
+      u.notice = who ? (u.notice || 0) + dt : 0; if (u.notice < NOTICE) return;
+      for (const o of units) if (o.line && o.line.crew === u.line.crew && up(o) && !o.target) engage(o, who);
+      news.push({ what: 'spot', unit: u, by: who });
+    }
+    function lose(u, dt) { u.lost = far(u, u.target) > SIGHT || !map.clear(u.x, u.y, u.target.x, u.target.y, 2) ? (u.lost || 0) + dt : 0; if (u.lost > LOST) { u.target = null; u.lost = 0; } }
+    // A laser doesn't care who it was meant for. -> whoever's first in the way
+    function first(u, who) {
+      if (!level.crossfire) return who;
+      const dx = who.x - u.x, dy = who.y - u.y, d = Math.hypot(dx, dy) || 1; let best = who, least = d;
+      for (const o of units) { if (o === u || o === who || !up(o) || flies(o)) continue; const k = ((o.x - u.x) * dx + (o.y - u.y) * dy) / d; if (k > 4 && k < least && Math.abs((o.x - u.x) * dy - (o.y - u.y) * dx) / d < kinds[o.kind].size) { best = o; least = k; } }
+      return best;
+    }
     const flees = u => kinds[u.kind].side === 'dinosaur';
     function back(u, dt) {
       const all = close(u), [x, y] = u.shy, run = flees(u), go = (run ? 1 : BACK) * Math.min(...all.map(o => kinds[o.kind].speed)) * dt;
@@ -223,7 +260,7 @@ StartCrap.war = (() => {
     }
     function step(u, dt) {
       if (up(u) && u.stun > 0) { u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt; u.heat = Math.max(0, (u.heat || 0) - dt); u.stun -= dt; if (u.stun <= 0) { u.held = false; act(u, 'stand'); } return; }
-      if (up(u)) look(u, dt);
+      if (up(u) && u.line) { if (u.target) { u.line.on = false; lose(u, dt); } } else if (up(u)) look(u, dt);
       const k = kinds[u.kind], who = u.target; u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt; u.heat = Math.max(0, (u.heat || 0) - dt);
       if (!up(u)) return;
       if (u.act === 'leap') { if (who && !u.from) face(u, who.x, who.y, dt); leap(u); return; }
@@ -234,7 +271,7 @@ StartCrap.war = (() => {
         if (!k.spray && !u.struck && u.t >= (k.hammers ? k.hammers[u.end] : k).wind) {
           u.struck = true;
           if (k.hammers) slam(u);
-          else if (k.laser) { if (who && clear(u, who)) { news.push({ what: 'laser', unit: who, by: u }); hurt(who, u, k.harm, 0, 0, 0); } }
+          else if (k.laser) { if (who && clear(u, who)) { const hit = first(u, who); news.push({ what: 'laser', unit: hit, by: u }); hurt(hit, u, k.harm, 0, 0, 0); } }
           else if (who && k.throws) { balls.push({ x: u.x, y: u.y, z: k.mouth, from: u, to: who, t: 0, lasts: k.falls || Math.max(0.12, far(u, who) / BALL) }); news.push({ what: 'throw', unit: u }); }
           else if (who && far(u, who) < k.reach + 8) { news.push({ what: 'scratch', unit: who, by: u }); hurt(who, u, k.harm, who.x - u.x, who.y - u.y, k.shove); }
         }
@@ -264,6 +301,7 @@ StartCrap.war = (() => {
         if (k.leap && u.rest <= 0 && d >= k.leap.near && d <= k.leap.reach && spot(u, who)) { u.path = []; if (face(u, who.x, who.y, dt)) { act(u, 'leap'); u.struck = false; u.from = null; } return; }
         u.think -= dt; if (u.think <= 0) { u.path = route(u, who.x, who.y); u.think = 0.35; }
       }
+      if (!who && u.line) { work(u, dt); return; }
       if (!who && u.shy) { back(u, dt); return; }
       if (!u.path.length) { act(u, 'stand'); if (u.watch) { face(u, ...u.watch, dt); u.gaze -= dt; if (u.gaze <= 0) u.watch = null; } return; }
       const [x, y] = u.path[0], d = Math.hypot(x - u.x, y - u.y), go = k.speed * dt;
@@ -278,7 +316,7 @@ StartCrap.war = (() => {
     const airborne = u => u.act === 'leap' && u.from && !u.struck;
     function apart(dt) {                             // nobody stands on anybody. whoever flies only makes room for the others that do
       for (const a of units) for (const b of units) {
-        if (a.id >= b.id || !up(a) || !up(b) || flies(a) !== flies(b) || airborne(a) || airborne(b)) continue;
+        if (a.id >= b.id || a.line && a.line.on || b.line && b.line.on || !up(a) || !up(b) || flies(a) !== flies(b) || airborne(a) || airborne(b)) continue;
         const need = kinds[a.kind].size + kinds[b.kind].size, dx = b.x - a.x || 0.01, dy = (b.y - a.y) * 1.3, d = Math.hypot(dx, dy); if (d >= need) continue;
         const push = Math.min(need - d, 60 * dt) / 2, px = dx / d * push, py = dy / d * push;
         for (const [u, s, o] of [[a, -1, b], [b, 1, a]]) if (!u.held && !wall(u, u.x + px * s, u.y + py * s)) { u.x += px * s; u.y += py * s; if (u.path.length === 1 && !u.target && Math.hypot(u.path[0][0] - u.x, u.path[0][1] - u.y) < need && !o.path.length && Math.hypot(u.path[0][0] - o.x, u.path[0][1] - o.y) < need) u.path = []; }      // someone's already standing there. close enough
@@ -289,8 +327,9 @@ StartCrap.war = (() => {
       u.wait += dt; if (u.wait > 1.5) { u.path = []; u.wait = 0; }
     }
     function update(dt) {
-      news = [];
+      news = []; clock += dt;
       for (const u of units) step(u, dt);
+      for (const u of units) if (u.line) watch(u, dt);
       apart(dt);
       for (const u of units) settle(u, dt);
       for (const it of traps) { it.t += dt; if (it.shut) continue; const u = units.find(u => up(u) && kinds[u.kind].side === 'dinosaur' && !airborne(u) && !u.held && far(u, it) <= kinds[it.by.kind].traps.wide); if (u) snap(it, u); }
@@ -304,6 +343,7 @@ StartCrap.war = (() => {
       for (let i = balls.length - 1; i >= 0; i--) if (balls[i].done) balls.splice(i, 1);
       return news;
     }
-    return { units, balls, traps, waves, SIGHT, trap, go, attack, join, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
+    for (const u of units) if (u.line) work(u, 0);
+    return { light, units, balls, traps, waves, SIGHT, trap, go, attack, join, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
   };
 })();

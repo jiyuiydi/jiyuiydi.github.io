@@ -47,6 +47,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     package: { colors: ['#b98a52', '#f4f1e4', '#8a6238', '#f4f1e4'], many: 13, wide: 58, sound() { Sound.tone(95, 38, 0.22, 0.13); Sound.hiss(0.1, 0.05); } },      // cardboard, and those white things that get everywhere
   };
   const say = (u, what) => { for (const tone of looks[u.kind].says[what]) Sound.tone(...tone); };
+  let spotted = [];                                // drones that have just seen someone: { who, t }
   let war = StartCrap.war(), page = 'title', time = 0, since = 0, chosen = [], arrow = { x: W / 2, y: VIEW / 2 }, fast = 0, camera = { x: 256, y: 200 }, marks = [], bits = [], beams = [], chart = null, shake = 0, last = null, sent = null, grip = null;      // chosen: everyone who's picked, and the first one does the talking. last: who was picked, when, and where, to notice a second press. sent: the same, for GO. grip: SELECT's being held: { x, y (where on the map it was pressed), who (was there), since }
   let hush = () => {}, spoke = false; StartCrap.voices.warm();      // hush: stops whoever's talking. spoke: the last thing said was that something else
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -58,29 +59,36 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const cards = [...SIDE.map((s, i) => ({ x: 2 + i * 85, y: 30, w: 82, h: 146 })), { x: 2, y: 182, w: 252, h: 34 }];
   // What each campaign tells before its battle, a card at a time: [picture, from dev-assets/cards.js, and what it says]
   const STORY = {
-    human: [['card-created', 'HUMANS CREATED THE ROBOTS.'], ['card-outlawed', 'THE ROBOTS OUTLAWED ANY', 'TECHNOLOGY BEYOND 1930.', 'THE CITIES WERE ABANDONED.']],
+    escape: [['card-created', 'HUMANS CREATED THE ROBOTS.']],
+    human: [['card-outlawed', 'THE ROBOTS OUTLAWED ANY', 'TECHNOLOGY BEYOND 1930.', 'THE CITIES WERE ABANDONED.']],
     robot: [['card-dinosaurs', 'THEN THE ROBOTS BROUGHT BACK', 'THE DINOSAURS.'], ['card-loose', 'THE DINOSAURS DIDN\'T WANT', 'TO BE IN ZOOS.']],
     dinosaur: [['card-wild', 'THE DINOSAURS HELPED THE WILD', 'TAKE BACK THE CITIES.']],
   };
   const played = () => Save.read('start-crap') || {}, first = i => (i && i < SANDBOX ? SIDE[i - 1] : null), locked = i => !!first(i) && !played()[kinds[first(i).kind].side];      // each campaign waits for the one before it
+  const LEVELS = { human: ['escape', 'human'], robot: ['robot'], dinosaur: ['dinosaur'] };      // the missions in each campaign, in order
+  let level = null, later = false, said = [], saying = null, won = false;      // level: which mission. later: they got far enough to start again from there. said: which captions have been up. saying: the one that is: { text, t }. won: they got out
   let card = 0;                                    // how many cards they've seen of this story
   let mine = null;                                 // whose orders you give. null: everyone's
   let spot = 0, before = 0, show = null;           // spot: which one's lit up on the menu. before: the last campaign that was. show: the attack that's on, or over and holding still: { i, t }
-  function menu(to = 0) { war = StartCrap.war(); chosen = []; marks = []; bits = []; beams = []; shake = 0; spot = to; before = 0; show = null; pause = null; hush(); Sound.tone(200, 400, 0.12); turn('menu'); }
+  function menu(to = 0) { place('crossroads'); war = StartCrap.war(); chosen = []; marks = []; bits = []; beams = []; shake = 0; spot = to; before = 0; show = null; pause = null; hush(); Sound.tone(200, 400, 0.12); turn('menu'); }
   let fresh = false;                               // was that the first time that campaign was played?
   function back() { const i = SIDE.findIndex(s => kinds[s.kind].side === mine); menu(!mine ? SANDBOX : fresh && i < SANDBOX - 1 ? i + 1 : i); fresh = false; }      // to the menu, on the one that's just been unlocked
+  function after() {                               // a battle's over. on to the next one, or another go at this one, or the menu
+    const m = mission(), next = level && LEVELS[mine][LEVELS[mine].indexOf(level) + 1];
+    if (m && m.again && !won) newPlay(); else if (won && next) { level = next; later = false; card = 0; Sound.tone(160, 240, 0.4, 0.05); turn('card'); } else back();
+  }
   const over = (x, y) => cards.findIndex(c => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
   function light(i) { if (i === spot) return; spot = i; show = null; Sound.tone(420, 480, 0.05, 0.03); }
   function pick(i) {
-    light(i); if (i === SANDBOX) { mine = null; hush(); pay(newPlay); return; }
+    light(i); if (i === SANDBOX) { mine = null; level = null; hush(); pay(newPlay); return; }
     if (locked(i)) { Sound.tone(130, 90, 0.12, 0.07); return; }
     if (show && !show.sent) { enter(); return; }     // again: never mind the show
     show = { i, t: 0, sent: false }; const clip = StartCrap.voices.next(SIDE[i].kind); hush(); hush = clip ? Sound.play(clip.samples, clip.rate, 0.45) : () => {};
   }
-  function enter() { if (show.sent) return; show.sent = true; const { side } = kinds[SIDE[show.i].kind]; pay(() => { mine = side; card = 0; Sound.tone(160, 240, 0.4, 0.05); turn('card'); }); }
-  function nextCard() { if (++card < STORY[mine].length) { Sound.tone(160, 240, 0.4, 0.05); turn('card'); } else newPlay(); }
+  function enter() { if (show.sent) return; show.sent = true; const { side } = kinds[SIDE[show.i].kind]; pay(() => { mine = side; level = LEVELS[side][0]; later = false; card = 0; Sound.tone(160, 240, 0.4, 0.05); turn('card'); }); }
+  function nextCard() { if (++card < STORY[level].length) { Sound.tone(160, 240, 0.4, 0.05); turn('card'); } else newPlay(); }
   function cardDraw(g) {
-    const [picture, ...lines] = STORY[mine][card]; r(g, '#0c0e10', 0, 0, W, H); stamp(g, picture, 0, 0); r(g, SIDES[mine], 0, 152, W, 1);
+    const [picture, ...lines] = STORY[level][card]; r(g, '#0c0e10', 0, 0, W, H); stamp(g, picture, 0, 0); r(g, SIDES[mine], 0, 152, W, 1);
     const all = g.globalAlpha, dark = 1 - Math.min(1, since * 1.6); if (dark > 0) { r(g, 'rgba(0,0,0,' + dark + ')', 0, 0, W, H); }
     let left = Math.floor((since - 0.4) * 34); lines.forEach((s, i) => { if (left > 0) Font.draw(g, s.slice(0, left), (W - Font.width(s)) >> 1, 164 + i * 11 + (3 - lines.length) * 5, '#f4f1e4'); left -= s.length; });
     if (left > 8 && time % 1 < 0.7) Font.draw(g, Input.touch ? 'TAP TO GO ON' : 'PRESS SELECT', W / 2, 208, SIDES[mine], 1, 0.5);
@@ -121,7 +129,20 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (kind === 'mule') { if (t < 0.2) for (const [w, color] of [[t < 0.09 ? 7 : 4, 'rgba(255,58,88,.35)'], [t < 0.09 ? 4 : 2, '#ff3a58'], [t < 0.09 ? 2 : 0, '#ffffff']]) if (w) bolt(g, color, w, [x, y], [x + 120, y + 60]); return; }
     if (t < 1.2) stamp(g, 'big-' + kinds[kind].throws + '-' + Math.floor(t * 20) % 4, x + t * 230 * Math.sign(from[0]), y + t * 60 - Math.sin(Math.min(1, t * 1.4) * Math.PI) * 16);
   }
-  function newPlay() { const m = mine && StartCrap.missions[mine]; war = StartCrap.war(m && m.start); chosen = []; last = null; sent = null; grip = null; pause = null; going = null; marks = []; bits = []; beams = []; arrow = { x: W / 2, y: VIEW / 2 }; look(...(m ? m.look : [392, 280])); Sound.tone(200, 600, 0.2); turn('play'); }
+  function place(name) { if (map.name !== name) { map.use(name); chart = null; } }
+  const mission = () => (level ? StartCrap.missions[level] : null);
+  function newPlay() { const m = mission(), from = later ? m.later : m; place(m && m.map || 'crossroads'); if (m && m.gate) map.lock(true); war = m ? StartCrap.war(from.start, m.level) : StartCrap.war(); said = m && m.says && later ? m.says.slice(0, 2) : []; saying = null; won = false; opened = false; chosen = m && m.level && m.level.together ? war.units.filter(ours) : []; last = null; sent = null; grip = null; pause = null; going = null; marks = []; bits = []; beams = []; arrow = { x: W / 2, y: VIEW / 2 }; look(...(m ? from.look : [392, 280])); Sound.tone(200, 600, 0.2); turn('play'); }
+
+  // What a level has going on besides the fighting: captions, the gate, and whether they've made it
+  function follow(dt) {
+    const m = mission(); if (!m) return;
+    if (saying && (saying.t += dt) > 6.5) saying = null;
+    for (const it of m.says || []) if (!said.includes(it) && it.when(war)) { said.push(it); if (it.text) { saying = { text: it.text, t: 0 }; Sound.tone(520, 660, 0.08, 0.03); } break; }
+    if (m.later && !later && m.later.when(war)) later = true;
+    if (m.guards && !open() && !war.units.some(u => u.kind === m.guards && war.up(u))) { map.lock(false); opened = true; Sound.tone(900, 120, 0.5, 0.06); }
+    if (m.won && m.won(war)) won = true;
+  }
+  let opened = false; const open = () => opened;
 
   // ---- paused, by pressing both buttons at once ----
   // going: GO, just pressed: { x, y, t }. It waits a moment before it's an order, in case SELECT is on its way too
@@ -205,6 +226,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   function hear(news) {
     for (const it of news) {
       const { what, unit, by } = it;
+      if (what === 'spot') { spotted.push({ who: unit, t: 0 }); Sound.tone(500, 1500, 0.1, 0.07); Sound.tone(1500, 1500, 0.22, 0.05); continue; }
       const { x, y } = unit;
       const thrown = kinds[(by || unit).kind].throws;
       if (what === 'slam') {
@@ -237,6 +259,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const oval = (g, c, x, y, rx, ry) => { g.fillStyle = c; for (let i = 0, n = Math.ceil(rx * 5); i < n; i++) { const a = i / n * Math.PI * 2; g.fillRect(Math.round(x + Math.cos(a) * rx), Math.round(y + Math.sin(a) * ry), 1, 1); } };
   function picture(u) {
     const way = ((Math.round(u.angle / (Math.PI * 2) * 16) % 16) + 16) % 16, { t } = u, { legs, stand, attack, heal, zap, leap } = looks[u.kind], name = what => u.kind + '-' + what + '-' + way;
+    if (u.empty && u.act === 'run') return name('drop' + (2 + Math.floor(t * 16) % 2));      // no box yet
     if (u.act === 'run') return name('run' + Math.floor(t * legs[0]) % legs[1]);
     if (u.act === 'back') return name(kinds[u.kind].flies ? stand(t) : 'run' + (legs[1] - 1 - Math.floor(t * legs[0] * 0.45) % legs[1]));      // the same steps, slower and in reverse
     if (u.act === 'fall') return name('fall' + (t < 0.14 ? 0 : 1));
@@ -251,12 +274,13 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   function people(g) {
     const list = war.units.filter(lying);
     return [...list.map(u => ({ y: kinds[u.kind].flies && (war.up(u) && u.act !== 'stun' || map.wall(u.x, u.y)) ? 1e6 + u.y : u.y, draw(g) { const all = g.globalAlpha; g.globalAlpha = all * lying(u); stamp(g, picture(u), u.x + (u.flash || u.held && u.t % 0.9 < 0.3 && u.t * 20 % 2 < 1 ? 1 : 0), u.y); g.globalAlpha = all; if (u.act === 'fall') for (let i = 0; i < 3; i++) { const a = time * 5 + i * 2.1; if (lying(u) === 1) r(g, GOLD, u.x + Math.cos(a) * 8, u.y - 12 + Math.sin(a) * 3, 2, 2); } } })),
-      ...war.traps.filter(it => it.shut).map(it => ({ y: it.y + 4, draw(g) { stamp(g, 'trap-shut' + (it.t < 0.12 ? 0 : 1), it.x, it.y + 3); } })),
+      ...gate(), ...war.traps.filter(it => it.shut).map(it => ({ y: it.y + 4, draw(g) { stamp(g, 'trap-shut' + (it.t < 0.12 ? 0 : 1), it.x, it.y + 3); } })),
       ...war.balls.map(b => { const thrown = kinds[b.from.kind].throws, k = Math.min(1, b.t / b.lasts), x = b.x + (b.to.x - b.x) * k, y = b.y + (b.to.y - b.y) * k, z = b.z + ((thrown === 'package' ? 6 : 9) - b.z) * k + Math.sin(k * Math.PI) * b.lasts * (ARC[thrown]), way = (Math.round(Math.atan2((b.to.y - b.y) / 0.6, b.to.x - b.x) / (Math.PI * 2) * 16) + 16) % 16; return { y: y + 2, draw(g) { r(g, 'rgba(0,0,0,.4)', x - 2 + z * 0.4, y + z * 0.1, 4, 2); stamp(g, thrown + '-' + Math.floor(time * 24) % 4 + '-' + way, x, y - z * 0.8); } }; })];
   }
   function world(g) {
     const cx = Math.round(camera.x), cy = Math.min(map.H - VIEW, Math.round(camera.y) + (shake > 0 && !calm.matches ? Math.floor(time * 30) % 2 * 2 : 0)), list = people(g);
     map.draw(g, cx, cy, W, page === 'title' || page === 'menu' ? H : VIEW, list, g => {
+      if (page !== 'title' && page !== 'menu') lights(g);
       for (const m of marks) { const x = m.who ? m.who.x : m.x, y = m.who ? m.who.y : m.y, k = m.who ? 11 + Math.sin(m.t * 25) * 2 : 9 * (1 - m.t / 0.6) + 2; oval(g, m.color, x, y, k, k * 0.5); }
       const under = page === 'play' && (boxed() ? null : at(arrow.x, arrow.y)), more = boxed() ? within(box()) : under && !chosen.includes(under) && ours(under) && (!chosen.length || !war.friends(under, chosen[0])) ? war.group(under) : [];
       for (const u of more) if (!chosen.includes(u)) { const k = looks[u.kind].ring - 1; oval(g, '#2a8a3c', u.x, u.y, k, k * 0.52); }      // whoever SELECT would pick
@@ -276,8 +300,23 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     for (const b of bits) { if (b.plus) { if (b.t > 0) { const y = b.y - b.t * 26; r(g, GREEN, b.x - 1, y, 3, 1); r(g, GREEN, b.x, y - 1, 1, 3); } } else if (b.claw) for (let i = 0; i < 3; i++) for (let j = 0; j < 5; j++) r(g, b.t < 0.08 ? '#ffffff' : '#ffb0a0', b.x - 4 + i * 3 + j, b.y - 3 + j, 1, 1); else r(g, b.c, b.x + b.dx * b.t, b.y + b.dy * b.t + 110 * b.t * b.t, b.t < 0.2 ? 2 : 1, b.t < 0.2 ? 2 : 1); }
     for (const u of war.units) if (war.up(u) && (chosen.includes(u) || u.hp < kinds[u.kind].hp)) life(g, u, u.x - 9, u.y - looks[u.kind].top, 18, 3);
     for (const u of war.units) if (u.team && ours(u) && war.up(u)) { const all = war.group(u); if (all[0] === u && all.length > 1) count(g, all); }
+    for (const { who, t } of spotted) { const x = Math.round(who.x), y = Math.round(who.y - looks[who.kind].top - 12 - Math.sin(Math.min(1, t * 5) * Math.PI) * 5); r(g, '#0c1008', x - 3, y - 1, 6, 13); r(g, RED, x - 2, y, 4, 7); r(g, RED, x - 2, y + 8, 4, 3); }
     if (boxed()) { const [a, b, c, d] = box().map(Math.round); for (const [n, k] of [['#0c3014', 1], [GREEN, 0]]) { r(g, n, a, b + k, c - a, 1); r(g, n, a, d + k, c - a + 1, 1); r(g, n, a + k, b, 1, d - b); r(g, n, c + k, b, 1, d - b); } }
     g.restore();
+  }
+  // What the drones at work can see. All of it at once, so it isn't brighter where they overlap
+  function lights(g) {
+    const all = war.units.map(war.light).filter(it => it && it.x > camera.x - 50 && it.x < camera.x + W + 50 && it.y > camera.y - 30 && it.y < camera.y + VIEW + 30); if (!all.length) return;
+    g.fillStyle = 'rgba(255,232,120,.34)';
+    const from = Math.floor(camera.y) - 1; for (let y = from; y < from + VIEW + 3; y++) {
+      const spans = []; for (const it of all) { const k = 1 - ((y - it.y) / it.tall) ** 2; if (k > 0) spans.push([Math.round(it.x - it.wide * Math.sqrt(k)), Math.round(it.x + it.wide * Math.sqrt(k))]); }
+      spans.sort((a, b) => a[0] - b[0]); let end = -1e9; for (const [a, b] of spans) { const x = Math.max(a, end); if (b > x) { g.fillRect(x, y, b - x, 1); end = b; } }
+    }
+  }
+  // Beams across the bridge, for as long as somebody's guarding it
+  function gate() {
+    const m = mission(); if (!m || !m.gate || open() || page === 'menu' || page === 'title') return [];
+    const [[a, b], [c, d]] = m.gate; return [{ y: Math.max(b, d) - 1, draw(g) { for (const z of [5, 10, 15]) { bolt(g, 'rgba(255,58,88,.35)', 3, [a, b - z], [c, d - z]); bolt(g, calm.matches || Math.floor(time * 20 + z) % 9 ? '#ff3a58' : '#ffffff', 1, [a, b - z], [c, d - z]); } } }];
   }
   // Drops fly out in rows, a bit up and then down. Each has its own spot in the fan
   function water(g, u) {
@@ -313,7 +352,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     r(g, '#0c0e10', 0, VIEW, W, PANEL); r(g, '#6a6e60', 0, VIEW, W, 1); r(g, '#33382f', 0, VIEW + 1, W, 2);
     const x = W - 48, y = VIEW + 3, kx = 48 / map.W, ky = 31 / map.H; if (!chart) chart = map.small(48, 31);
     g.drawImage(chart, x, y); r(g, '#33382f', x - 2, y, 2, 31);
-    for (const u of war.units) if (war.up(u)) r(g, chosen.includes(u) ? '#ffffff' : SIDES[kinds[u.kind].side], x + u.x * kx - 1, y + u.y * ky - 1, 2, 2);
+    for (const u of war.units) if (war.up(u) && u.x > 0 && u.y > 0 && u.x < map.W && u.y < map.H) r(g, chosen.includes(u) ? '#ffffff' : SIDES[kinds[u.kind].side], x + u.x * kx - 1, y + u.y * ky - 1, 2, 2);
     const a = x + Math.round(camera.x * kx), b = y + Math.round(camera.y * ky), w = Math.round(W * kx), h = Math.round(VIEW * ky); r(g, '#f4f1e4', a, b, w, 1); r(g, '#f4f1e4', a, b + h - 1, w, 1); r(g, '#f4f1e4', a, b, 1, h); r(g, '#f4f1e4', a + w - 1, b, 1, h);
     if (page === 'over') return;
     if (!chosen.length) { [Input.touch ? 'TAP SOMEONE TO PICK THEM.' : 'SELECT PICKS SOMEONE.', 'HOLD SELECT TO DRAG A BOX.', 'HOLD GO TO LOOK AROUND.', 'BOTH AT ONCE TO PAUSE.'].forEach((s, i) => Font.draw(g, s, 8, VIEW + 5 + i * 7, '#c8ccb8')); return; }
@@ -325,11 +364,16 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
         if (all.length > 1) { for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) Font.draw(g, n, x + 29 + i, VIEW + 5 + j, '#0c1008', 1, 1); Font.draw(g, n, x + 29, VIEW + 5, '#ffffff', 1, 1); }
         life(g, { kind, hp: all.reduce((n, u) => n + u.hp, 0) / all.length }, x + 1, VIEW + 29, 29, 4);
       });
+      if (some.length < 3 && (mission() || {}).again) (Input.touch ? ['TAP TO SEND THEM THERE.', 'TAP AN ENEMY TO ATTACK.', 'TAP ONE FOR ONLY THEM.'] : ['GO SENDS THEM THERE.', 'GO ON AN ENEMY ATTACKS.', 'SELECT PICKS ONLY ONE.', 'BOTH AT ONCE TO PAUSE.']).forEach((s, i) => Font.draw(g, s, 5 + some.length * 34, VIEW + 5 + i * 7, '#c8ccb8'));      // it's their first time
       return;
     }
     const [one] = chosen, k = kinds[one.kind]; face(one.kind, 1);
     Font.draw(g, k.name, 40, VIEW + 7, '#ffffff'); Font.draw(g, one.hp + '/' + k.hp, 40, VIEW + 15, GREEN); life(g, one, 70, VIEW + 16, 40, 4);
     Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
+  }
+  function caption(g) {
+    const { text, t } = saying, k = Math.min(1, t * 6, (6.5 - t) * 4), h = 7 + text.length * 9, y = Math.round(-h + k * (h + 3)); r(g, 'rgba(8,10,12,.82)', 4, y, W - 8, h); r(g, SIDES[mine], 4, y + h, W - 8, 1);
+    text.forEach((s, i) => Font.draw(g, s, W / 2, y + 5 + i * 9, '#f4f1e4', 1, 0.5));
   }
   function pointer(g) {
     const { x, y } = arrow, who = at(x, y);
@@ -350,12 +394,13 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (pause) { pauseUpdate(pad); return; }
       if (page === 'play' && pad.action && pad.fire && (pad.hit.action || pad.hit.fire)) { pause = { spot: 0 }; grip = null; going = null; Sound.tone(300, 200, 0.1, 0.04); return; }
       for (const m of marks) m.t += dt; marks = marks.filter(m => m.t < 0.6); for (const b of beams) b.t += dt; beams = beams.filter(b => b.t < 0.2); for (const b of bits) b.t += dt; bits = bits.filter(b => b.t < (b.claw ? 0.16 : 0.5));
+      for (const s of spotted) s.t += dt; spotted = spotted.filter(s => s.t < 1.2 && war.up(s.who));
       if (page === 'play') hold(dt, pad); steer(dt, pad); hear(war.update(dt));
-      if (page === 'over') { grip = null; if (pad.hit.action && since > 1) back(); return; }
+      if (page === 'over') { grip = null; if (pad.hit.action && since > 1) after(); return; }
       if (pad.hit.fire) going = { x: arrow.x, y: arrow.y, t: 0 };
       if (going && ((going.t += dt) > 0.07 || !pad.fire)) { const { x, y } = going; going = null; send(x, y); }
-      const left = war.left(), lost = mine && !left.includes(mine);      // a campaign's also over when your own side is gone, whoever's still there
-      if (left.length < 2 || lost) { if (lost) crowd.loss(0.6); else crowd.victory(0.6); if (mine) { fresh = !played()[mine]; Save.write('start-crap', { ...played(), [mine]: true }); reward(mine, 20); } turn('over'); }
+      follow(dt); const left = war.left(), lost = mine && !left.includes(mine);      // a campaign's also over when your own side is gone, whoever's still there
+      if (left.length < 2 && !(mission() || {}).won || lost || won) { if (lost) crowd.loss(0.6); else crowd.victory(0.6); if (mine) { fresh = fresh || !played()[mine]; if (!played()[mine]) Save.write('start-crap', { ...played(), [mine]: true }); reward(mine, 20); } saying = null; turn('over'); }
     },
     point(x, y) {                                  // the mouse: the arrow jumps there. on the little map, so do you
       if (page === 'menu') { const i = over(x, y); if (i < 0) return false; light(i); return true; }
@@ -370,7 +415,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (page === 'title') { menu(); return; }
       if (page === 'menu') { const i = over(x, y); if (i >= 0 && since > 0.2) pick(i); return; }
       if (page === 'card') { if (since > 0.4) nextCard(); return; }
-      if (page === 'over') { if (since > 1) back(); return; }
+      if (page === 'over') { if (since > 1) after(); return; }
       if (pause) { const i = rowAt(x, y); if (i >= 0) choice(i); return; }
       if (y >= VIEW) { if (x >= W - 48) look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); return; }
       arrow = { x, y }; const u = at(x, y);
@@ -381,11 +426,11 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       world(g);
       if (page === 'title') { shout(g, 'START CRAP', 44, '#ffb040', 5); shout(g, 'EVERYONE WAS GETTING ALONG.', 82, '#f4f1e4', 1); if (time % 1 < 0.7) shout(g, Input.touch ? 'TAP TO START' : 'PRESS SELECT', 186, '#ffffff', 2); return; }
       if (page === 'menu') { menuDraw(g); return; }
-      panel(g);
+      if (saying) caption(g); panel(g);
       if (pause) pauseDraw(g); else if (page === 'play') pointer(g);
-      if (page === 'over' && since > 0.8) { const [side] = war.left(); shout(g, mine && side !== mine ? mine.toUpperCase() + 'S LOSE' : side ? side.toUpperCase() + 'S WIN' : 'NOBODY WINS', 60, '#ffb040', 3); if (time % 1 < 0.7) shout(g, Input.touch ? 'TAP TO GO ON' : 'PRESS SELECT', 150, '#ffffff', 1); }
+      if (page === 'over' && since > 0.8) { const [side] = war.left(); shout(g, won ? 'THEY GOT OUT' : mine && side !== mine && !war.left().includes(mine) ? mine.toUpperCase() + 'S LOSE' : side ? side.toUpperCase() + 'S WIN' : 'NOBODY WINS', 60, '#ffb040', 3); if (time % 1 < 0.7) shout(g, (mission() || {}).again && !won ? Input.touch ? 'TAP TO TRY AGAIN' : 'SELECT TRIES AGAIN' : Input.touch ? 'TAP TO GO ON' : 'PRESS SELECT', 150, '#ffffff', 1); }
     },
     playing: () => page !== 'title',
-    state: () => ({ page, card, pause, mine, spot, show, war, chosen, arrow, camera }),                      // for testing
+    state: () => ({ page, card, pause, mine, spot, show, war, chosen, arrow, camera, level, later, saying, won }),                      // for testing
   };
 };

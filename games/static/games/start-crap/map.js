@@ -1,12 +1,26 @@
 'use strict';
-// Start Crap: the crossroads. Where everything stands, what can be walked through, and painting it.
+// Start Crap: the maps. Where everything stands, what can be walked through, and painting it. StartCrap.map is whichever one's in use, and map.use(name) changes it.
+// The crossroads is in here. The city before it was abandoned is in town.js, and gets added with map.add(name, plan):
+//   { W, H, things: [{ id, x, y }], shut(x, y): what's there besides the things, like water, paint(g): the ground, before shadows, gate: [x, y] => whether that's in the gate's way }
 // Everything is in pixels of the map. The ground is 32 x 32 tiles, and getting around is worked out in 8 x 8 cells, both as in StarCraft.
 StartCrap.map = (() => {
-  const T = 32, CELL = 8, WIDE = 24, TALL = 20, W = WIDE * T, H = TALL * T, CX = 384, CY = 330, ROAD = 46;
-  const { frames, props } = StartCrap.sprites, sheets = {};
-  let ready = false, floor = null;
+  const T = 32, CELL = 8, { frames, props } = StartCrap.sprites, sheets = {}, maps = {}, map = {};
+  let ready = false;
+  Object.assign(frames, StartCrap.townSprites.frames); Object.assign(props, StartCrap.townSprites.props);
 
   function luck(seed) { let h = seed | 0; return () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const inside = (list, x, y) => { let yes = false; for (let i = 0, j = list.length - 1; i < list.length; j = i++) { const [a, b] = list[i], [c, d] = list[j]; if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) yes = !yes; } return yes; };
+  function foot({ id, x, y }, more = 0) {            // the ground it stands on: an outline, or null
+    const p = props[id] || {};
+    if (p.a) return [[x, y + more], [x - p.a - more * 2, y - p.a / 2], [x + p.b - p.a, y - (p.a + p.b) / 2 - more], [x + p.b + more * 2, y - p.b / 2]];
+    if (p.car) { const [long, wide, flip] = p.car, m = more; return [[-long / 2 - m, -wide / 2 - m], [long / 2 + m, -wide / 2 - m], [long / 2 + m, wide / 2 + m], [-long / 2 - m, wide / 2 + m]].map(([u, v]) => flip ? [x + v - u, y + (u + v) / 2] : [x + u - v, y + (u + v) / 2]); }
+    return null;
+  }
+  function stamp(g, name, x, y) { const f = frames[name]; if (f) g.drawImage(sheets[f[0]], f[1], f[2], f[3], f[4], Math.round(x) - f[5], Math.round(y) - f[6], f[3], f[4]); }
+
+  // ---- the crossroads ----
+  function crossroads() {
+  const WIDE = 24, TALL = 20, W = WIDE * T, H = TALL * T, CX = 384, CY = 330, ROAD = 46;
   // Two roads cross, each running 2 across for 1 down. -> how far (x, y) is from the middle of the nearer one
   const off = (x, y) => Math.min(Math.abs(y - x / 2 - (CY - CX / 2)), Math.abs(y + x / 2 - (CY + CX / 2)));
 
@@ -24,13 +38,6 @@ StartCrap.map = (() => {
   ]) put(id, x, y);
 
   // The rest is luck, but the same luck every time: it's thicker toward the edges
-  const inside = (list, x, y) => { let yes = false; for (let i = 0, j = list.length - 1; i < list.length; j = i++) { const [a, b] = list[i], [c, d] = list[j]; if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) yes = !yes; } return yes; };
-  function foot({ id, x, y }, more = 0) {            // the ground it stands on: an outline, or null
-    const p = props[id] || {};
-    if (p.a) return [[x, y + more], [x - p.a - more * 2, y - p.a / 2], [x + p.b - p.a, y - (p.a + p.b) / 2 - more], [x + p.b + more * 2, y - p.b / 2]];
-    if (p.car) { const [long, wide, flip] = p.car, m = more; return [[-long / 2 - m, -wide / 2 - m], [long / 2 + m, -wide / 2 - m], [long / 2 + m, wide / 2 + m], [-long / 2 - m, wide / 2 + m]].map(([u, v]) => flip ? [x + v - u, y + (u + v) / 2] : [x + u - v, y + (u + v) / 2]); }
-    return null;
-  }
   const solid = things.slice(), rnd = luck(7), covers = (t, x, y, more) => { const f = foot(t, more); return f ? inside(f, x, y) : Math.hypot(t.x - x, (t.y - y) * 2) < more + 6; };
   for (let i = 0; i < 420; i++) {
     const x = rnd() * (W + 20) - 10, y = rnd() * (H + 30), edge = Math.min(x, y, W - x, H + 14 - y), kind = rnd(), tree = kind < 0.42;
@@ -39,15 +46,30 @@ StartCrap.map = (() => {
     put(tree ? 'tree' + (1 + Math.floor(rnd() * 3)) : kind < 0.7 ? 'bush' + (1 + Math.floor(rnd() * 3)) : 'fern' + (1 + Math.floor(rnd() * 2)), x, y);
   }
 
-  // ---- what's in the way ----
+  function paint(g) {
+    const rnd = luck(3), grown = [];
+    for (let j = 0; j <= TALL; j++) for (let i = 0; i <= WIDE; i++) grown.push(off(i * T, j * T) > ROAD + rnd() * 22 - 8 || rnd() < 0.03 ? 1 : 0);
+    for (let j = 0; j < TALL; j++) for (let i = 0; i < WIDE; i++) { const n = j * (WIDE + 1) + i, key = [grown[n], grown[n + 1], grown[n + WIDE + 1], grown[n + WIDE + 2]].join(''); stamp(g, 'ground-' + key + '-' + Math.floor(rnd() * (key === '0000' || key === '1111' ? 4 : 2)), i * T, j * T); }
+    for (const t of flats) stamp(g, t.id, t.x, t.y);
+  }
+  return { W, H, things, paint };
+  }
+
+  // ---- any map, from its plan ----
+  function build({ W, H, things, paint, shut: also, gate }) {
+  let floor = null;
+  // What's in the way
   const across = W / CELL, down = H / CELL, shut = new Uint8Array(across * down);          // 1: can't walk there. 2: can't throw past it either
   for (const t of things) {
     const p = props[t.id], f = foot(t, 3); if (!p) continue;
     for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
       const x = (i + 0.5) * CELL, y = (j + 0.5) * CELL;
-      if (f ? inside(f, x, y) : p.r && Math.hypot(x - t.x, (y - t.y) * 1.7) < p.r + 2) shut[j * across + i] = p.a ? 2 : Math.max(1, shut[j * across + i]);
+      if (f ? inside(f, x, y) : p.r && Math.hypot(x - t.x, (y - t.y) * 1.7) < p.r + 2) shut[j * across + i] = p.a && !p.low ? 2 : Math.max(1, shut[j * across + i]);
     }
   }
+  if (also) for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) { const n = j * across + i; shut[n] = Math.max(shut[n], also((i + 0.5) * CELL, (j + 0.5) * CELL)); }
+  const gated = []; if (gate) for (let n = 0; n < shut.length; n++) if (!shut[n] && gate((n % across + 0.5) * CELL, (Math.floor(n / across) + 0.5) * CELL)) gated.push(n);
+  const lock = on => { for (const n of gated) shut[n] = on ? 1 : 0; }; lock(true);      // the gate can be thrown over, but not walked through
   for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) if (i < 1 || j < 2 || i > across - 2 || j > down - 2) shut[j * across + i] = 2;
   const wall = (x, y) => { const i = Math.floor(x / CELL), j = Math.floor(y / CELL); return i < 0 || j < 0 || i >= across || j >= down ? 2 : shut[j * across + i]; };
   function clear(x0, y0, x1, y1, what = 1) {         // a straight line with nothing in the way
@@ -93,12 +115,8 @@ StartCrap.map = (() => {
   }
 
   // ---- painting ----
-  function stamp(g, name, x, y) { const f = frames[name]; if (f) g.drawImage(sheets[f[0]], f[1], f[2], f[3], f[4], Math.round(x) - f[5], Math.round(y) - f[6], f[3], f[4]); }
   function paintFloor() {
-    floor = makeCanvas(W, H); const g = floor.getContext('2d'), rnd = luck(3), grown = [];
-    for (let j = 0; j <= TALL; j++) for (let i = 0; i <= WIDE; i++) grown.push(off(i * T, j * T) > ROAD + rnd() * 22 - 8 || rnd() < 0.03 ? 1 : 0);
-    for (let j = 0; j < TALL; j++) for (let i = 0; i < WIDE; i++) { const n = j * (WIDE + 1) + i, key = [grown[n], grown[n + 1], grown[n + WIDE + 1], grown[n + WIDE + 2]].join(''); stamp(g, 'ground-' + key + '-' + Math.floor(rnd() * (key === '0000' || key === '1111' ? 4 : 2)), i * T, j * T); }
-    for (const t of flats) stamp(g, t.id, t.x, t.y);
+    floor = makeCanvas(W, H); const g = floor.getContext('2d'); paint(g);
     for (const t of things) stamp(g, '~' + t.id, t.x, t.y);
   }
   // Someone can be behind one end of a building and in front of the other. So anything long is drawn in upright strips, and each
@@ -117,6 +135,7 @@ StartCrap.map = (() => {
   strips.sort((a, b) => a.y - b.y);
   // list: whoever is on the map, as { y, draw(g) }. (cx, cy) is the upper left of the screen
   function draw(g, cx, cy, w, h, list, under) {
+    if (!floor) paintFloor();
     g.drawImage(floor, cx, cy, w, h, 0, 0, w, h);
     g.save(); g.translate(-cx, -cy);
     under(g);
@@ -125,10 +144,15 @@ StartCrap.map = (() => {
     for (const it of all) it.draw(g);
     g.restore();
   }
-  function small(w, h) { const c = makeCanvas(w, h), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(floor, 0, 0, w, h); g.fillStyle = '#8f8a7c'; for (const t of things) if (props[t.id] && props[t.id].a) { const f = foot(t); g.beginPath(); f.forEach(([x, y]) => g.lineTo(x * w / W, y * h / H)); g.fill(); } return c; }
+  function small(w, h) { if (!floor) paintFloor(); const c = makeCanvas(w, h), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(floor, 0, 0, w, h); g.fillStyle = '#8f8a7c'; for (const t of things) if (props[t.id] && props[t.id].a && !props[t.id].low) { const f = foot(t); g.beginPath(); f.forEach(([x, y]) => g.lineTo(x * w / W, y * h / H)); g.fill(); } return c; }
 
-  let left = Object.keys(StartCrap.sprites.sheets).length;
-  for (const [name, data] of Object.entries(StartCrap.sprites.sheets)) { const img = sheets[name] = new Image(); img.onload = () => { if (!--left) { paintFloor(); ready = true; } }; img.src = data; }
-  StartCrap.sprites.sheets = null;                   // unpacked now, so the packed ones can go
-  return { W, H, frames, stamp, draw, small, route, clear, wall, middle, nearest, things, get ready() { return ready; } };
+  return { W, H, draw, small, route, clear, wall, middle, nearest, things, lock };
+  }
+
+  const all = Object.entries({ ...StartCrap.sprites.sheets, ...StartCrap.townSprites.sheets }); let left = all.length;
+  for (const [name, data] of all) { const img = sheets[name] = new Image(); img.onload = () => { if (!--left) ready = true; }; img.src = data; }
+  StartCrap.sprites.sheets = StartCrap.townSprites.sheets = null;                   // unpacked now, so the packed ones can go
+  const add = (name, plan) => { maps[name] = build(plan); }, use = name => { Object.assign(map, maps[name]); map.name = name; };
+  add('crossroads', crossroads()); use('crossroads');
+  return Object.defineProperty(Object.assign(map, { frames, stamp, add, use, luck }), 'ready', { get: () => ready });
 })();
