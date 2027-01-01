@@ -28,6 +28,8 @@
       }
     }
   }
+  // The building by where they start is the old warehouse. Its door's on the narrow street
+  things.filter(t => /high/.test(t.id)).sort((a, b) => Math.hypot(a.x - 60, a.y - 738) - Math.hypot(b.x - 60, b.y - 738))[0].id = 'town-warehouse';
   // ---- what's out on the street ----
   for (const [s, v] of STREETS.entries()) for (let u = 80 + s * 30; u < 1500; u += 118) {      // on the near sidewalk, clear of the narrow streets
     const near = ROWS[s].ways, far = ROWS[s + 1].ways, free = list => list.every(w => Math.abs(w - u) > WAY + 12);
@@ -85,12 +87,24 @@
   const mules = [650, 706, 762].map(u => ['mule', ...XY(u, -300), 2.3]);
   StartCrap.missions.escape = {
     map: 'town', mine: 'human', look: [x + 30, y - 40], start: [...team(x, y, -0.7), ...mules], again: true,
-    level: { enemies: { robot: ['human'] }, crossfire: true, together: 'human', lanes: [lane(0, 470 - off, 1258 + off + 60, 150, 0, 380), lane(1, 1470 + off, 190 - off, 1e9, 150, 380), lane(2, 90 - off, 1190 + off, 260, 60, 380)] },
+    level: { scans: { robot: ['human'] }, crossfire: true, together: 'human', lanes: [lane(0, 470 - off, 1258 + off + 60, 150, 0, 380), lane(1, 1470 + off, 190 - off, 1e9, 150, 380), lane(2, 90 - off, 1190 + off, 260, 60, 380)] },
     // once they've made it to the river, with nobody after them, trying again starts there
     later: { when: war => lead(war, Math.max) < QUAY + 60 && !war.units.some(u => u.line && war.up(u) && u.target), look: [qx, qy - 20], start: [...team(qx - 30, qy + 24, -0.7), ...mules] },
     guards: 'mule',                                // the gate on the bridge opens when they're all out
     gate: [XY(BRIDGE[0] + 5, GATE), XY(BRIDGE[1] - 5, GATE)],
     won: war => lead(war, Math.max) < FAR - 4,
+    // Before it starts, the first time. Each step is somebody talking (who: which of them, in order), all of them going somewhere, or changing into the team
+    scene: {
+      start: [['rebel', x - 70, y + 18, -0.4], ['rebel', x - 42, y + 4, 2.6], ['rebel', x - 50, y + 21, -2]],
+      steps: [
+        { who: 0, text: 'I SEE YOU GUYS ALSO REFUSE TO WEAR THOSE ZOOT SUITS THEY\'RE HANDING OUT.' },
+        { who: 1, text: 'THIS WHOLE THING IS COMPLETELY UNACCEPTABLE. WE HAVE TO FIND A WAY TO GET OUT OF HERE AND PREPARE TO FIGHT BACK.' },
+        { who: 2, text: 'LET\'S SEE WHAT WE CAN RUSTLE UP IN THAT OLD WAREHOUSE.' },
+        { go: XY(781, 657) }, { change: true },
+        { who: 0, text: 'AT LEAST THESE HAVE SOME PROTECTIVE PADDING.' },
+        { who: 2, text: 'AND I\'M SO GLAD FORKLIFTS WERE INVENTED BEFORE 1930.' },
+      ],
+    },
     // what gets said along the way, once each
     says: [
       { when: () => true, text: ['THE ROBOTS ARE PACKING UP THE CITY.', 'GET OUT OVER THE BRIDGE, UP AND RIGHT.'] },

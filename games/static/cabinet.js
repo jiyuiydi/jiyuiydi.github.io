@@ -15,10 +15,11 @@
 // and its Scores.register(), and any Mementos it can give. When the player leaves the arcade or the studio, whatever the parts put in the space is
 // taken out again, which gives back the memory. What art.js put there stays. See load() and drop().
 // A game for a game machine at home also has its cartridge, see cartridges.js.
-//   start(crowd, keep, pay, reward)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y), drag(x, y) }
+//   start(crowd, keep, pay, reward)   -> { update(dt, pad), draw(g), tap(x, y), point(x, y), drag(x, y), hover(x, y) }
 //   tap      a finger on the screen, which has to do for everything
 //   point    optional, the mouse was clicked there. left is then the action button, and right is fire. false: that click was nothing to press for
 //   drag     optional, the mouse moved there with its left button down
+//   hover    optional, the mouse moved there without it. never for a finger
 // It can also have art, for its cabinet in the room (machine.js), in art.desk for a desk with a PC (desk.js), and in art.closeup for here:
 //   { edge, ink, sign(g, x, y, w, h), bezel(g, x, y, w, h), panel(g, x, y, w, h) }   ink is for words on the panel
 //   controls(g, s, pad, words), steer(dx, dy, s)   optional, for something other than a joystick and buttons. see desk.js
@@ -194,6 +195,7 @@ const Cabinet = (() => {
       const press = name => { if (!inside || it.slot || !it.run.point || it.run.point(x - s.sx, y - s.sy) !== false) held[name] = clicked[name] = true; };
       if (fresh & 2) press('fire'); else if (fresh & 1 && inside) press('action');
       else if (type === 'move' && held.action && !it.slot && it.run.drag) it.run.drag(x - s.sx, y - s.sy);
+      else if (type === 'move' && !held.action && inside && !it.slot && it.run.hover) it.run.hover(x - s.sx, y - s.sy);
       return type === 'down' && (inside || !(fresh & 1));
     }
 

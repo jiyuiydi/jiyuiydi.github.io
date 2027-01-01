@@ -12,8 +12,9 @@
 //   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit. or 'spray', a few times a second while the water's on. or 'heal', unit by by. or 'trap', set, at x, y. or 'snap', on unit. or 'zap', a ring's on its way out
 // StartCrap.war(start, level). level is all optional:
 //   enemies { robot: ['human'] }   who the drones in a line go for when they see them, without being hit first
+//   scans   { robot: ['human'] }   who they only look over, and then leave alone. news: 'scan', unit, by whoever they saw. That cluster doesn't do it again for RESCAN seconds
 //   lanes   [{ from, to, speed, every, form, full }]   drones at work. They come along in clusters, every so far apart, each drone at form's [along, across], and start over from the beginning at the end.
-//           full: how far along they pick up their box. They carry on until they spot somebody, or get hit, and go back to it when they've lost them
+//           full: how far along they pick up their box. They carry on until they spot an enemy, or get hit, and go back to it when they've lost them
 //   crossfire   lasers hit whoever's in the way, friend or not. together: the one side's a group from the start
 //   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
@@ -38,6 +39,7 @@ StartCrap.kinds = {
   // traps: many out at once, each for the first dinosaur to step within wide of it, who's stuck there for stun seconds. wind, every: setting one
   exterminator: { side: 'human', name: 'EXTERMINATOR', hp: 70, speed: 56, size: 7, reach: 26, harm: 7, wind: 0.2, every: 0.9, shove: 0,
     zap: { reach: 3 * 32, wind: 0.4, grow: 0.35, over: 0.9, rest: 8, stun: 3 }, traps: { many: 3, wide: 12, harm: 10, stun: 5, wind: 0.7, every: 1 } },
+  rebel: { side: 'human', name: 'REBEL', hp: 40, speed: 62, size: 6, reach: 15, harm: 5, wind: 0.2, every: 0.75, shove: 3 },      // no padding, and only his fists
   forklift: { side: 'human', name: 'FORKLIFT', hp: 110, speed: 70, size: 9, reach: 24, harm: 18, wind: 0.34, every: 1.3, shove: 12 },
   dilophosaurus: { side: 'dinosaur', name: 'DILOPHOSAURUS', hp: 85, speed: 66, size: 7, reach: 104, harm: 12, wind: 0.5, every: 1.05, shove: 0, throws: 'venom', mouth: 20 },
   brachiosaurus: { side: 'dinosaur', name: 'BRACHIOSAURUS', hp: 300, speed: 38, size: 15, reach: 50, every: 2.6, turn: 3, heavy: true,
@@ -74,8 +76,8 @@ StartCrap.missions = (() => {
 })();
 StartCrap.war = (() => {
   const TURN = 11, BALL = 250, SIGHT = 5 * 32, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
-  const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292], ['nurse', 330, 300], ['compy', 396, 384], ['compy', 378, 392], ['compy', 412, 376], ['exterminator', 306, 304], ['compy', 428, 388], ['compy', 330, 392]];
-  const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit
+  const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292], ['nurse', 330, 300], ['compy', 396, 384], ['compy', 378, 392], ['compy', 412, 376], ['exterminator', 306, 304], ['compy', 428, 388], ['compy', 330, 392], ['rebel', 318, 282]];
+  const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110, RESCAN = 10;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit
   const LOOSE = 72;                                  // a group no wider than this, from the middle, keeps its formation
   // HEAT: seconds a fight still counts as one after the last blow. BACK: how fast they back away, next to walking
   const heading = (dx, dy) => Math.atan2(dy / 0.6, dx);        // the ground is squashed, so that's how far around they really are
@@ -212,9 +214,11 @@ StartCrap.war = (() => {
     }
     const light = u => (u.line && up(u) && !u.target && !(u.stun > 0) ? { x: u.x + Math.cos(u.angle) * LIGHT.out, y: u.y + Math.sin(u.angle) * LIGHT.out * 0.6, wide: LIGHT.wide, tall: LIGHT.tall } : null);
     function watch(u, dt) {                          // is somebody in its light?
-      const it = light(u), foes = level.enemies && level.enemies[kinds[u.kind].side]; if (!it || !foes) { u.notice = 0; return; }
-      const who = units.find(o => up(o) && foes.includes(kinds[o.kind].side) && ((o.x - it.x) / it.wide) ** 2 + ((o.y - it.y) / it.tall) ** 2 < 1 && map.clear(u.x, u.y, o.x, o.y, 2));
+      const it = light(u), { side } = kinds[u.kind], { crew } = u.line, foes = level.enemies && level.enemies[side], scans = level.scans && level.scans[side], about = foes || scans;
+      if (!it || !about || !foes && (crew.scanned > clock || units.some(o => o.line && o.line.crew === crew && o.target))) { u.notice = 0; return; }
+      const who = units.find(o => up(o) && about.includes(kinds[o.kind].side) && ((o.x - it.x) / it.wide) ** 2 + ((o.y - it.y) / it.tall) ** 2 < 1 && map.clear(u.x, u.y, o.x, o.y, 2));
       u.notice = who ? (u.notice || 0) + dt : 0; if (u.notice < NOTICE) return;
+      if (!foes) { crew.scanned = clock + RESCAN; news.push({ what: 'scan', unit: u, by: who }); return; }
       for (const o of units) if (o.line && o.line.crew === u.line.crew && up(o) && !o.target) engage(o, who);
       news.push({ what: 'spot', unit: u, by: who });
     }

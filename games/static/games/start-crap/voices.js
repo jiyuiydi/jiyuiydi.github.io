@@ -1,9 +1,11 @@
 'use strict';
-// Start Crap: what the units say when they're picked. Nothing's recorded: each one is worked out the first time it's needed, then kept.
+// Start Crap: what the units say when they're picked, or sent somewhere. The humans are recorded (recordings.js). Everyone else is worked out. Either way, each one's made the first time it's needed, then kept.
 //   StartCrap.voices.next(kind)   -> { samples, rate }, a different one each time around. null if they've nothing to say
 //   StartCrap.voices.again(kind)  -> the same, for picking one that's already picked. null if they've nothing special to say
+//   StartCrap.voices.move(kinds)  -> the same, for sending some of those kinds somewhere. All their lines are one list, and it goes around. If that's under LEAST, the rest are silences, where samples is null. null if they have none
+//   StartCrap.voices.remark(name) -> the same, for something said during a level: 'scan' or 'along'
 //   StartCrap.voices.warm()       gets them all ready, a little at a time, so nobody has to wait for one
-// Dinosaurs growl, snarl, chirp, and boom. Robots whine and whir, and one of them can talk. Humans say nothing for now: this voice is too robotic for them.
+// Dinosaurs growl, snarl, chirp, and boom. Robots whine and whir, and one of them can talk. Humans who haven't been recorded say nothing.
 StartCrap.voices = (() => {
   const RATE = 16000, TAU = Math.PI * 2, { sin, exp, min, max, random, floor, abs, tanh } = Math;
   const make = (seconds, f) => { const out = new Float32Array(floor(seconds * RATE)); for (let i = 0; i < out.length; i++) out[i] = f(i / RATE, i / out.length); return out; };      // f(time, how far along, 0 to 1)
@@ -22,8 +24,8 @@ StartCrap.voices = (() => {
 
   // ---- talking ----
   // The sounds of English: how the mouth rings (three pitches), how long, and what kind it is. air: how much hiss, around which pitch, and how wide
-  const VOWELS = { IY: [280, 2250, 2950], IH: [400, 1950, 2550], EH: [550, 1800, 2500], AE: [680, 1700, 2450], AA: [740, 1120, 2450], AO: [650, 1000, 2500], UH: [450, 1050, 2250], UW: [320, 1350, 2300], AH: [650, 1220, 2450], ER: [480, 1330, 1680] };
-  const GLIDES = { W: [300, 650, 2200], Y: [270, 2200, 3000], R: [330, 1100, 1450], L: [360, 1050, 2800], M: [260, 950, 2200], N: [270, 1650, 2600], NG: [270, 2100, 2700] };
+  const VOWELS = { IY: [280, 2250, 2950], IH: [400, 1950, 2550], EH: [550, 1800, 2500], AE: [680, 1700, 2450], AA: [740, 1120, 2450], AO: [650, 1000, 2500], UH: [450, 1050, 2250], UW: [320, 1350, 2300], AH: [650, 1220, 2450], ER: [480, 1330, 1680], AW: [690, 1010, 2700] };
+  const GLIDES = { W: [300, 650, 2200], Y: [270, 2200, 3000], R: [330, 1100, 1450], L: [360, 1050, 2800], LL: [540, 840, 2880], M: [260, 950, 2200], N: [270, 1650, 2600], NG: [270, 2100, 2700] };
   const AIR = { S: [0.26, 5200, 1600, 0.115], Z: [0.12, 5200, 1600, 0.08, 1], SH: [0.3, 2600, 900, 0.115], F: [0.1, 3800, 4000, 0.1], V: [0.05, 3400, 4000, 0.06, 1], TH: [0.09, 4600, 4000, 0.09], DH: [0.04, 3600, 4000, 0.045, 1] };
   const STOPS = { P: [900, 700], B: [800, 700, 1], T: [4200, 1800], D: [3800, 1800, 1], K: [2000, 700], G: [1900, 700, 1] };
   // says: sounds with spaces between. a number after a vowel makes it longer. a dot is a pause. tune: how the voice's pitch goes, next to its usual. -> samples, before the radio
@@ -35,6 +37,7 @@ StartCrap.voices = (() => {
       if (name === '.') put(0.09 * long, near(i), 0, 0);
       else if (VOWELS[name]) put(0.13 * long, VOWELS[name], 1, 0.02);
       else if (GLIDES[name]) put(0.07 * long, GLIDES[name], 'MNG'.includes(name[0]) ? 0.45 : 0.75, 0);
+      else if (name === 'TT') { const m = [420, 1700, 2750]; put(0.015, m, 0.3, 0); put(0.05 * long, m, 0, 0); put(0.01, m, 0, 0, 0.12, 4200, 1800); put(0.03, m, 0, 0.03, 0.02, 4200, 1800); }      // a soft one, for the end of a word
       else if (name === 'HH') put(0.08 * long, near(i), 0, 0.5);
       else if (AIR[name]) { const [much, about, wide, seconds, voiced] = AIR[name]; put(seconds * long, near(i), voiced ? 0.4 : 0, 0, much, about, wide); }
       else { const [about, wide, voiced] = STOPS[name], m = near(i); put(voiced ? 0.045 : 0.065, [220, m[1], m[2]], voiced ? 0.12 : 0, 0); put(0.012, m, 0, 0, 0.4, about, wide); if (!voiced) put(0.035, m, 0, 0.3, 0.03, about, wide); }
@@ -52,14 +55,15 @@ StartCrap.voices = (() => {
   }
   // Out of a small speaker, for a robot
   const speaker = voice => { const high = sharpen(200), low = soften(5000); return level(voice.map(x => low(high(x))), 0.17); };
-  // Not used yet. It's for the humans, once they have real voices. Through an old radio: a click, thin and overdriven sound, crackle all the way through, and a burst of static when they let go of the button
-  function radio(voice) {
+  // Not used in the game, only in dev-assets/listen.html: Chris liked the humans better without it. Through an old radio: a click, thin and overdriven sound, crackle all the way through, and a burst of static when they let go of the button
+  // much: how bad the radio is. 1 is as bad as it gets
+  function radio(voice, much = 0.4) {
     const lead = 0.09, tail = 0.17, n = voice.length / RATE, low = soften(4200), low2 = soften(4200), high = sharpen(300), high2 = sharpen(300), hush = sharpen(900), loud = level(voice, 0.3); let pop = 0;
     return level(make(lead + n + tail, t => {
       const at = floor((t - lead) * RATE), said = at >= 0 && at < loud.length ? loud[at] : 0, end = t - lead - n;
       if (random() < 0.0011) pop = noise() * 0.7; pop *= 0.8;
-      const fuzz = noise() * (t < 0.03 ? 0.5 : end > 0 ? 0.55 * exp(-end * 14) : 0.035) + (end < 0 ? pop * 0.35 : 0);
-      return low2(low(high2(high(tanh(said * 2.2) + hush(fuzz)))));
+      const fuzz = noise() * (t < 0.03 ? 0.2 + 0.3 * much : end > 0 ? (0.2 + 0.35 * much) * exp(-end * 14) : 0.035 * much) + (end < 0 ? pop * 0.35 * much : 0);
+      return low2(low(high2(high(tanh(said * (1 + 1.2 * much)) + hush(fuzz)))));
     }), 0.17);
   }
 
@@ -110,11 +114,31 @@ StartCrap.voices = (() => {
       () => join([0, whine(0.32, curve([0, 3100], [1, 4300]))], [0.3, whine(0.45, curve([0, 4300], [0.3, 3300], [1, 3500]))], [0, servo(0.75, () => 210, 0.1), 0.1]),
       () => join([0, whine(0.7, k => 3400 + 380 * sin(k * TAU * 3))], [0, servo(0.7, k => 200 + 24 * sin(k * TAU * 3), 0.1), 0.1])],
   };
+  const unpack = data => { const s = atob(data); return Float32Array.from({ length: s.length }, (_, i) => { const v = s.charCodeAt(i) / 127.5 - 1; return Math.sign(v) * (256 ** abs(v) - 1) / 255; }); };
+  const LEAST = 3;                                 // how long a list of lines for moving is, at least, so one line doesn't come every time
+  const moves = {};                                                                 // for being sent somewhere. like lines
+  const recorded = (who, n) => unpack(StartCrap.recordings[who][n][1]);
+  for (const [who, list] of Object.entries(StartCrap.recordings)) for (const [when, into] of [['pick', lines], ['move', moves]]) { const some = list.flatMap(([, , at], n) => (at === when ? [() => recorded(who, n)] : [])); if (some.length) into[who] = some; }
   // SHALL WE PLAY A GAME?
   const special = { mule: () => speaker(talk('SH AH6 L12 W12 IY8 P L12 EH6 IH4 IY6 AH5 G EH6 IH4 IY6 M14', 100, curve([0, 1.08], [0.6, 1], [1, 0.92]), 0.87)) };
+  // What a drone at work says to whoever's in its light. They're higher than MULE, and bored
+  const remarks = {
+    scan: () => speaker(talk('HH10 AW14 LL11 TT8 .50 S11 K EH4 AE7 N11 IH5 NG11', 135, curve([0, 1.12], [0.3, 1], [1, 0.95]), 1)),      // HALT! ... SCANNING ...
+    along: () => speaker(talk('M25 UW14 V22 IH5 L13 AO14 NG20', 135, curve([0, 1.05], [1, 1]), 0.82)),      // MOVE ALONG
+  };
   const made = {}, turns = {}, sound = (id, make) => ({ samples: made[id] = made[id] || make(), rate: RATE }), clip = (kind, n) => sound(kind + n, () => level(lines[kind][n]()));
-  function next(kind) { if (!lines[kind]) return null; const n = turns[kind] === undefined ? 0 : (turns[kind] + 1) % 3; turns[kind] = n; return clip(kind, n); }
+  function next(kind) { if (!lines[kind]) return null; const n = turns[kind] === undefined ? 0 : (turns[kind] + 1) % lines[kind].length; turns[kind] = n; return clip(kind, n); }
+  let orders = 0, group = '', spot = 0; const used = {};      // used: when each of the lines for moving was last said
+  function move(kinds) {
+    const some = Object.keys(moves).filter(kind => kinds.includes(kind)), all = some.flatMap(kind => moves[kind].map((make, n) => ({ id: kind + '-move' + n, make }))), real = all.length; if (!real) return null;
+    while (all.length < LEAST) all.push(null);
+    // Other kinds than last time start with whichever line hasn't been said for the longest. After that it's straight through the list
+    if (some.join() === group) spot = (spot + 1) % all.length; else { group = some.join(); spot = 0; for (let n = 1; n < real; n++) if ((used[all[n].id] || 0) < (used[all[spot].id] || 0)) spot = n; }
+    if (!all[spot]) return { samples: null, rate: RATE };
+    const { id, make } = all[spot]; used[id] = ++orders; return sound(id, () => level(make()));
+  }
   const again = kind => special[kind] ? sound(kind, special[kind]) : null;
-  function warm() { const todo = [...[0, 1, 2].flatMap(n => Object.keys(lines).map(kind => () => clip(kind, n))), ...Object.keys(special).map(kind => () => again(kind))]; (function some() { if (todo.length) { todo.shift()(); setTimeout(some, 40); } })(); }
-  return { next, again, warm, kinds: Object.keys(lines), talk, radio, speaker, RATE };
+  const remark = name => sound(name, remarks[name]);
+  function warm() { const todo = [...[0, 1, 2].flatMap(n => Object.keys(lines).filter(kind => lines[kind][n]).map(kind => () => clip(kind, n))), ...Object.keys(special).map(kind => () => again(kind)), ...Object.keys(remarks).map(name => () => remark(name))]; (function some() { if (todo.length) { todo.shift()(); setTimeout(some, 40); } })(); }
+  return { next, again, move, remark, warm, kinds: Object.keys(lines), talk, radio, recorded, level, speaker, RATE };
 })();

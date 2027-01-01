@@ -4,9 +4,9 @@
 //   { W, H, things: [{ id, x, y }], shut(x, y): what's there besides the things, like water, paint(g): the ground, before shadows, gate: [x, y] => whether that's in the gate's way }
 // Everything is in pixels of the map. The ground is 32 x 32 tiles, and getting around is worked out in 8 x 8 cells, both as in StarCraft.
 StartCrap.map = (() => {
-  const T = 32, CELL = 8, { frames, props } = StartCrap.sprites, sheets = {}, maps = {}, map = {};
+  const T = 32, CELL = 8, ART = [StartCrap.sprites, StartCrap.townSprites, StartCrap.rebelSprites], { frames, props } = ART[0], sheets = {}, maps = {}, map = {};
   let ready = false;
-  Object.assign(frames, StartCrap.townSprites.frames); Object.assign(props, StartCrap.townSprites.props);
+  for (const art of ART.slice(1)) { Object.assign(frames, art.frames); Object.assign(props, art.props); }
 
   function luck(seed) { let h = seed | 0; return () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const inside = (list, x, y) => { let yes = false; for (let i = 0, j = list.length - 1; i < list.length; j = i++) { const [a, b] = list[i], [c, d] = list[j]; if (b > y !== d > y && x < (c - a) * (y - b) / (d - b) + a) yes = !yes; } return yes; };
@@ -149,9 +149,9 @@ StartCrap.map = (() => {
   return { W, H, draw, small, route, clear, wall, middle, nearest, things, lock };
   }
 
-  const all = Object.entries({ ...StartCrap.sprites.sheets, ...StartCrap.townSprites.sheets }); let left = all.length;
+  const all = ART.flatMap(art => Object.entries(art.sheets)); let left = all.length;
   for (const [name, data] of all) { const img = sheets[name] = new Image(); img.onload = () => { if (!--left) ready = true; }; img.src = data; }
-  StartCrap.sprites.sheets = StartCrap.townSprites.sheets = null;                   // unpacked now, so the packed ones can go
+  for (const art of ART) art.sheets = null;                   // unpacked now, so the packed ones can go
   const add = (name, plan) => { maps[name] = build(plan); }, use = name => { Object.assign(map, maps[name]); map.name = name; };
   add('crossroads', crossroads()); use('crossroads');
   return Object.defineProperty(Object.assign(map, { frames, stamp, add, use, luck }), 'ready', { get: () => ready });
