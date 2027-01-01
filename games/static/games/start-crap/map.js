@@ -1,6 +1,7 @@
 'use strict';
 // Start Crap: the maps. Where everything stands, what can be walked through, and painting it. StartCrap.map is whichever one's in use, and map.use(name) changes it.
 // The crossroads is in here. The city before it was abandoned is in town.js, and gets added with map.add(name, plan):
+// skin(thing, id) changes what something looks like, until it's tidied.
 // put(thing) and take(thing) add something while it's being played, like a building, and take it away again. tidy() takes them all away.
 //   { W, H, things: [{ id, x, y }], shut(x, y): what's there besides the things, like water, paint(g): the ground, before shadows, gate: [x, y] => whether that's in the gate's way }
 // Everything is in pixels of the map. The ground is 32 x 32 tiles, and getting around is worked out in 8 x 8 cells, both as in StarCraft.
@@ -140,7 +141,8 @@ StartCrap.map = (() => {
   const added = [];                                  // whatever's been put there since
   function put(t) { t.was = block(t); added.push(t); slice(t); sort(); }
   function take(t) { if (!added.includes(t)) return; for (const [n, v] of t.was) shut[n] = v; added.splice(added.indexOf(t), 1); strips = strips.filter(s => s.t !== t); }
-  const tidy = () => { for (const t of [...added].reverse()) take(t); };
+  function skin(t, id) { if (!t.first) t.first = t.id; t.id = id; strips = strips.filter(s => s.t !== t); slice(t); sort(); }
+  const tidy = () => { for (const t of [...added].reverse()) take(t); for (const t of things) if (t.first) { skin(t, t.first); t.first = null; } };
   // list: whoever is on the map, as { y, draw(g) }. (cx, cy) is the upper left of the screen
   function draw(g, cx, cy, w, h, list, under) {
     if (!floor) paintFloor();
@@ -155,7 +157,7 @@ StartCrap.map = (() => {
   }
   function small(w, h) { if (!floor) paintFloor(); const c = makeCanvas(w, h), g = c.getContext('2d'); g.imageSmoothingEnabled = true; g.drawImage(floor, 0, 0, w, h); g.fillStyle = '#8f8a7c'; for (const t of things) if (props[t.id] && props[t.id].a && !props[t.id].low) { const f = foot(t); g.beginPath(); f.forEach(([x, y]) => g.lineTo(x * w / W, y * h / H)); g.fill(); } return c; }
 
-  return { W, H, draw, small, route, clear, wall, middle, nearest, things, lock, put, take, tidy, foot, inside };
+  return { W, H, draw, small, route, clear, wall, middle, nearest, things, lock, put, take, skin, tidy, foot, inside };
   }
 
   const all = ART.flatMap(art => Object.entries(art.sheets)); let left = all.length;

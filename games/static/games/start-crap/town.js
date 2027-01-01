@@ -98,7 +98,7 @@
       start: [['rebel', x - 70, y + 18, -0.4], ['rebel', x - 42, y + 4, 2.6], ['rebel', x - 50, y + 21, -2]],
       steps: [
         { who: 0, text: 'I SEE YOU GUYS ALSO REFUSE TO WEAR THOSE ZOOT SUITS THEY\'RE HANDING OUT.' },
-        { who: 1, text: 'THIS WHOLE THING IS COMPLETELY UNACCEPTABLE. WE HAVE TO FIND A WAY TO GET OUT OF HERE AND PREPARE TO FIGHT BACK.' },
+        { who: 1, text: 'THIS WHOLE THING IS COMPLETELY UNACCEPTABLE. WE HAVE TO FIND A WAY TO GET OUT OF THIS CITY AND PREPARE TO FIGHT BACK.' },
         { who: 2, text: 'LET\'S SEE WHAT WE CAN RUSTLE UP IN THAT OLD WAREHOUSE.' },
         { go: XY(781, 657) }, { change: true },
         { who: 0, text: 'AT LEAST THESE HAVE SOME PROTECTIVE PADDING.' },

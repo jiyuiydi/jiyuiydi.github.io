@@ -1,7 +1,7 @@
 'use strict';
 // Start Crap: the second human level. Out of the city and into the wild, to find the rebels and set up a base.
 // The road comes up from the city, in the lower left, and runs on up and to the right. A dirt one turns off it, up to an old air museum.
-// For now it's over when the base is ready. The waves of robots aren't here yet.
+// Then the robots come after them, in two waves (see raid.js). The cars by the museum make good bunkers. It's over when both waves are.
 (() => {
   const { map } = StartCrap, W = 1280, H = 960, things = [], rnd = map.luck(23);
   const ROAD = 880, road = (x, y) => Math.abs(y + x / 2 - ROAD) / 1.118, MUSEUM = [288, 264];      // the road runs 2 across for 1 up, and the dirt one 2 across for 1 down
@@ -36,25 +36,25 @@
 
   const [x, y] = START, camp = ([x, y], n) => [[0, 0], [-20, 9], [18, 11], [-26, -11], [24, -9], [2, 21]].map(([i, j], k) => ['rebel', x + i, y + j, [2.6, 0.2, 2.9, 0.8, 2.2, -1.4][k], { hides: n }]);
   const units = (war, kind) => war.units.filter(u => u.kind === kind && war.up(u) && !u.hides).length, housed = war => war.base.buildings.reduce((n, b) => n + b.inside, 0), has = (war, kind, done) => war.base.buildings.some(b => b.kind === kind && (b.done || !done));
-  const ARMY = 8, REBELS = 12;
-  // Is there too little vintage left to finish, even if everything that isn't done yet were called off?
-  const short = war => {
-    const { base } = war, { tent, stadium } = StartCrap.BUILDS, tents = base.buildings.filter(b => b.kind === 'tent' && b.done).length * tent.holds, back = base.buildings.reduce((n, b) => n + (b.done ? 0 : StartCrap.BUILDS[b.kind].cost), 0), coming = base.buildings.reduce((n, b) => n + b.jobs.filter(job => job.kind === 'quarterback').length, 0);
-    return Math.max(0, Math.ceil((REBELS - tents) / tent.holds)) * tent.cost + (has(war, 'stadium', true) ? 0 : stadium.cost) + Math.max(0, ARMY - units(war, 'quarterback') - coming) * StartCrap.TRAINS.quarterback.cost > base.spare() + back;
-  };
+  const REBELS = 12, CITY = [26, 866];             // where the robots come from: the road they came in on
   StartCrap.missions.base = {
     map: 'wild', mine: 'human', look: [x + 40, y - 30], again: true,
     start: [['quarterback', x + 16, y - 8, -0.5], ['quarterback', x - 14, y - 10, -0.5], ['forklift', x - 2, y + 10, -0.5], ...camp(CAMPS[0], 1), ...camp(CAMPS[1], 2)],
-    level: { together: 'human', base: { museum: MUSEUM, vintage: 250, room: 4 } },
-    won: war => housed(war) >= REBELS && units(war, 'quarterback') >= ARMY, lost: short, cheer: 'THE BASE IS READY', fail: 'OUT OF VINTAGE',
-    goal: war => (!war.base.open ? ['FIND A PLACE FOR A BASE.'] : ['REBELS IN TENTS: ' + housed(war) + '/' + REBELS, 'QUARTERBACKS: ' + units(war, 'quarterback') + '/' + ARMY]),
+    level: { together: 'human', cars: 4, base: { museum: MUSEUM, vintage: 250, room: 4 },
+      raid: [{ after: 180, from: CITY, units: [['drone', 0, 0], ['drone', 24, 16], ['drone', -14, 22], ['drone', 30, -20]] }, { after: 120, from: CITY, units: [['mule', 0, 0], ['mule', 30, -14], ['mule', 20, 18], ['mule', 58, -30], ['mule', 52, 4]] }] },
+    won: war => war.raid.done, cheer: 'THE BASE IS SAFE', fail: 'THE BASE IS LOST',
+    lost: war => !war.units.some(u => war.up(u) && !u.hides && StartCrap.kinds[u.kind].side === 'human') && !war.base.buildings.some(b => b.jobs.some(job => job.got)),
+    goal: war => (!war.base.open ? ['FIND A PLACE FOR A BASE.'] : ['REBELS IN TENTS: ' + housed(war) + '/' + REBELS, 'MORE QUARTERBACKS. THERE ARE ' + units(war, 'quarterback') + '.']),
     says: [
+      { when: () => true, talk: [{ text: 'WE PROBABLY ONLY HAVE A FEW MINUTES TO PREPARE BEFORE THEY COME AFTER US.' }] },
       { when: () => true, text: ['WE NEED A PLACE THE ROBOTS WON\'T LOOK.', 'TRY THE DIRT ROAD, UP AND TO THE LEFT.'] },
       { when: war => war.base.open, text: ['AN AIR MUSEUM. IT\'S ALL FROM BEFORE 1930.', 'PICK IT TO SEE WHAT WE CAN BUILD.'] },
       { when: war => war.base.buildings.length > 1, text: ['FORKLIFTS BRING THE VINTAGE OVER,', '5 AT A TIME. MORE OF THEM IS FASTER.'] },
       { when: war => war.units.some(u => u.kind === 'rebel' && !u.hides), text: ['"ARE THOSE SHOULDER PADS?"', 'FIND THE REBELS A TENT, AND SEND THEM IN.'] },
       { when: war => has(war, 'tent', true), text: ['THERE ARE REBELS HIDING IN THE WOODS,', 'IN BOTH CORNERS ON THE RIGHT.'] },
       { when: war => has(war, 'stadium', true), text: ['A STADIUM! PICK IT TO TRAIN QUARTERBACKS.', 'REBELS IN TENTS MAKE ROOM FOR MORE.'] },
+      { when: war => war.raid.n === 1 && war.raid.left < 118.5, talk: [{ text: 'NOW THAT THEY KNOW WHERE WE ARE, THEY\'RE GONNA SEND THE BIG DOGS. LET\'S USE THE CARS AS A BUNKER.' }] },
+      { when: war => war.raid.n === 1 && war.raid.left < 118, text: ['SEND QUARTERBACKS TO A CAR, 4 IN EACH.', 'THEY CAN THROW FARTHER FROM IN THERE.'] },
     ],
   };
 })();
