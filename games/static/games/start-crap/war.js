@@ -12,10 +12,11 @@
 //   war.update(dt)         -> what just happened: { what: 'throw', 'hit', 'scratch' (from up close, whatever with), or 'out', unit, by }. or 'slam', with where: x, y. or 'leap', off the ground. or 'laser', from by to unit. or 'spray', a few times a second while the water's on. or 'heal', unit by by. or 'trap', set, at x, y. or 'snap', on unit. or 'zap', a ring's on its way out
 // StartCrap.war(start, level). level is all optional:
 //   enemies { robot: ['human'] }   who the drones in a line go for when they see them, without being hit first
-//   scans   { robot: ['human'] }   who they only look over, and then leave alone. news: 'scan', unit, by whoever they saw. That cluster doesn't do it again for RESCAN seconds
+//   scans   { robot: ['human'] }   who they only look over, and then leave alone. news: 'scan', unit, by whoever they saw. That drone stops for SCANNING seconds, and so does everyone in their group. If one of them's told to do something before it's over, it attacks. Otherwise it catches up with the rest. None of them do it again for RESCAN seconds
 //   lanes   [{ from, to, speed, every, form, full }]   drones at work. They come along in clusters, every so far apart, each drone at form's [along, across], and start over from the beginning at the end.
 //           full: how far along they pick up their box. They carry on until they spot an enemy, or get hit, and go back to it when they've lost them
 //   crossfire   lasers hit whoever's in the way, friend or not. together: the one side's a group from the start
+//   war.early(who)         whether one of them was only just told to halt, so an order now was probably meant before that. Don't give it
 //   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Then they go for the closest one they can see from that side.
 // A fight between the other two sides is none of their business. Whoever sees one, and has nothing else to do, turns to face it and backs away until it's out of sight.
@@ -77,7 +78,7 @@ StartCrap.missions = (() => {
 StartCrap.war = (() => {
   const TURN = 11, BALL = 250, SIGHT = 5 * 32, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
   const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292], ['nurse', 330, 300], ['compy', 396, 384], ['compy', 378, 392], ['compy', 412, 376], ['exterminator', 306, 304], ['compy', 428, 388], ['compy', 330, 392], ['rebel', 318, 282]];
-  const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110, RESCAN = 10;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit
+  const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110, SCANNING = 4.8, GRACE = 0.7, RESCAN = 10;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit. SCANNING: how long a drone stops to look someone over. GRACE: it doesn't count as moving this soon after it says halt
   const LOOSE = 72;                                  // a group no wider than this, from the middle, keeps its formation
   // HEAT: seconds a fight still counts as one after the last blow. BACK: how fast they back away, next to walking
   const heading = (dx, dy) => Math.atan2(dy / 0.6, dx);        // the ground is squashed, so that's how far around they really are
@@ -88,7 +89,7 @@ StartCrap.war = (() => {
     const flies = u => !!kinds[u.kind].flies, wall = (u, x, y) => (flies(u) ? x < 0 || y < 0 || x > map.W || y > map.H : map.wall(x, y)), clear = (a, b, what) => flies(a) || flies(b) || map.clear(a.x, a.y, b.x, b.y, what);      // clear: nothing between those two
     const route = (u, x, y) => (flies(u) ? [[Math.max(8, Math.min(map.W - 8, x)), Math.max(8, Math.min(map.H - 8, y))]] : map.route(u.x, u.y, x, y));
     (start || START).forEach(([kind, x, y, angle], id) => { if (!kinds[kind].flies) [x, y] = map.nearest(x, y); units.push({ id, kind, x, y, angle: angle !== undefined ? angle : kinds[kind].side === 'dinosaur' && kind !== 'brachiosaurus' ? -1.9 : 1.2, hp: kinds[kind].hp, target: null, team: null, path: [], act: 'stand', t: id * 0.7, struck: false, think: 0, rest: 0 }); });
-    let clock = 0;
+    let clock = 0, scanned = 0, check = null;        // scanned: when they can scan someone again. check: the scan that's going on: { by, all (who has to hold still), t, broke (who didn't) }
     if (level.together) { const team = {}; for (const u of units) if (kinds[u.kind].side === level.together) u.team = team; }
     for (const lane of level.lanes || []) {
       const [x0, y0] = lane.from, [x1, y1] = lane.to, long = lane.long = Math.hypot(x1 - x0, y1 - y0); lane.way = [(x1 - x0) / long, (y1 - y0) / long];
@@ -215,12 +216,20 @@ StartCrap.war = (() => {
     const light = u => (u.line && up(u) && !u.target && !(u.stun > 0) ? { x: u.x + Math.cos(u.angle) * LIGHT.out, y: u.y + Math.sin(u.angle) * LIGHT.out * 0.6, wide: LIGHT.wide, tall: LIGHT.tall } : null);
     function watch(u, dt) {                          // is somebody in its light?
       const it = light(u), { side } = kinds[u.kind], { crew } = u.line, foes = level.enemies && level.enemies[side], scans = level.scans && level.scans[side], about = foes || scans;
-      if (!it || !about || !foes && (crew.scanned > clock || units.some(o => o.line && o.line.crew === crew && o.target))) { u.notice = 0; return; }
+      if (!it || !about || !foes && (scanned > clock || units.some(o => o.line && o.line.crew === crew && o.target))) { u.notice = 0; return; }
       const who = units.find(o => up(o) && about.includes(kinds[o.kind].side) && ((o.x - it.x) / it.wide) ** 2 + ((o.y - it.y) / it.tall) ** 2 < 1 && map.clear(u.x, u.y, o.x, o.y, 2));
       u.notice = who ? (u.notice || 0) + dt : 0; if (u.notice < NOTICE) return;
-      if (!foes) { crew.scanned = clock + RESCAN; news.push({ what: 'scan', unit: u, by: who }); return; }
+      if (!foes) { scanned = clock + RESCAN; u.halt = SCANNING; u.line.on = false; check = { by: u, all: group(who).filter(o => !o.target), t: 0, broke: null }; for (const o of check.all) { walk(o, o.x, o.y); o.path = []; } news.push({ what: 'scan', unit: u, by: who }); return; }
       for (const o of units) if (o.line && o.line.crew === u.line.crew && up(o) && !o.target) engage(o, who);
       news.push({ what: 'spot', unit: u, by: who });
+    }
+    const held = who => check && list(who).find(u => check.all.includes(u)), early = who => !!held(who) && check.t < GRACE;
+    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; order(who, ...rest); };      // an order from the player
+    function checking(dt) {
+      if (!check) return;
+      const { by, broke } = check; check.t += dt;
+      if (broke && up(broke) && up(by) && !by.target) { engage(by, broke); news.push({ what: 'spot', unit: by, by: broke }); }
+      if (broke || by.target || !up(by) || check.t >= SCANNING) check = null;
     }
     function lose(u, dt) { u.lost = far(u, u.target) > SIGHT || !map.clear(u.x, u.y, u.target.x, u.target.y, 2) ? (u.lost || 0) + dt : 0; if (u.lost > LOST) { u.target = null; u.lost = 0; } }
     // A laser doesn't care who it was meant for. -> whoever's first in the way
@@ -305,6 +314,8 @@ StartCrap.war = (() => {
         if (k.leap && u.rest <= 0 && d >= k.leap.near && d <= k.leap.reach && spot(u, who)) { u.path = []; if (face(u, who.x, who.y, dt)) { act(u, 'leap'); u.struck = false; u.from = null; } return; }
         u.think -= dt; if (u.think <= 0) { u.path = route(u, who.x, who.y); u.think = 0.35; }
       }
+      if (who) u.halt = 0;
+      if (u.halt > 0) { u.halt -= dt; act(u, 'stand'); return; }                            // looking someone over
       if (!who && u.line) { work(u, dt); return; }
       if (!who && u.shy) { back(u, dt); return; }
       if (!u.path.length) { act(u, 'stand'); if (u.watch) { face(u, ...u.watch, dt); u.gaze -= dt; if (u.gaze <= 0) u.watch = null; } return; }
@@ -333,7 +344,7 @@ StartCrap.war = (() => {
     function update(dt) {
       news = []; clock += dt;
       for (const u of units) step(u, dt);
-      for (const u of units) if (u.line) watch(u, dt);
+      checking(dt); for (const u of units) if (u.line) watch(u, dt);
       apart(dt);
       for (const u of units) settle(u, dt);
       for (const it of traps) { it.t += dt; if (it.shut) continue; const u = units.find(u => up(u) && kinds[u.kind].side === 'dinosaur' && !airborne(u) && !u.held && far(u, it) <= kinds[it.by.kind].traps.wide); if (u) snap(it, u); }
@@ -348,6 +359,6 @@ StartCrap.war = (() => {
       return news;
     }
     for (const u of units) if (u.line) work(u, 0);
-    return { light, units, balls, traps, waves, SIGHT, trap, go, attack, join, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
+    return { light, units, balls, traps, waves, SIGHT, trap: told(trap), go: told(go), attack: told(attack), join: told(join), early, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
   };
 })();

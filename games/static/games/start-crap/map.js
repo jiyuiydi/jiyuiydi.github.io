@@ -4,7 +4,7 @@
 //   { W, H, things: [{ id, x, y }], shut(x, y): what's there besides the things, like water, paint(g): the ground, before shadows, gate: [x, y] => whether that's in the gate's way }
 // Everything is in pixels of the map. The ground is 32 x 32 tiles, and getting around is worked out in 8 x 8 cells, both as in StarCraft.
 StartCrap.map = (() => {
-  const T = 32, CELL = 8, ART = [StartCrap.sprites, StartCrap.townSprites, StartCrap.rebelSprites], { frames, props } = ART[0], sheets = {}, maps = {}, map = {};
+  const T = 32, CELL = 8, ART = [StartCrap.sprites, StartCrap.townSprites, StartCrap.rebelSprites, StartCrap.cardSprites], { frames, props } = ART[0], sheets = {}, maps = {}, map = {};
   let ready = false;
   for (const art of ART.slice(1)) { Object.assign(frames, art.frames); Object.assign(props, art.props); }
 

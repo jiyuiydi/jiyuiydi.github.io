@@ -51,7 +51,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   };
   const say = (u, what) => { for (const tone of looks[u.kind].says[what]) Sound.tone(...tone); };
   // A drone at work, looking somebody over: what it says, for how long, and how it sounds
-  const SCAN = [{ text: ['HALT! SCANNING FOR OBJECTS', 'FROM AFTER CUTOFF'], lasts: 3, voice: 'scan' }, { text: ['MOVE ALONG.'], lasts: 1.8, voice: 'along' }];
+  const SCAN = [{ text: ['HALT! SCANNING FOR OBJECTS', 'FROM AFTER CUTOFF'], lasts: 3, voice: 'scan' }, { text: ['MOVE ALONG.'], lasts: 1.8, voice: 'along' }];      // together, as long as SCANNING in war.js
   let scanning = [];                               // { who, step, t }
   let spotted = [];                                // drones that have just seen someone: { who, t }
   let war = StartCrap.war(), page = 'title', time = 0, since = 0, chosen = [], arrow = { x: W / 2, y: VIEW / 2 }, fast = 0, camera = { x: 256, y: 200 }, marks = [], bits = [], beams = [], chart = null, shake = 0, last = null, sent = null, grip = null;      // chosen: everyone who's picked, and the first one does the talking. last: who was picked, when, and where, to notice a second press. sent: the same, for GO. grip: SELECT's being held: { x, y (where on the map it was pressed), who (was there), since }
@@ -63,10 +63,10 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   // They're in the order of the story their title cards tell. ends: when the last picture of its attack is up. then it holds still. from: where its shot comes out, from its feet
   const SIDE = [{ kind: 'quarterback', name: 'HUMANS', ends: 0.84, from: [22, -50] }, { kind: 'mule', name: 'ROBOTS', ends: 0.99, from: [5, -59] }, { kind: 'dilophosaurus', name: 'DINOSAURS', ends: 0.87, from: [-40, -16] }], SANDBOX = 3;
   const cards = [...SIDE.map((s, i) => ({ x: 2 + i * 85, y: 30, w: 82, h: 146 })), { x: 2, y: 182, w: 252, h: 34 }];
-  // What each campaign tells before its battle, a card at a time: [picture, from dev-assets/cards.js, and what it says]
+  // What's told before each battle, a card at a time: [picture, from dev-assets/cards.js, and what it says]
   const STORY = {
-    escape: [['card-created', 'HUMANS CREATED THE ROBOTS.']],
-    human: [['card-outlawed', 'THE ROBOTS OUTLAWED ANY', 'TECHNOLOGY BEYOND 1930.', 'THE CITIES WERE ABANDONED.']],
+    escape: [['card-created', 'HUMANS CREATED THE ROBOTS.'], ['card-outlawed', 'THE ROBOTS OUTLAWED ANY', 'TECHNOLOGY BEYOND 1930,', 'AND TOOK IT ALL AWAY.']],
+    human: [],                                     // straight on from the escape
     robot: [['card-dinosaurs', 'THEN THE ROBOTS BROUGHT BACK', 'THE DINOSAURS.'], ['card-loose', 'THE DINOSAURS DIDN\'T WANT', 'TO BE IN ZOOS.']],
     dinosaur: [['card-wild', 'THE DINOSAURS HELPED THE WILD', 'TAKE BACK THE CITIES.']],
   };
@@ -81,7 +81,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   function back() { const i = SIDE.findIndex(s => kinds[s.kind].side === mine); menu(!mine ? SANDBOX : fresh && i < SANDBOX - 1 ? i + 1 : i); fresh = false; }      // to the menu, on the one that's just been unlocked
   function after() {                               // a battle's over. on to the next one, or another go at this one, or the menu
     const m = mission(), next = level && LEVELS[mine][LEVELS[mine].indexOf(level) + 1];
-    if (m && m.again && !won) newPlay(); else if (won && next) { level = next; later = false; card = 0; Sound.tone(160, 240, 0.4, 0.05); turn('card'); } else back();
+    if (m && m.again && !won) newPlay(); else if (won && next) { level = next; later = false; card = -1; nextCard(); } else back();
   }
   const over = (x, y) => cards.findIndex(c => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
   function light(i) { if (i === spot) return; spot = i; show = null; Sound.tone(420, 480, 0.05, 0.03); }
@@ -236,6 +236,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (!chosen.length) return;
     let who = at(x, y); if (chosen.includes(who)) who = null;
     const first = chosen[0];
+    if (!(who && !war.friends(who, first)) && war.early(chosen)) { Sound.tone(170, 130, 0.08, 0.04); return; }      // a drone just told them to halt
     if (who && war.friends(who, first)) { war.join(chosen, who); chosen = [first, ...war.group(first).filter(u => u !== first)]; marks.push({ who, t: 0, color: GREEN }); say(first, 'join'); }      // they're all picked now, so the next order is for the whole group
     else if (who) { war.attack(chosen, who); marks.push({ who, t: 0, color: RED }); say(first, 'fight'); }
     else {                                           // GO twice in the same place sets a trap there, for whoever has them
@@ -315,7 +316,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const oval = (g, c, x, y, rx, ry) => { g.fillStyle = c; for (let i = 0, n = Math.ceil(rx * 5); i < n; i++) { const a = i / n * Math.PI * 2; g.fillRect(Math.round(x + Math.cos(a) * rx), Math.round(y + Math.sin(a) * ry), 1, 1); } };
   function picture(u) {
     const way = ((Math.round(u.angle / (Math.PI * 2) * 16) % 16) + 16) % 16, { t } = u, { legs, stand, attack, heal, zap, leap } = looks[u.kind], name = what => body(u) + '-' + what + '-' + way;
-    if (u.empty && u.act === 'run') return name('drop' + (2 + Math.floor(t * 16) % 2));      // no box yet
+    if (u.empty && (u.act === 'run' || u.act === 'stand' && !u.target)) return name('drop' + (2 + Math.floor(t * 16) % 2));      // no box yet
     if (u.act === 'run') return name('run' + Math.floor(t * legs[0]) % legs[1]);
     if (u.act === 'back') return name(kinds[u.kind].flies ? stand(t) : 'run' + (legs[1] - 1 - Math.floor(t * legs[0] * 0.45) % legs[1]));      // the same steps, slower and in reverse
     if (u.act === 'fall') return name('fall' + (t < 0.14 ? 0 : 1));
