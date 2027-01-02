@@ -20,7 +20,7 @@
 //   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw, or by whoever just shoved them
 //   raid    [{ after, from, units }]   robots that come after you. war.raid, in raid.js
 //   cars    how many fit in each car. war.cars: { x, y, thing, hp, wrecked }. war.board(who, car) sends quarterbacks in, and riders(car) is who's in it. u.car is the one they're in. They stay put and throw at any enemy in reach, a bit further than usual, and it takes the hits for them until it's wrecked. Told to go somewhere, they get out
-//   war.lift(who, car)     the closest forklift of them drives up to its long side, and picks it up. -> why not, or null. u.cargo is the car it has, and car.by is who has it. car.up: how far off the ground it is, 0 to 1
+//   war.lift(who, car)     the closest forklift of them drives up to its long side, and picks it up. -> why not, or null. u.cargo is the car it has, and car.by is who has it. car.up: how far off the ground it is, 0 to 1. A crate of parts counts as a car with no seats: it can be lifted from any side, and whoever else was sent comes along
 //   war.lower(u)           sets it down right in front. -> why not, or null. news: 'lift', and 'set down', with x, y
 //   base    { museum, vintage }   there's a base to build. war.base has it, and it's in base.js. start can say more about someone, after which way they face: { hides: 1 } is somebody who's hiding with everyone else in camp 1, and doesn't take orders until they've been found
 // Nobody fights until they're told to, or somebody hits them, or a friend they can see. Walking into someone and shoving them out of the way counts as hitting them. Then they go for the closest one they can see from that side.
@@ -107,13 +107,13 @@ StartCrap.war = (() => {
     const act = (u, what) => { if (u.act !== what) { u.act = what; u.t = 0; } };
 
     // ---- cars ----
-    const cars = map.things.filter(t => /car[abc]-[12]$/.test(t.id)).map(thing => ({ x: thing.x, y: thing.y, thing, hp: CAR, wrecked: false, by: null, up: 0 })), riders = c => units.filter(u => u.car === c && up(u));
+    const cars = map.things.filter(t => /(car[abc]|parts)-[12]$/.test(t.id)).map(thing => ({ x: thing.x, y: thing.y, thing, hp: CAR, wrecked: false, by: null, up: 0, parts: /^parts/.test(thing.id) })), riders = c => units.filter(u => u.car === c && up(u));
     function past(a, b, what) {                      // a straight line, except for the car somebody's in
       const own = [a.car, b.car].filter(Boolean).map(c => map.foot(c.thing, 9)), n = Math.ceil(far(a, b) / 3) || 1;
       for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, y = a.y + (b.y - a.y) * k / n; if (map.wall(x, y) >= (what || 1) && !own.some(f => map.inside(f, x, y))) return false; }
       return true;
     }
-    const space = c => (c.wrecked || c.by || !level.cars ? 0 : level.cars - riders(c).length - units.filter(u => up(u) && u.boards === c).length), beside = (c, x, y, d = 24) => { const k = Math.hypot(x - c.x, (y - c.y) * 2) || 1; return map.nearest(c.x + (x - c.x) / k * d, c.y + (y - c.y) / k * d); };
+    const space = c => (c.wrecked || c.by || c.parts || !level.cars ? 0 : level.cars - riders(c).length - units.filter(u => up(u) && u.boards === c).length), beside = (c, x, y, d = 24) => { const k = Math.hypot(x - c.x, (y - c.y) * 2) || 1; return map.nearest(c.x + (x - c.x) / k * d, c.y + (y - c.y) / k * d); };
     function board(who, c) {                         // -> whether anyone's getting in
       const all = list(who).filter(u => u.car !== c), able = all.filter(u => u.kind === 'quarterback').sort((a, b) => far(a, c) - far(b, c)); let some = false; if (!all.length || !able.length || space(c) < 1) return false;
       go(all.filter(u => !able.includes(u)), ...beside(c, all[0].x, all[0].y, 44));
@@ -145,11 +145,12 @@ StartCrap.war = (() => {
     // Right in front of it, or else the nearest way it could turn to where there's room. -> [x, y, which way the car's turned, which way the forklift is]
     function room(u) { for (const w of [...WAYS].sort((a, b) => bend(heading(...a), u.angle) - bend(heading(...b), u.angle))) { const x = u.x + w[0] * 20, y = u.y + w[1] * 20; if (roomy(u, turned(u.cargo, flip(w)), x, y)) return [x, y, flip(w), heading(...w)]; } return null; }
     function lift(who, c) {
-      const all = list(who).filter(u => u.kind === 'forklift').sort((a, b) => far(a, c) - far(b, c)), u = all.find(u => !u.cargo); if (!all.length) return 'ONLY FORKLIFTS CAN DO THAT.'; if (!u) return 'IT HAS A CAR ALREADY.';
+      const all = list(who).filter(u => u.kind === 'forklift').sort((a, b) => far(a, c) - far(b, c)), u = all.find(u => !u.cargo); if (!all.length) return 'ONLY FORKLIFTS CAN DO THAT.'; if (!u) return 'IT\'S CARRYING SOMETHING ALREADY.';
       if (c.by || units.some(o => up(o) && (o.car === c || o.boards === c))) return 'SOMEBODY\'S IN THAT CAR.';
-      const spots = WAYS.filter(w => flip(w) === +c.thing.id.slice(-1)).map(w => [c.x - w[0] * 20, c.y - w[1] * 20]).filter(([x, y]) => !map.wall(x, y)).sort((a, b) => far(u, { x: a[0], y: a[1] }) - far(u, { x: b[0], y: b[1] }));
-      const spot = spots.find(([x, y]) => { const [a, b] = route(u, x, y).pop(); return Math.hypot(a - x, b - y) < 2; }); if (!spot) return 'CAN\'T GET AT ITS LONG SIDE.';
-      u.team = null; walk(u, ...spot); u.lift = { c, spot, tries: 0 }; return null;
+      const spots = WAYS.filter(w => c.parts || flip(w) === +c.thing.id.slice(-1)).map(w => [c.x - w[0] * 20, c.y - w[1] * 20]).filter(([x, y]) => !map.wall(x, y)).sort((a, b) => far(u, { x: a[0], y: a[1] }) - far(u, { x: b[0], y: b[1] }));
+      const taken = ([x, y]) => units.some(o => up(o) && !flies(o) && !o.car && !o.path.length && !list(who).includes(o) && Math.hypot(o.x - x, o.y - y) < 16); spots.sort((a, b) => taken(a) - taken(b));      // somebody's standing there
+      const spot = spots.find(([x, y]) => { const [a, b] = route(u, x, y).pop(); return Math.hypot(a - x, b - y) < 2; }); if (!spot) return c.parts ? 'CAN\'T GET TO IT.' : 'CAN\'T GET AT ITS LONG SIDE.';
+      u.team = null; walk(u, ...spot); u.lift = { c, spot, tries: 0 }; if (c.parts) go(list(who).filter(o => o !== u), ...beside(c, 2 * c.x - spot[0], spot[1], 64)); return null;      // around the corner from it, out of its way
     }
     function lower(u) { if (!up(u) || !u.cargo) return 'IT ISN\'T CARRYING ANYTHING.'; const to = room(u); if (!to) return 'NO ROOM FOR IT HERE.'; u.path = []; u.target = null; u.lower = to; return null; }
     function setDown(u, [x, y, n]) { const c = u.cargo; [x, y] = [Math.round(x), Math.round(y)]; map.drop(c.thing, turned(c, n), x, y); Object.assign(c, { x, y, by: null, up: 0 }); u.cargo = null; u.lower = null; news.push({ what: 'set down', unit: u, x, y }); }
@@ -164,7 +165,8 @@ StartCrap.war = (() => {
       const it = u.lift; if (!it) return false;
       if (u.target || it.c.by || riders(it.c).length) { u.lift = null; return false; }
       if (u.path.length) return false;
-      if (Math.hypot(u.x - it.spot[0], u.y - it.spot[1]) > 5) { if (++it.tries > 5) u.lift = null; else u.path = route(u, ...it.spot); return false; }
+      if (Math.hypot(u.x - it.spot[0], u.y - it.spot[1]) > (it.tries > 2 ? 14 : 5)) {      // somebody might be in the way, so after a few tries, close is good enough
+        if (++it.tries > 5) u.lift = null; else u.path = route(u, ...it.spot); return false; }
       const a = heading(it.c.x - u.x, it.c.y - u.y); face(u, it.c.x, it.c.y, dt); act(u, 'stand'); if (bend(a, u.angle) > 0.06) return true;
       u.lift = null; u.cargo = it.c; it.c.by = u; it.c.up = 0; if (u.load && api.base) api.base.giveBack(u); map.lift(it.c.thing); const [x, y] = ahead(u); it.c.off = [it.c.x - x, it.c.y - y]; news.push({ what: 'lift', unit: u, x: it.c.x, y: it.c.y }); return true;
     }

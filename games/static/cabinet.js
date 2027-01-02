@@ -20,6 +20,8 @@
 //   point    optional, the mouse was clicked there. left is then the action button, and right is fire. false: that click was nothing to press for
 //   drag     optional, the mouse moved there with a button down. the third thing it gets is which one: 'action' or 'fire'
 //   slide    optional, the mouse moved there after a click that was nothing to press for, with the button still down. or a finger did, after a tap
+//   sliding  optional, for a game with slide: is there anything to drag right now? when there isn't, or in a game without slide, a finger that drags on the
+//            screen is a joystick (stick.js), and a tap counts once it lets go
 //   pan      optional, 2 fingers on the screen moved this far. it's called with 0, 0 when the second one comes down, which isn't a tap
 //   lift     optional, a finger that was on the screen let go
 //   hover    optional, the mouse moved there without it. never for a finger
@@ -45,7 +47,7 @@
 // the game's own. Call it whenever that happens. For everything a game saves about how far they've come, there should be one. They fly after a moment.
 // reward(what, n, to) is for something that's counted, such as nights: they've come as far as to. It pays n for each one they hadn't reached before.
 // It owns a 256 x 224 screen and knows nothing about the arcade around it.
-// pad: { x, y } is the joystick, -1 to 1. action and fire are held buttons. hit.left/right/up/down/action/fire are true for one update.
+// pad: { x, y } is the joystick, -1 to 1. most is 'x' or 'y', whichever a finger leans it more, or null with keys, for a game without diagonals. action and fire are held buttons. hit.left/right/up/down/action/fire are true for one update.
 const Games = {};
 
 const Cabinet = (() => {
@@ -134,7 +136,7 @@ const Cabinet = (() => {
   // at: which machine this is, for when a game is on more than one. free: it takes no quarters. art: in place of the game's own art.closeup
   // before(then): optional, something to get through before a game that isn't waiting there, like a run of its own, or null, with its own words for the buttons. it calls then(). see contact.js
   function open(name, crowd = { victory() { }, loss() { }, tension() { }, watchers: () => [] }, left = () => { }, { at = name, art = (Games[name].art || {}).closeup, free = false, before } = {}) {
-    const it = kept.get(at) || begin(name, crowd, at, free, before), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map();
+    const it = kept.get(at) || begin(name, crowd, at, free, before), game = Games[name], audience = Audience(crowd.watchers), screen = makeCanvas(SW, SH), touches = new Map(), float = Stick();
     const pad = { x: 0, y: 0, action: true, fire: true, hit: {} };   // the buttons start held, so the press that opened this doesn't count
     let spot = null, shown = 0, shell = null;
     let mouse = null, loose = false;                 // which of its buttons are down, once we know. loose: that was a click with nothing to press for
@@ -167,9 +169,10 @@ const Cabinet = (() => {
     if (it.tension) crowd.tension(it.tension);              // everyone back, it's still on
     function leave() { if (it.slot && !it.slot.paid) it.slot = null; if (it.due > 0) { it.due = 0; Pixels.land(); } crowd.tension(0); Sound.tone(300, 120, 0.12, 0.04); Engine.pop(); left(it.won.splice(0)); }
 
+    const inside = (s, x, y) => x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH, drags = () => !!it.run.slide && (!it.run.sliding || it.run.sliding());      // drags: does dragging on the screen do something in the game right now?
     const onScreen = () => [...touches.values()].filter(t => t.kind === 'screen').length;      // how many fingers
     function readPad() {
-      let x = 0, y = 0, action = false, fire = false;
+      let x = 0, y = 0, most = null, action = false, fire = false;
       const key = n => Input.held(n) || Input.hit(n);
       if (key('left')) x--; if (key('right')) x++; if (key('up')) y--; if (key('down')) y++;
       if (key('action')) action = true;
@@ -181,14 +184,16 @@ const Cabinet = (() => {
         if (t.kind === 'action') { action = true; continue; }
         if (t.kind === 'fire') { fire = true; continue; }
         if (t.kind === 'screen') continue;
+        if (t.kind === 'float') { if (float.way) { [x, y] = float.way; ({ most } = float); } continue; }
         const dx = t.x - t.cx, dy = t.y - t.cy;
         if (t.near && art && art.steer) { [x, y] = art.steer(dx, dy, spot); continue; }
         if (Math.hypot(dx, dy) < 5) continue;
+        most = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
         if (Math.abs(dx) > Math.abs(dy) * 0.45) x = Math.sign(dx);
         if (Math.abs(dy) > Math.abs(dx) * 0.45) y = Math.sign(dy);
       }
       pad.hit = { left: x < 0 && pad.x >= 0, right: x > 0 && pad.x <= 0, up: y < 0 && pad.y >= 0, down: y > 0 && pad.y <= 0, action: action && !pad.action, fire: fire && !pad.fire };
-      Object.assign(pad, { x, y, action, fire });
+      Object.assign(pad, { x, y, most, action, fire });
     }
 
     // The left mouse button is 'action' on the screen, and the right one is 'fire' anywhere. -> whether that's all there is to it. If not, it's a click on the panel
@@ -245,14 +250,18 @@ const Cabinet = (() => {
         if (!s) return;
         const out = x >= s.close.x - 4 && y <= s.close.y + s.close.s + 4;
         if (buttons !== undefined && !(type === 'down' && out) && click(type, x, y, buttons)) return;
-        if (type === 'move') { const t = touches.get(id); if (t && t.kind === 'screen' && !it.slot) { const n = onScreen(); if (n > 1 && it.run.pan) it.run.pan((x - t.x) / n, (y - t.y) / n); else if (it.run.slide) it.run.slide(x - s.sx, y - s.sy); } if (t) { t.x = x; t.y = y; } return; }
-        if (type === 'up') { const t = touches.get(id); touches.delete(id); if (t && t.kind === 'screen' && !it.slot && it.run.lift) it.run.lift(); return; }
+        if (type === 'move') { const t = touches.get(id); float.move(id, x, y); if (t && t.kind === 'screen' && !it.slot) { const n = onScreen(); if (n > 1 && it.run.pan) it.run.pan((x - t.x) / n, (y - t.y) / n); else if (it.run.slide) it.run.slide(x - s.sx, y - s.sy); } if (t) { t.x = x; t.y = y; } return; }
+        if (type === 'up') {
+          const t = touches.get(id), tap = float.up(id); touches.delete(id); if (tap && inside(s, ...tap) && !it.slot && it.run.tap) it.run.tap(tap[0] - s.sx, tap[1] - s.sy);
+          if (t && t.kind === 'screen' && !it.slot && it.run.lift) it.run.lift(); return;
+        }
         if (out) { leave(); return; }
-        if (x >= s.sx && x < s.sx + SW && y >= s.sy && y < s.sy + SH) { if (it.slot) Slot.press(it.slot); else if (it.run.tap) { touches.set(id, { kind: 'screen', x, y }); if (onScreen() > 1 && it.run.pan) it.run.pan(0, 0); else it.run.tap(x - s.sx, y - s.sy); } return; }
-        if (y < s.sy) return;
+        const floating = () => { touches.set(id, { kind: 'float' }); float.down(id, x, y, scene.px); }, spare = !float.on && ![...touches.values()].some(t => t.kind === 'stick');      // one joystick at a time
+        if (inside(s, x, y)) { if (it.slot) Slot.press(it.slot); else if (spare && !drags()) floating(); else if (it.run.tap) { touches.set(id, { kind: 'screen', x, y }); if (onScreen() > 1 && it.run.pan) it.run.pan(0, 0); else it.run.tap(x - s.sx, y - s.sy); } return; }
+        if (y < s.sy) { if (spare && buttons === undefined) floating(); return; }
         if (x > s.W / 2) { touches.set(id, { kind: Math.hypot(x - s.fire.x, y - s.fire.y) < Math.hypot(x - s.action.x, y - s.action.y) ? 'fire' : 'action' }); return; }
-        const near = Math.hypot(x - s.stick.x, y - s.stick.y) < (art && art.steer ? 42 : 34);     // on the joystick it leans toward the finger. elsewhere it leans the way you drag
-        touches.set(id, { kind: 'stick', near, x, y, cx: near ? s.stick.x : x, cy: near ? s.stick.y : y });
+        const near = Math.hypot(x - s.stick.x, y - s.stick.y) < (art && art.steer ? 42 : 34);     // on the joystick it leans toward the finger. anywhere else, another one appears
+        if (near) touches.set(id, { kind: 'stick', near, x, y, cx: s.stick.x, cy: s.stick.y }); else if (spare) floating();
       },
       draw(g, W, H) {
         const s = spot = layout(W, H), r = (c, x, y, w, h) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -287,6 +296,7 @@ const Cabinet = (() => {
         }
         g.restore();
         if (!free) purse(r, g);
+        float.draw(g);
         const c = s.close;
         r('#f4f1e4', c.x, c.y, c.s, c.s); r('#101018', c.x + 1, c.y + 1, c.s - 2, c.s - 2);
         for (let i = 0; i < 8; i++) { r('#f4f1e4', c.x + 6 + i, c.y + 6 + i, 2, 1); r('#f4f1e4', c.x + 13 - i, c.y + 6 + i, 2, 1); }

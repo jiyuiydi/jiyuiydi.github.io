@@ -24,6 +24,7 @@ function makeCanvas(w, h) {
 //   Input.ways                all four directions, such as ARROWS
 //   Input.arrow('up')         is it an arrow key? then it can be drawn as one
 //   Input.keys, Input.bind(keys)   the settings: { up, down, left, right, action, fire }, each { code, name }
+//   Input.finger(id)          is that finger, or mouse button, still down? id is what pointer() got
 //   Input.catch(f)            the next key goes to f(key, code) and does nothing else. key: { code, name }, or null if it can't be used for this
 const Input = (() => {
   const ways = ['right', 'down', 'left', 'up'], ARROWS = { ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', ArrowUp: 'up' };
@@ -31,7 +32,7 @@ const Input = (() => {
   const SPARE = { ...ARROWS, KeyD: 'right', KeyS: 'down', KeyA: 'left', KeyW: 'up', Enter: 'action', Space: 'action' };
   const NAMES = { Space: 'SPACE', Enter: 'ENTER', Tab: 'TAB', Backspace: 'BKSP', ShiftLeft: 'SHIFT', ShiftRight: 'R SHIFT', Semicolon: 'SEMI', Equal: 'EQUAL', BracketLeft: 'L BRACKET', BracketRight: 'R BRACKET', Backslash: 'SLANT', Backquote: 'TICK', IntlBackslash: 'SLANT', PageUp: 'PG UP', PageDown: 'PG DN', Home: 'HOME', End: 'END', Insert: 'INS', Delete: 'DEL',
     NumpadEnter: 'N ENTER', NumpadAdd: 'N+', NumpadSubtract: 'N-', NumpadMultiply: 'N*', NumpadDivide: 'N/', NumpadDecimal: 'N.' };
-  const down = new Map(), hits = new Set();          // key code -> name, in the order pressed
+  const down = new Map(), hits = new Set(), fingers = new Set();          // key code -> name, in the order pressed
   let keys = {}, codes = {}, catcher = null;         // codes: key code -> what it does
 
   // What's written on a key. letter: what it types, since that depends on the keyboard
@@ -56,7 +57,7 @@ const Input = (() => {
     direction: () => [...down.values()].filter(n => ways.includes(n)).pop() || ways.find(n => hits.has(n)),
     clear: () => hits.clear(),
     get keys() { return keys; }, bind, make,
-    catch(f) { catcher = f; },
+    catch(f) { catcher = f; }, finger: id => fingers.has(id), fingers,
     name: name => keys[name].name, arrow: name => ARROWS[keys[name].code] === name,
     pair: (a, b) => keys[a].name + ' AND ' + keys[b].name,
     get ways() { const all = ['up', 'left', 'down', 'right']; return all.every(input.arrow) ? 'ARROWS' : all.map(input.name).join(all.every(n => input.name(n).length === 1) ? '' : ' '); },
@@ -191,7 +192,7 @@ const Engine = (() => {
 
   for (const [event, type] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'up']]) {
     canvas.addEventListener(event, e => {
-      const scene = top();
+      const scene = top(); if (type === 'down') Input.fingers.add(e.pointerId); else if (type === 'up') Input.fingers.delete(e.pointerId);
       if (type === 'down') Input.touch = e.pointerType !== 'mouse';
       if (type === 'down') { Sound.wake(); canvas.setPointerCapture(e.pointerId); }
       if (!scene || !scene.pointer || !scene.px || change && type === 'down') return;

@@ -243,21 +243,28 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   function siteAt(x, y) { if (!base()) return null; const X = x + camera.x, Y = y + camera.y; return [...base().buildings].sort((a, b) => b.y - a.y).find(b => { const f = map.foot(b.thing); for (let z = 0; z <= (b.done ? BUILDS[b.kind].high : 6); z += 4) if (map.inside(f, X, Y + z)) return true; return false; }) || null; }
   // The car there, if it's any use: quarterbacks can get in, or only forklifts are picked, and they could move it
   const movers = () => chosen.length > 0 && chosen.every(u => u.kind === 'forklift');
+  const lifts = c => (c.parts ? chosen.some(u => u.kind === 'forklift') : movers());      // could they move it? with the crate, one forklift among them is enough
   const carAt = (x, y) => (war.seats || movers()) && war.cars.find(c => { if (c.by) return false; const f = map.foot(c.thing, 2); for (let z = 0; z <= 16; z += 2) if (map.inside(f, x + camera.x, y + camera.y + z)) return true; return false; }) || null;
-  const putUp = kind => ({ text: BUILDS[kind].name, cost: BUILDS[kind].cost, go() { placing = kind; menuOf = null; site = null; arrow.y = Math.min(arrow.y, VIEW - 20); } });
+  const putUp = kind => ({ text: BUILDS[kind].name, cost: BUILDS[kind].cost, tech: BUILDS[kind].tech, go() { placing = kind; menuOf = null; site = null; arrow.y = Math.min(arrow.y, VIEW - 20); } });
   const closed = () => { menuOf = null; site = null; };
   function openMenu(rows) { menuOf = rows.length ? { rows, spot: 0, since: 0 } : null; }
   function pickSite(b) {
     chosen = []; last = null; site = b; told = null; Sound.tone(260, 390, 0.1, 0.05); const { makes = [] } = BUILDS[b.kind];
     if (!b.done) openMenu([{ text: 'KEEP BUILDING', go: closed }, { text: 'CALL IT OFF', go() { base().cancel(b); closed(); Sound.tone(300, 120, 0.25, 0.06); } }]);
     else if (b === base().home && !base().open) openMenu([]);
-    else openMenu([...makes.map(kind => ({ text: kinds[kind].name, cost: TRAINS[kind].cost, rebel: TRAINS[kind].rebel, go() { const why = base().train(b, kind); if (why) no(why); else Sound.tone(330, 440, 0.1, 0.05); } })), ...(b === base().home ? [putUp('tent'), putUp('stadium')] : [])]);
+    else openMenu([...makes.map(kind => ({ text: kinds[kind].name, cost: TRAINS[kind].cost, tech: TRAINS[kind].tech, rebel: TRAINS[kind].rebel, go() { const why = base().train(b, kind); if (why) no(why); else Sound.tone(330, 440, 0.1, 0.05); } })), ...(b === base().home ? [putUp('tent'), putUp('stadium'), ...(base().parts ? [putUp('tomorrow')] : [])] : [])]);
+  }
+  // Rebels go right into a tent. Anyone else would stop being what they are, so it asks, and it starts on no
+  function ask(b) {
+    const who = chosen.filter(u => u.kind !== 'rebel' && u.kind !== 'forklift'); if (!who.length || base().space(b) < 1) return; site = b; told = null; Sound.tone(260, 390, 0.1, 0.05);
+    openMenu([{ text: 'STAY OUTSIDE', go() { closed(); Sound.tone(300, 200, 0.06, 0.03); } }, { text: who.length > 1 ? 'BE REBELS AGAIN' : 'BE A REBEL AGAIN', go() { closed(); if (base().enter(who, b, true)) { marks.push({ x: b.x, y: b.y - 12, t: 0, color: GREEN }); say(who[0], 'join'); } } }]);
   }
   function menuKeys(pad) {                         // up and down pick a row. left and right walk away from it
     menuOf.since++; const to = clamp(menuOf.spot + (pad.hit.down ? 1 : 0) - (pad.hit.up ? 1 : 0), 0, menuOf.rows.length - 1); if (to !== menuOf.spot) { menuOf.spot = to; Sound.tone(420, 480, 0.05, 0.03); }
-    if (pad.hit.fire || pad.hit.left || pad.hit.right) { closed(); Sound.tone(300, 200, 0.06, 0.03); } else if (pad.hit.action && menuOf.since > 12) menuOf.rows[menuOf.spot].go();
+    if (pad.hit.fire && menuOf.since > 12 || pad.hit.left || pad.hit.right) { closed(); Sound.tone(300, 200, 0.06, 0.03); } else if (pad.hit.action && menuOf.since > 12) menuOf.rows[menuOf.spot].go();
   }
-  const menuRow = (x, y) => (menuOf && x >= 100 && x < 168 && y >= VIEW + 4 && y < VIEW + 4 + menuOf.rows.length * 10 ? Math.floor((y - VIEW - 4) / 10) : -1);
+  const rowTall = () => (menuOf.rows.length > 3 ? 7 : 10), priced = () => menuOf.rows.some(it => it.tech), menuLeft = () => (priced() ? 74 : 100);      // 4 rows only just fit. priced: something in it takes tech, so there's a column for that
+  const menuRow = (x, y) => (menuOf && x >= menuLeft() && x < 169 && y >= VIEW + 4 && y < VIEW + 4 + menuOf.rows.length * rowTall() ? Math.floor((y - VIEW - 4) / rowTall()) : -1);
   function putDown() { const why = base().build(placing, arrow.x + camera.x, arrow.y + camera.y); if (why) { no(why); return; } placing = null; Sound.tone(120, 70, 0.2, 0.1); Sound.hiss(0.15, 0.04); }
 
   // Whoever is at that spot on the screen, or close enough
@@ -280,7 +287,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const again = (x, y) => last && time - last.time < 0.45 && Math.hypot(x - last.x, y - last.y) < 10 && war.up(last.who) ? last.who : null;
   function choose(x, y, u = at(x, y)) {
     const c = (!u || ours(u)) && !again(x, y) && carAt(x, y), crew = c ? war.riders(c) : []; if (crew.length) { closed(); last = { who: crew[0], time, x, y }; select(crew); return; }      // picking a car picks whoever's in it
-    if (c && !u && war.seats) { closed(); select([]); tell(c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'AN EMPTY CAR. ROOM FOR ' + war.seats + ' QUARTERBACKS.'); return; }
+    if (c && !u && war.seats) { closed(); select([]); tell(c.parts ? 'PARTS. A FORKLIFT CAN CARRY THEM.' : c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'AN EMPTY CAR. ROOM FOR ' + war.seats + ' QUARTERBACKS.'); return; }
     const b = !u && !again(x, y) && siteAt(x, y); closed(); if (b) { pickSite(b); return; }
     const twice = again(x, y); u = twice || u; last = twice || !u ? null : { who: u, time, x, y };
     if (!u) select([]);
@@ -301,12 +308,12 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (!chosen.length) return;
     let who = at(x, y); if (chosen.length === 1 && who === chosen[0] && who.cargo) { setDown(who); return; }
     if (chosen.includes(who)) who = null;
-    const first = chosen[0], c = (!who || war.friends(who, first)) && carAt(x, y);
+    const first = chosen[0]; let c = (!who || war.friends(who, first)) && carAt(x, y); if (c && c.parts && !lifts(c)) c = null;
     if (c && chosen.every(u => u.car === c)) return;     // already in it
-    if (c && chosen.some(u => u.kind === 'quarterback')) { if (war.board(chosen, c)) { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'join'); } else no(c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'THAT CAR\'S FULL.'); return; }
-    if (c && movers() && !war.early(chosen)) { const why = war.lift(chosen, c); if (why) no(why); else { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'go'); } return; }
+    if (c && !c.parts && chosen.some(u => u.kind === 'quarterback')) { if (war.board(chosen, c)) { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'join'); } else no(c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'THAT CAR\'S FULL.'); return; }
+    if (c && lifts(c) && !war.early(chosen)) { const why = war.lift(chosen, c); if (why) no(why); else { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'go'); } return; }
     const b = !who && siteAt(x, y); if (who && who.hides) who = null;                 // whoever's hiding has to be walked up to
-    if (b) { if (base().enter(chosen, b)) { sent = null; marks.push({ x: b.x, y: b.y - 12, t: 0, color: GREEN }); say(first, 'join'); return; } if (b.kind === 'tent' && chosen.some(u => u.kind === 'rebel')) tell(b.done ? 'THAT TENT\'S FULL.' : 'THE TENT ISN\'T UP YET.'); }
+    if (b) { const into = base().enter(chosen, b); if (b.kind === 'tent' && b.done) ask(b); if (into) { sent = null; marks.push({ x: b.x, y: b.y - 12, t: 0, color: GREEN }); say(first, 'join'); return; } if (b.kind === 'tent' && !menuOf && chosen.some(u => u.kind !== 'forklift')) tell(b.done ? 'THAT TENT\'S FULL.' : 'THE TENT ISN\'T UP YET.'); }
     if (!(who && !war.friends(who, first)) && war.early(chosen)) { Sound.tone(170, 130, 0.08, 0.04); return; }      // a drone just told them to halt
     if (who && war.friends(who, first)) { war.join(chosen, who); chosen = [first, ...war.group(first).filter(u => u !== first)]; marks.push({ who, t: 0, color: GREEN }); say(first, 'join'); }      // they're all picked now, so the next order is for the whole group
     else if (who) { war.attack(chosen, who); marks.push({ who, t: 0, color: RED }); say(first, 'fight'); }
@@ -319,6 +326,15 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     }
   }
 
+  // GO. Twice quickly in the same place also brings the view there, whoever's picked. gone: the last one, on the screen and on the map. jumped: it moved the view,
+  // so the mouse is over somewhere else now, and any more quick clicks aren't meant for there. moused: the mouse moved the arrow last
+  let gone = null, moused = false;
+  function order(x, y) {
+    const X = x + camera.x, Y = y + camera.y, quick = gone && time - gone.time < 0.45;
+    if (quick && gone.jumped && Math.hypot(x - gone.x, y - gone.y) < 10) { gone.time = time; return; }
+    const twice = quick && Math.hypot(X - gone.X, Y - gone.Y) < 12; gone = { x, y, X, Y, time, jumped: twice }; send(x, y);
+    if (twice) { look(X, Y); if (!moused) arrow = { x: clamp(X - camera.x, 0, W - 1), y: clamp(Y - camera.y, 0, VIEW - 1) }; }
+  }
   // SELECT, pressed and let go, picks whoever was under the arrow when it was pressed. If the arrow went somewhere in between, it's everyone in the box
   function hold(dt, pad) {
     if (pad.hit.action) grip = { x: arrow.x + camera.x, y: arrow.y + camera.y, who: at(arrow.x, arrow.y), since: 0 };
@@ -345,9 +361,9 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   }
   const glide = (x, y) => { onChart = true; look((x - W + 48) / 48 * map.W, (y - VIEW - 3) / 31 * map.H); };
   function touch(x, y) {                           // a finger: first who, then where. someone who's picked: only them, and then nobody
-    if (menuOf) closed(); arrow = { x, y }; if (placing) { putDown(); return; }
-    const u = at(x, y), b = !u && siteAt(x, y), c = carAt(x, y); if (b && !chosen.some(u => u.kind === 'rebel') || c && (chosen.some(u => u.car === c) || !movers() && !chosen.some(u => u.kind === 'quarterback'))) { choose(x, y); return; }
-    if (!chosen.length || again(x, y)) choose(x, y); else if (chosen.length === 1 && u === chosen[0]) { if (u.cargo) setDown(u); else chosen = []; } else if (chosen.includes(u)) choose(x, y); else send(x, y);
+    if (menuOf) closed(); arrow = { x, y }; moused = false; if (placing) { putDown(); return; }
+    const u = at(x, y), b = !u && siteAt(x, y), c = carAt(x, y); if (b && !chosen.some(u => u.kind === 'rebel' || u.kind !== 'forklift' && b.kind === 'tent' || u.cargo && u.cargo.parts && b === base().home) || c && (chosen.some(u => u.car === c) || !lifts(c) && (c.parts || !chosen.some(u => u.kind === 'quarterback')))) { choose(x, y); return; }
+    if (!chosen.length || again(x, y)) choose(x, y); else if (chosen.length === 1 && u === chosen[0]) { if (u.cargo) setDown(u); else chosen = []; } else if (chosen.includes(u)) choose(x, y); else order(x, y);
   }
   function pan(dt, pad) {                            // the directions move the view
     if (!pad.x && !pad.y) { fast = 0; return; }
@@ -357,7 +373,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   function steer(dt, pad) {
     if (pad.fire && !chosen.length && !grip) { pan(dt, pad); return; }
     if (!pad.x && !pad.y) { fast = 0; return; }
-    fast = Math.min(1, fast + dt * 2.2);
+    moused = false; fast = Math.min(1, fast + dt * 2.2);
     const go = (70 + 170 * fast) * dt / (pad.x && pad.y ? 1.35 : 1); let x = arrow.x + pad.x * go, y = arrow.y + pad.y * go;
     // Near the edge, the map moves instead
     const push = (n, way, size, cam, whole) => { const over = way > 0 ? n - (size - EDGE) : way < 0 ? n - EDGE : 0; if (over * way <= 0) return [n, cam]; const to = clamp(cam + over, 0, whole - size); return [n - (to - cam), to]; };
@@ -376,7 +392,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       const { what, unit, by } = it;
       if (what === 'spot') { spotted.push({ who: unit, t: 0 }); Sound.tone(500, 1500, 0.1, 0.07); Sound.tone(1500, 1500, 0.22, 0.05); continue; }
       if (what === 'scan') { scanning.push({ who: unit, step: 0, t: 0 }); remark(scanning[scanning.length - 1]); continue; }
-      if (what === 'open' || what === 'found' || what === 'built' || what === 'trained' || what === 'moved in' || what === 'called' || what === 'signed' || what === 'load' || what === 'unload' || what === 'got in' || what === 'wreck' || what === 'lift' || what === 'set down' || what === 'raid' || what === 'beaten') { baseNews(it); continue; }
+      if (what === 'open' || what === 'found' || what === 'parts' || what === 'built' || what === 'trained' || what === 'moved in' || what === 'called' || what === 'signed' || what === 'load' || what === 'unload' || what === 'got in' || what === 'wreck' || what === 'lift' || what === 'set down' || what === 'raid' || what === 'beaten') { baseNews(it); continue; }
       const { x, y } = unit;
       const thrown = kinds[(by || unit).kind].throws;
       if (what === 'slam') {
@@ -406,13 +422,14 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     }
   }
 
-  function baseNews({ what, unit, x, y, car }) {
+  function baseNews({ what, unit, x, y, car, was, tech }) {
     const dust = (x, y, many, wide, colors) => { for (let i = 0; i < many; i++) { const a = i / many * Math.PI * 2; bits.push({ x: x + Math.cos(a) * wide * 0.5, y: y + Math.sin(a) * wide * 0.25, dx: Math.cos(a) * wide, dy: Math.sin(a) * wide * 0.5 - 24, t: 0, c: colors[i % colors.length] }); } };
     if (what === 'open') [330, 440, 550].forEach((n, i) => Sound.tone(n, n, 0.1 + i * 0.12, 0.05));
     if (what === 'found') { Sound.tone(330, 495, 0.16, 0.05); Sound.tone(660, 660, 0.3, 0.03); for (const who of war.group(unit)) marks.push({ who, t: 0, color: GREEN }); }
+    if (what === 'parts') { Sound.tone(100, 45, 0.2, 0.12); [440, 660, 880, 1320].forEach((n, i) => Sound.tone(n, n * 1.02, 0.1 + i * 0.1, 0.05)); dust(x, y - 24, 24, 60, ['#ffd040', '#fff0a8', '#b07c44']); }
     if (what === 'built') { Sound.tone(220, 440, 0.3, 0.08); Sound.tone(660, 880, 0.4, 0.04); dust(x, y - 20, 24, 70, ['#c8a878', '#f4ecd8', '#8a6a44']); if (site && site.done && menuOf && site.x === x && site.y === y) pickSite(site); }
-    if (what === 'trained') { const clip = StartCrap.voices.next(unit.kind); marks.push({ who: unit, t: 0, color: GREEN }); if (near(unit) && !talking()) speak(clip); else Sound.tone(440, 660, 0.14, 0.05); }
-    if (what === 'moved in') { Sound.tone(520, 700, 0.09, 0.04); if (chosen.includes(unit)) chosen = chosen.filter(u => u !== unit); }
+    if (what === 'trained') { const clip = StartCrap.voices.next(unit.kind); marks.push({ who: unit, t: 0, color: GREEN }); if (clip && near(unit) && !talking()) speak(clip); else Sound.tone(440, 660, 0.14, 0.05); }
+    if (what === 'moved in') { Sound.tone(520, 700, 0.09, 0.04); chosen = chosen.filter(u => u.id !== unit.id); if (was !== 'rebel') tell('A REBEL AGAIN.' + (tech ? ' WE GOT ' + tech + ' TECH BACK.' : '')); }
     if (what === 'raid') { for (let i = 0; i < 3; i++) setTimeout(() => Sound.tone(520, 300, 0.34, 0.08, 'sawtooth'), i * 420); tell('THE ROBOTS ARE COMING!'); }
     if (what === 'beaten') [392, 494, 587, 784].forEach((n, i) => Sound.tone(n, n, 0.1 + i * 0.1, 0.05));
     if (what === 'wreck') { map.skin(car.thing, 'old-wreck-' + car.thing.id.slice(-1)); smoke.push(car); shake = 0.3; Sound.tone(90, 30, 0.5, 0.16); Sound.hiss(0.5, 0.1); dust(x, y - 6, 26, 95, ['#ff8a3a', '#ffe890', '#3a3632', '#8a8478']); }
@@ -578,7 +595,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     }
     const [one] = chosen, k = kinds[one.kind]; face(g, body(one), 1);
     Font.draw(g, k.name, 40, VIEW + 7, '#ffffff'); Font.draw(g, one.hp + '/' + k.hp, 40, VIEW + 15, GREEN); life(g, one, 70, VIEW + 16, 40, 4);
-    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.cargo ? (one.lower ? 'SETTING IT DOWN' : Input.touch ? 'TAP IT TO SET THE CAR DOWN' : 'GO ON IT SETS THE CAR DOWN') : one.lift ? 'GETTING A CAR' : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : one.call ? 'GOING TO THE STADIUM' : one.car ? (one.target ? 'FIGHTING FROM A CAR' : 'IN A CAR') : one.boards ? 'GETTING IN A CAR' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
+    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.cargo ? (one.lower ? 'SETTING IT DOWN' : (Input.touch ? 'TAP IT TO SET THE ' : 'GO ON IT SETS THE ') + (one.cargo.parts ? 'CRATE DOWN' : 'CAR DOWN')) : one.lift ? (one.lift.c.parts ? 'GETTING THE CRATE' : 'GETTING A CAR') : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : one.call ? 'GOING TO THE ' + BUILDS[one.call.to.kind].name : one.car ? (one.target ? 'FIGHTING FROM A CAR' : 'IN A CAR') : one.boards ? 'GETTING IN A CAR' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
   }
   // How long until the next robots, and then how many of them are left
   function alarm(g) {
@@ -589,16 +606,22 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   let tick = 0;                                    // the last 10 seconds can be heard
   function ticking() { const { raid } = war; if (!raid || raid.done || raid.foes.length) return; const left = Math.ceil(raid.left); if (left !== tick && left <= 10 && left > 0) Sound.tone(880, 880, 0.05, 0.04); tick = left; }
   // How much vintage is left, once anyone's been to the museum, and how many rebels could still be quarterbacks
+  const SPARK = '#c0a0ff', spark = (g, x, y) => { for (const [i, j, w] of [[3, 0, 2], [2, 1, 2], [1, 2, 2], [0, 3, 5], [2, 4, 2], [1, 5, 2], [1, 6, 1]]) r(g, SPARK, x + i, y + j, w, 1); };      // tech
   function stores(g) {
     const x = W - 82, y = VIEW + 3; r(g, '#33382f', x - 3, y, 2, 31); if (!base().open) return;
+    if (base().parts) {                            // the three of them, closer together
+      r(g, '#b07c44', x, y + 1, 7, 6); r(g, '#d8a058', x, y + 1, 7, 1); r(g, '#4c3420', x + 3, y + 2, 1, 5); Font.draw(g, '' + base().vintage, x + 10, y + 2, base().vintage ? '#ffffff' : RED);
+      spark(g, x + 1, y + 11); Font.draw(g, '' + base().tech, x + 10, y + 12, base().tech ? '#ffffff' : GOLD);
+      r(g, SIDES.human, x + 2, y + 21, 3, 3); r(g, SIDES.human, x, y + 25, 7, 3); Font.draw(g, '' + base().rebels(), x + 10, y + 22, base().rebels() ? '#ffffff' : GOLD); return;
+    }
     r(g, '#b07c44', x, y + 3, 7, 6); r(g, '#d8a058', x, y + 3, 7, 1); r(g, '#4c3420', x + 3, y + 4, 1, 5); Font.draw(g, '' + base().vintage, x + 10, y + 4, base().vintage ? '#ffffff' : RED);
     r(g, SIDES.human, x + 2, y + 16, 3, 3); r(g, SIDES.human, x, y + 20, 7, 3); Font.draw(g, '' + base().rebels(), x + 10, y + 17, base().rebels() ? '#ffffff' : GOLD);
   }
   function sitePanel(g) {
     const { name, cost, holds } = BUILDS[site.kind], f = frames[site.kind], k = Math.min(31 / f[3], 31 / f[4]); r(g, '#26341c', 1, VIEW + 3, 31, 31); g.save(); g.translate(1 + (31 - f[3] * k) / 2, VIEW + 3 + (31 - f[4] * k) / 2); g.scale(k, k); g.imageSmoothingEnabled = true; stamp(g, site.kind, f[5], f[6]); g.restore(); r(g, '#33382f', 32, VIEW + 3, 2, 31);
-    Font.draw(g, name, 38, VIEW + 7, '#ffffff'); const job = site.jobs[0], lines = !site.done ? [site.got + '/' + cost, 'VINTAGE'] : site === base().home && !base().open ? ['NOBODY\'S BEEN HERE YET.'] : holds ? [site.inside + '/' + holds + ' REBELS', Input.touch ? 'PICK REBELS, THEN TAP A TENT.' : 'GO SENDS REBELS IN.'] : job ? [TRAINS[job.kind].rebel && !job.signed ? (base().coming(job) ? 'REBEL COMING' : 'NEEDS A REBEL') : job.got < TRAINS[job.kind].cost ? 'NEEDS VINTAGE' : 'TRAINING', site.jobs.length + ' IN LINE'] : ['READY'];
-    lines.forEach((s, i) => Font.draw(g, s, 38, VIEW + 16 + i * 9, i ? '#8a9080' : GREEN));
-    if (menuOf) menuOf.rows.forEach(({ text, cost, rebel }, i) => { const y = VIEW + 4 + i * 10, on = menuOf.spot === i, can = (!cost || base().spare() >= cost) && (!rebel || base().rebels() > 0); if (on) r(g, '#33503a', 100, y, 69, 9); Font.draw(g, text, 102, y + 2, !can ? '#6a7064' : on ? '#ffffff' : '#c8ccb8'); if (cost) Font.draw(g, '' + cost, 168, y + 2, can ? GOLD : '#6a7064', 1, 1); if (rebel) { r(g, can ? SIDES.human : '#6a7064', 156, y + 1, 3, 3); r(g, can ? SIDES.human : '#6a7064', 154, y + 5, 7, 2); } });      // and a rebel
+    const tight = !!menuOf && priced(); (tight ? [name.slice(0, name.lastIndexOf(' ')), name.slice(name.lastIndexOf(' ') + 1)] : [name]).forEach((s, i) => Font.draw(g, s, 38, VIEW + (tight ? 5 : 7) + i * 7, '#ffffff')); const job = site.jobs[0], lines = !site.done ? [site.got + '/' + cost, 'VINTAGE'] : site === base().home && !base().open ? ['NOBODY\'S BEEN HERE YET.'] : holds ? [site.inside + '/' + holds + ' REBELS', 'WHOEVER GOES IN IS A REBEL AGAIN.'] : job ? [TRAINS[job.kind].rebel && !job.signed ? (base().coming(job) ? 'REBEL COMING' : 'NEEDS A REBEL') : job.got < TRAINS[job.kind].cost ? 'NEEDS VINTAGE' : 'TRAINING', site.jobs.length + ' IN LINE'] : ['READY'];
+    lines.forEach((s, i) => Font.draw(g, s, 38, VIEW + (tight ? 20 + i * 7 : 16 + i * 9), i ? '#8a9080' : GREEN));
+    if (menuOf) menuOf.rows.forEach(({ text, cost, tech, rebel }, i) => { const tall = rowTall(), left = menuLeft(), y = VIEW + 4 + i * tall - (tall < 10 ? 1 : 0), on = menuOf.spot === i, to = priced() ? 161 : 168, can = (!cost || base().spare() >= cost) && (!tech || base().tech >= tech) && (!rebel || base().rebels() > 0); if (on) r(g, '#33503a', left, y, 169 - left, Math.min(9, tall + 1)); Font.draw(g, text, left + 2, y + 2, !can ? '#6a7064' : on ? '#ffffff' : '#c8ccb8'); if (cost) Font.draw(g, '' + cost, to, y + 2, can ? GOLD : '#6a7064', 1, 1); if (tech) Font.draw(g, '' + tech, 168, y + 2, can ? SPARK : '#6a7064', 1, 1); if (rebel) { r(g, can ? SIDES.human : '#6a7064', to - 12, y + 1, 3, 3); r(g, can ? SIDES.human : '#6a7064', to - 14, y + 5, 7, 2); } });      // and a rebel
   }
   function caption(g) {
     const { text, t } = saying, k = Math.min(1, t * 6, (6.5 - t) * 4), h = 7 + text.length * 9, y = Math.round(-h + k * (h + 3)); r(g, 'rgba(8,10,12,.82)', 4, y, W - 8, h); r(g, SIDES[mine], 4, y + h, W - 8, 1);
@@ -630,7 +653,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (page === 'play' && !busy) hold(dt, pad); if (!menuOf) steer(dt, pad); scans(dt); hear(war.update(dt));
       if (page === 'over') { grip = null; if (pad.hit.action && since > 1) after(); return; }
       if (pad.hit.fire && !busy) { site = null; going = { x: arrow.x, y: arrow.y, t: 0 }; }
-      if (going && ((going.t += dt) > 0.07 || !pad.fire)) { const { x, y } = going; going = null; send(x, y); }
+      if (going && ((going.t += dt) > 0.07 || !pad.fire)) { const { x, y } = going; going = null; order(x, y); }
       ticking(); follow(dt); if (page !== 'play') return; const left = war.left(), lost = mine && !left.includes(mine) && !(mission() || {}).lost || !won && !!(mission() || {}).lost && mission().lost(war);      // a campaign's also over when your own side is gone, whoever's still there
       if (left.length < 2 && !(mission() || {}).won || lost || won) { if (lost) crowd.loss(0.6); else crowd.victory(0.6); if (mine) { fresh = fresh || !played()[mine]; if (!played()[mine]) Save.write('start-crap', { ...played(), [mine]: true }); reward(mine, 20); } saying = null; turn('over'); }
     },
@@ -643,7 +666,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (menuRow(x, y) >= 0) { menuOf.spot = menuRow(x, y); return true; }
       if (y >= VIEW) { if (x >= W - 48) glide(x, y); return false; }
       if (menuOf) { menuOf = null; site = null; }      // never mind the menu
-      arrow = { x, y }; return true;
+      arrow = { x, y }; moused = true; return true;
     },
     drag(x, y, button) {                           // the mouse, with a button held. SELECT's draws a box. GO's pulls the map along, if nobody's picked
       if (page !== 'play' || pause || button !== 'fire' && !grip) return; const from = pull || arrow;
@@ -651,7 +674,8 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) };
     },
     slide(x, y) { if (page === 'play' && !pause) { if (onChart) glide(x, y); else trace(x, y); } },      // the mouse or a finger, still down on the little map: the view keeps up. or a finger on the big one
-    hover(x, y) { if (page === 'play') arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) }; },                       // the mouse, just moving. the arrow goes with it
+    sliding: () => page === 'play' && !pause,
+    hover(x, y) { if (page === 'play') { arrow = { x: clamp(x, 0, W - 1), y: clamp(y, 0, VIEW - 1) }; moused = true; } },                       // the mouse, just moving. the arrow goes with it
     pan(dx, dy) {                                  // 2 fingers. the map goes where they go
       finger = null; onChart = false; if (grip && grip.finger) grip = null; if (page !== 'play' || pause) return;
       camera.x = clamp(camera.x - dx, 0, map.W - W); camera.y = clamp(camera.y - dy, 0, map.H - VIEW);

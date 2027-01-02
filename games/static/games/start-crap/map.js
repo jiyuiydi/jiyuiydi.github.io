@@ -122,7 +122,7 @@ StartCrap.map = (() => {
     floor = makeCanvas(W, H); const g = floor.getContext('2d'); paint(g);
     for (const t of things) if (!moves(t)) stamp(g, '~' + t.id, t.x, t.y);
   }
-  const moves = t => /car[abc]-[12]$/.test(t.first || t.id);      // a car, which a forklift could pick up. so its shadow isn't painted on the floor
+  const moves = t => /(car[abc]|parts)-[12]$/.test(t.first || t.id);      // a car or a crate, which a forklift could pick up. so its shadow isn't painted on the floor
   // Someone can be behind one end of a building and in front of the other. So anything long is drawn in upright strips, and each
   // strip stands where the building's near edge is, in that strip
   let strips = [];

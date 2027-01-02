@@ -33,6 +33,9 @@
 const Places = {};
 const DOOR = { w: 24, h: 58 };                       // a doorway in pixels. a grown-up is 48 tall
 
+// The floating joystick (stick.js). The tiles run diagonally, so each of the 4 ways gets its own diagonal, and the straight way that key already means: pushing right goes right and down
+const Strolling = Stick(), stroll = () => { const way = Strolling.way; return way ? { '1,0': 'right', '1,1': 'right', '0,1': 'down', '-1,1': 'down', '-1,0': 'left', '-1,-1': 'left', '0,-1': 'up', '1,-1': 'up' }[way.join()] : undefined; };
+
 function Place(make, look = () => null) {
   let def, blocked, doors, version;                  // version: what this place is like now. see settle()
   const versions = new Map();                        // the ones made so far, by their facts
@@ -187,7 +190,8 @@ function Place(make, look = () => null) {
     if (!list.includes(beside) || far(beside) > far(list[0]) + 1.5) beside = list[0] || null;
   }
 
-  function idle(dt) { time += dt; raised = Math.max(0, Math.min(1, raised + (talking ? dt : -dt) * 4)); People.update(place); }
+  const pushed = () => Input.direction() || stroll();      // which way they're told to walk, by key or by finger
+  function idle(dt) { if (Engine.top() !== place) Strolling.drop(); time += dt; raised = Math.max(0, Math.min(1, raised + (talking ? dt : -dt) * 4)); People.update(place); }
 
   function update(dt) {
     idle(dt); fly(dt);
@@ -195,13 +199,13 @@ function Place(make, look = () => null) {
     if (leap) { leaping(dt); return; }
     if (message && message.goat) type(dt);
     if (message && (message.left -= dt) <= 0) message = null;
-    if (Input.direction()) { route = []; then = null; hangUp(); }
+    if (pushed()) { route = []; then = null; hangUp(); }
     if (t < 1) t += dt / TILE_TIME;
     beware(); if (talking) return;                   // between two steps, so running past someone doesn't get the player away
     const quarter = t > 0.6 && lying().find(q => q.x === player.x && q.y === player.y);
     if (quarter) { Quarters.find(quarter.id); proud = 1; say('YOU FOUND A QUARTER!'); }
     if (t >= 1) {
-      const name = Input.direction(), dir = name ? Dir[name] : route.shift(), extra = t - 1, turn = name && !walking && dir === (player.dir + 2) % 4;
+      const name = pushed(), dir = name ? Dir[name] : route.shift(), extra = t - 1, turn = name && !walking && dir === (player.dir + 2) % 4;
       t = 1;
       if (turn) { player.dir = dir; turning = TURN; } else turning = name ? turning - dt : 0;
       if (dir === undefined) {
@@ -244,11 +248,17 @@ function Place(make, look = () => null) {
   }
 
   function pointer(type, sx, sy, id, buttons) {
-    if (type !== 'down' || leap) return;
+    if (type === 'move') { Strolling.move(id, sx, sy); return; }
+    if (type === 'up') { const tap = Strolling.up(id); if (tap && !leap) walkTo(...tap); return; }
+    if (leap) return;
     if (thought() && (buttons === 2 || bubble && sx >= bubble.x && sx < bubble.x + bubble.w && sy >= bubble.y && sy < bubble.y + bubble.h)) { ponder(); return; }
     if (other && second() && (buttons === 2 || sx >= other.x && sx < other.x + other.w && sy >= other.y && sy < other.y + other.h)) { second().act(place); return; }
     if (hail && beside && sx >= hail.x && sx < hail.x + hail.w && sy >= hail.y && sy < hail.y + hail.h) { talkTo(beside); return; }
     if (bag && sx >= bag.x && sx < bag.x + bag.w && sy >= bag.y && sy < bag.y + bag.h) { Inventory.open(); return; }
+    if (buttons === undefined && !Strolling.on) { Strolling.down(id, sx, sy, place.px); return; }      // a finger: it may be about to drag
+    walkTo(sx, sy);
+  }
+  function walkTo(sx, sy) {                          // a click or a tap there
     sx -= camera[0]; sy -= camera[1];
     const [gx, gy] = Iso.ground(sx, sy).map(Math.floor);
     const touches = i => { const [cx, cy] = at(i.x + 0.5, i.y + 0.5); return Math.abs(sx - cx) < HALF_W && sy > cy - DOOR.h && sy < cy + HALF_H; };
@@ -427,6 +437,7 @@ function Place(make, look = () => null) {
     if (message) drawMessage(g, W, H);
     bag = flying.length && !flying.some(f => f.t > 0.9) ? null : Inventory.icon(g, W - 28, 29);
     if (bag) Inventory.drawHand(g, W - 28, 53);
+    Strolling.draw(g);
     if (bag && !Input.touch && !thought() && !other && W > 300) Font.draw(g, Input.name('fire'), W - 33, 37, '#f4f1e4', 1, 1);
   }
 

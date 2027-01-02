@@ -89,6 +89,7 @@ Games.vague.start = (crowd, keep = () => { }, pay = then => then(), reward = () 
   function steer(dt, pad) {
     if (!pad.x && !pad.y) { held = 0; rest = false; way = null; return null; }
     if (!pad.x || !pad.y) way = [pad.x, pad.y];              // leaning into a corner keeps the way it was going
+    else if (!way && pad.most) way = pad.most === 'y' ? [0, pad.y] : [pad.x, 0];      // or starts the way it leans more
     if (rest || !way) return null;
     const first = held === 0;
     held += dt;
