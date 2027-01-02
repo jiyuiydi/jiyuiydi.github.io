@@ -245,14 +245,15 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const movers = () => chosen.length > 0 && chosen.every(u => u.kind === 'forklift');
   const lifts = c => (c.parts ? chosen.some(u => u.kind === 'forklift') : movers());      // could they move it? with the crate, one forklift among them is enough
   const carAt = (x, y) => (war.seats || movers()) && war.cars.find(c => { if (c.by) return false; const f = map.foot(c.thing, 2); for (let z = 0; z <= 16; z += 2) if (map.inside(f, x + camera.x, y + camera.y + z)) return true; return false; }) || null;
+  const hurt = c => !!base() && !c.parts && c.hp < war.whole;      // a forklift fixes it, instead of lifting it
   const putUp = kind => ({ text: BUILDS[kind].name, cost: BUILDS[kind].cost, tech: BUILDS[kind].tech, go() { placing = kind; menuOf = null; site = null; arrow.y = Math.min(arrow.y, VIEW - 20); } });
   const closed = () => { menuOf = null; site = null; };
   function openMenu(rows) { menuOf = rows.length ? { rows, spot: 0, since: 0 } : null; }
   function pickSite(b) {
-    chosen = []; last = null; site = b; told = null; Sound.tone(260, 390, 0.1, 0.05); const { makes = [] } = BUILDS[b.kind];
+    chosen = []; last = null; site = b; told = null; Sound.tone(260, 390, 0.1, 0.05); const { makes = [], learns = [] } = BUILDS[b.kind];
     if (!b.done) openMenu([{ text: 'KEEP BUILDING', go: closed }, { text: 'CALL IT OFF', go() { base().cancel(b); closed(); Sound.tone(300, 120, 0.25, 0.06); } }]);
     else if (b === base().home && !base().open) openMenu([]);
-    else openMenu([...makes.map(kind => ({ text: kinds[kind].name, cost: TRAINS[kind].cost, tech: TRAINS[kind].tech, rebel: TRAINS[kind].rebel, go() { const why = base().train(b, kind); if (why) no(why); else Sound.tone(330, 440, 0.1, 0.05); } })), ...(b === base().home ? [putUp('tent'), putUp('stadium'), ...(base().parts ? [putUp('tomorrow')] : [])] : [])]);
+    else openMenu([...makes.map(kind => ({ text: kinds[kind].name, cost: TRAINS[kind].cost, tech: TRAINS[kind].tech, rebel: TRAINS[kind].rebel, go() { const why = base().train(b, kind); if (why) no(why); else Sound.tone(330, 440, 0.1, 0.05); } })), ...learns.filter(kind => !war.learned[kind] && !base().learning(kind)).map(kind => ({ text: TRAINS[kind].name, cost: TRAINS[kind].cost, go() { const why = base().train(b, kind); if (why) no(why); else pickSite(b); } })), ...(b === base().home ? [putUp('tent'), putUp('stadium'), putUp('emergency'), ...(base().parts ? [putUp('tomorrow')] : [])] : [])]);
   }
   // Rebels go right into a tent. Anyone else would stop being what they are, so it asks, and it starts on no
   function ask(b) {
@@ -263,7 +264,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     menuOf.since++; const to = clamp(menuOf.spot + (pad.hit.down ? 1 : 0) - (pad.hit.up ? 1 : 0), 0, menuOf.rows.length - 1); if (to !== menuOf.spot) { menuOf.spot = to; Sound.tone(420, 480, 0.05, 0.03); }
     if (pad.hit.fire && menuOf.since > 12 || pad.hit.left || pad.hit.right) { closed(); Sound.tone(300, 200, 0.06, 0.03); } else if (pad.hit.action && menuOf.since > 12) menuOf.rows[menuOf.spot].go();
   }
-  const rowTall = () => (menuOf.rows.length > 3 ? 7 : 10), priced = () => menuOf.rows.some(it => it.tech), menuLeft = () => (priced() ? 74 : 100);      // 4 rows only just fit. priced: something in it takes tech, so there's a column for that
+  const rowTall = () => (menuOf.rows.length > 4 ? 6 : menuOf.rows.length > 3 ? 7 : 10), priced = () => menuOf.rows.some(it => it.tech), roomy = () => priced() || menuOf.rows.some(it => it.text.length > 16), menuLeft = () => (roomy() ? 74 : 100); // 5 rows only just fit. priced: something in it takes tech, so there's a column for that. roomy: that, or a long name
   const menuRow = (x, y) => (menuOf && x >= menuLeft() && x < 169 && y >= VIEW + 4 && y < VIEW + 4 + menuOf.rows.length * rowTall() ? Math.floor((y - VIEW - 4) / rowTall()) : -1);
   function putDown() { const why = base().build(placing, arrow.x + camera.x, arrow.y + camera.y); if (why) { no(why); return; } placing = null; Sound.tone(120, 70, 0.2, 0.1); Sound.hiss(0.15, 0.04); }
 
@@ -287,7 +288,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   const again = (x, y) => last && time - last.time < 0.45 && Math.hypot(x - last.x, y - last.y) < 10 && war.up(last.who) ? last.who : null;
   function choose(x, y, u = at(x, y)) {
     const c = (!u || ours(u)) && !again(x, y) && carAt(x, y), crew = c ? war.riders(c) : []; if (crew.length) { closed(); last = { who: crew[0], time, x, y }; select(crew); return; }      // picking a car picks whoever's in it
-    if (c && !u && war.seats) { closed(); select([]); tell(c.parts ? 'PARTS. A FORKLIFT CAN CARRY THEM.' : c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'AN EMPTY CAR. ROOM FOR ' + war.seats + ' QUARTERBACKS.'); return; }
+    if (c && !u && war.seats) { closed(); select([]); tell(c.parts ? 'PARTS. A FORKLIFT CAN CARRY THEM.' : c.wrecked ? 'WRECKED. A FORKLIFT CAN FIX IT.' : hurt(c) ? 'IT\'S DAMAGED. A FORKLIFT CAN FIX IT.' : 'AN EMPTY CAR. ROOM FOR ' + war.seats + ' QUARTERBACKS.'); return; }
     const b = !u && !again(x, y) && siteAt(x, y); closed(); if (b) { pickSite(b); return; }
     const twice = again(x, y); u = twice || u; last = twice || !u ? null : { who: u, time, x, y };
     if (!u) select([]);
@@ -310,8 +311,9 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (chosen.includes(who)) who = null;
     const first = chosen[0]; let c = (!who || war.friends(who, first)) && carAt(x, y); if (c && c.parts && !lifts(c)) c = null;
     if (c && chosen.every(u => u.car === c)) return;     // already in it
-    if (c && !c.parts && chosen.some(u => u.kind === 'quarterback')) { if (war.board(chosen, c)) { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'join'); } else no(c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'THAT CAR\'S FULL.'); return; }
-    if (c && lifts(c) && !war.early(chosen)) { const why = war.lift(chosen, c); if (why) no(why); else { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'go'); } return; }
+    const forks = chosen.filter(u => u.kind === 'forklift'), fix = c && hurt(c) && forks.length > 0;
+    if (c && !c.parts && chosen.some(u => u.kind === 'quarterback') && !(fix && c.wrecked)) { if (war.board(chosen, c)) { if (fix) base().repair(forks, c); sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'join'); } else no(c.wrecked ? 'NOBODY\'S GETTING IN THAT ONE.' : 'THAT CAR\'S FULL.'); return; }
+    if (c && (fix || lifts(c)) && !war.early(chosen)) { const why = fix ? base().repair(chosen, c) : war.lift(chosen, c); if (why) no(why); else { sent = null; marks.push({ x: c.x, y: c.y, t: 0, color: GREEN }); say(first, 'go'); } return; }
     const b = !who && siteAt(x, y); if (who && who.hides) who = null;                 // whoever's hiding has to be walked up to
     if (b) { const into = base().enter(chosen, b); if (b.kind === 'tent' && b.done) ask(b); if (into) { sent = null; marks.push({ x: b.x, y: b.y - 12, t: 0, color: GREEN }); say(first, 'join'); return; } if (b.kind === 'tent' && !menuOf && chosen.some(u => u.kind !== 'forklift')) tell(b.done ? 'THAT TENT\'S FULL.' : 'THE TENT ISN\'T UP YET.'); }
     if (!(who && !war.friends(who, first)) && war.early(chosen)) { Sound.tone(170, 130, 0.08, 0.04); return; }      // a drone just told them to halt
@@ -392,7 +394,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       const { what, unit, by } = it;
       if (what === 'spot') { spotted.push({ who: unit, t: 0 }); Sound.tone(500, 1500, 0.1, 0.07); Sound.tone(1500, 1500, 0.22, 0.05); continue; }
       if (what === 'scan') { scanning.push({ who: unit, step: 0, t: 0 }); remark(scanning[scanning.length - 1]); continue; }
-      if (what === 'open' || what === 'found' || what === 'parts' || what === 'built' || what === 'trained' || what === 'moved in' || what === 'called' || what === 'signed' || what === 'load' || what === 'unload' || what === 'got in' || what === 'wreck' || what === 'lift' || what === 'set down' || what === 'raid' || what === 'beaten') { baseNews(it); continue; }
+      if (what === 'open' || what === 'found' || what === 'parts' || what === 'built' || what === 'trained' || what === 'learned' || what === 'fall back' || what === 'moved in' || what === 'called' || what === 'signed' || what === 'load' || what === 'unload' || what === 'got in' || what === 'wreck' || what === 'fix' || what === 'broke' || what === 'lift' || what === 'set down' || what === 'raid' || what === 'beaten') { baseNews(it); continue; }
       const { x, y } = unit;
       const thrown = kinds[(by || unit).kind].throws;
       if (what === 'slam') {
@@ -411,6 +413,7 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
       if (what === 'heal') { Sound.tone(780, 1040, 0.12, 0.03); Sound.tone(1560, 2080, 0.2, 0.015, 'sine'); for (let i = 0; i < 4; i++) bits.push({ x: x + (i - 1.5) * 5, y: y - 12 - (i % 2) * 6, plus: true, t: -i * 0.06 }); }
       if (what === 'leap') Sound.tone(700, 1500, 0.22, 0.05);
       if (what === 'throw') { if (thrown === 'venom') Sound.hiss(0.14, 0.05); else if (thrown === 'package') Sound.tone(900, 240, 0.28, 0.03); else Sound.tone(300, 520, 0.12, 0.03); }
+      if (what === 'hit' && unit.act === 'stun' && !unit.held) for (let i = 0; i < 8; i++) { const a = i * 0.785 + 0.4; bits.push({ x, y: y - 12, dx: Math.cos(a) * 75, dy: Math.sin(a) * 45 - 20, t: 0, c: i % 2 ? '#ffffff' : '#8cc8ff' }); }      // it's shut off, so that hurt twice as much
       if (what === 'hit') { const { colors, many, wide, sound } = SPLAT[thrown]; sound(); for (let i = 0; i < many; i++) { const a = i / many * Math.PI * 2; bits.push({ x, y: y - 9, dx: Math.cos(a) * wide, dy: Math.sin(a) * wide * 0.6 - 20, t: 0, c: colors[i % colors.length] }); } }
       if (what === 'scratch' && by.kind === 'forklift') { Sound.tone(210, 90, 0.12, 0.08); Sound.tone(1500, 1100, 0.06, 0.03); for (let i = 0; i < 8; i++) bits.push({ x, y: y - 8, dx: Math.cos(i * 0.8) * 42, dy: Math.sin(i * 0.8) * 18 - 42, t: 0, c: ['#ffe890', '#ffffff', '#a89878'][i % 3] }); }
       else if (what === 'scratch' && by.kind === 'velociraptor') { Sound.tone(it.claws ? 520 : 760, 150, it.claws ? 0.16 : 0.07, 0.06); for (let i = it.claws ? -1 : 0; i < (it.claws ? 2 : 1); i++) bits.push({ x: x + i * 6, y: y - 12 + i * 3, claw: true, t: 0 }); }
@@ -429,11 +432,16 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     if (what === 'parts') { Sound.tone(100, 45, 0.2, 0.12); [440, 660, 880, 1320].forEach((n, i) => Sound.tone(n, n * 1.02, 0.1 + i * 0.1, 0.05)); dust(x, y - 24, 24, 60, ['#ffd040', '#fff0a8', '#b07c44']); }
     if (what === 'built') { Sound.tone(220, 440, 0.3, 0.08); Sound.tone(660, 880, 0.4, 0.04); dust(x, y - 20, 24, 70, ['#c8a878', '#f4ecd8', '#8a6a44']); if (site && site.done && menuOf && site.x === x && site.y === y) pickSite(site); }
     if (what === 'trained') { const clip = StartCrap.voices.next(unit.kind); marks.push({ who: unit, t: 0, color: GREEN }); if (clip && near(unit) && !talking()) speak(clip); else Sound.tone(440, 660, 0.14, 0.05); }
+    if (what === 'learned') [523, 659, 784, 1047].forEach((n, i) => Sound.tone(n, n, 0.1 + i * 0.1, 0.05));
     if (what === 'moved in') { Sound.tone(520, 700, 0.09, 0.04); chosen = chosen.filter(u => u.id !== unit.id); if (was !== 'rebel') tell('A REBEL AGAIN.' + (tech ? ' WE GOT ' + tech + ' TECH BACK.' : '')); }
-    if (what === 'raid') { for (let i = 0; i < 3; i++) setTimeout(() => Sound.tone(520, 300, 0.34, 0.08, 'sawtooth'), i * 420); tell('THE ROBOTS ARE COMING!'); }
+    if (what === 'raid') { for (let i = 0; i < 3; i++) setTimeout(() => Sound.tone(520, 300, 0.34, 0.08, 'sawtooth'), i * 420); tell(war.raid.fronts().length > 1 ? 'THEY\'RE COMING FROM TWO SIDES!' : 'THE ROBOTS ARE COMING!'); }
     if (what === 'beaten') [392, 494, 587, 784].forEach((n, i) => Sound.tone(n, n, 0.1 + i * 0.1, 0.05));
     if (what === 'wreck') { map.skin(car.thing, 'old-wreck-' + car.thing.id.slice(-1)); smoke.push(car); shake = 0.3; Sound.tone(90, 30, 0.5, 0.16); Sound.hiss(0.5, 0.1); dust(x, y - 6, 26, 95, ['#ff8a3a', '#ffe890', '#3a3632', '#8a8478']); }
+    if (what === 'fix' && was) { const { thing } = car; map.skin(thing, thing.first.replace(/[12]$/, thing.id.slice(-1))); smoke = smoke.filter(c => c !== car); }      // it's a car again
+    if (what === 'broke') no('NOT ENOUGH VINTAGE LEFT.');
     if (!unit || !near(unit)) return;
+    if (what === 'fix') { [0, 0.11, 0.22].forEach(t => setTimeout(() => Sound.tone(1250, 900, 0.05, 0.05), t * 1000)); dust(x, y - 8, 12, 45, ['#ffe890', '#ffffff', '#b07c44']); }
+    if (what === 'fall back') { marks.push({ who: unit, t: 0, color: GOLD }); Sound.tone(500, 330, 0.12, 0.04); }
     if (what === 'called') Sound.tone(330, 440, 0.1, 0.04);
     if (what === 'signed') { Sound.tone(440, 660, 0.1, 0.05); Sound.hiss(0.08, 0.03); }
     if (what === 'got in') { Sound.tone(140, 90, 0.07, 0.08); Sound.tone(420, 300, 0.04, 0.03); }
@@ -483,8 +491,8 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   }
   function works(g) {                              // how far along everything is
     for (const b of base().buildings) {
-      const { size, cost, high } = BUILDS[b.kind], y = b.y - size * StartCrap.GRID / 2 - (b.done ? high : 6) - 10, job = b.jobs[0]; if (b.done && !job) continue;
-      const k = b.done ? Math.max(0, ...b.jobs.map(job => job.t / TRAINS[job.kind].lasts)) : b.got / cost; r(g, '#000000', b.x - 16, y, 32, 5); r(g, '#3a3420', b.x - 15, y + 1, 30, 3); r(g, GOLD, b.x - 15, y + 1, Math.round(30 * Math.min(1, k)), 3);
+      const { cost, high } = BUILDS[b.kind], [x, mid] = base().middle(b), y = mid - (b.done ? high : 6) - 10, job = b.jobs[0]; if (b.done && !job) continue;
+      const k = b.done ? Math.max(0, ...b.jobs.map(job => job.t / TRAINS[job.kind].lasts)) : b.got / cost; r(g, '#000000', x - 16, y, 32, 5); r(g, '#3a3420', x - 15, y + 1, 30, 3); r(g, GOLD, x - 15, y + 1, Math.round(30 * Math.min(1, k)), 3);
     }
   }
   function world(g) {
@@ -541,10 +549,10 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   }
   // Drops fly out in rows, a bit up and then down. Each has its own spot in the fan
   function water(g, u) {
-    const { wind, reach, spray: { wide, last } } = kinds[u.kind], x0 = u.x + Math.cos(u.angle) * 15, y0 = u.y + Math.sin(u.angle) * 9 - 14;
-    for (let i = 0; i < 130; i++) {
+    const { wind, reach, spray: { wide, last } } = kinds[u.kind], x0 = u.x + Math.cos(u.angle) * 15, y0 = u.y + Math.sin(u.angle) * 9 - 14, arc = reach / 14, many = reach * 1.9;      // further takes a higher arc, and more of it
+    for (let i = 0; i < many; i++) {
       const born = wind + (i * 0.618 % 1) * 0.3 + Math.floor((u.t - wind - (i * 0.618 % 1) * 0.3) / 0.3) * 0.3, k = (u.t - born) / 0.3; if (born < wind || born > last || k < 0) continue;
-      const a = u.angle + (((i * 0.7549 + born * 1.7) % 1) * 2 - 1) * wide, d = reach + 4 - 15, x = x0 + Math.cos(a) * d * k, y = y0 + Math.sin(a) * d * k * 0.6 + 12 * k * k - Math.sin(k * Math.PI) * 5, big = k > 0.55 ? 2 : 1;
+      const a = u.angle + (((i * 0.7549 + born * 1.7) % 1) * 2 - 1) * wide, d = reach + 4 - 15, x = x0 + Math.cos(a) * d * k, y = y0 + Math.sin(a) * d * k * 0.6 + 12 * k * k - Math.sin(k * Math.PI) * arc, big = k > 0.55 ? 2 : 1;
       r(g, i % 4 === 0 ? '#ffffff' : i % 4 === 1 ? '#bfe6ff' : '#6ab8f0', Math.round(x), Math.round(y), big + (i % 3 === 0 ? 1 : 0), big);
       if (k > 0.86 && i % 3 === 0) r(g, '#e8f8ff', Math.round(x) - 1, Math.round(y) - 2, 1, 1);
     }
@@ -595,12 +603,12 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
     }
     const [one] = chosen, k = kinds[one.kind]; face(g, body(one), 1);
     Font.draw(g, k.name, 40, VIEW + 7, '#ffffff'); Font.draw(g, one.hp + '/' + k.hp, 40, VIEW + 15, GREEN); life(g, one, 70, VIEW + 16, 40, 4);
-    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.cargo ? (one.lower ? 'SETTING IT DOWN' : (Input.touch ? 'TAP IT TO SET THE ' : 'GO ON IT SETS THE ') + (one.cargo.parts ? 'CRATE DOWN' : 'CAR DOWN')) : one.lift ? (one.lift.c.parts ? 'GETTING THE CRATE' : 'GETTING A CAR') : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : one.call ? 'GOING TO THE ' + BUILDS[one.call.to.kind].name : one.car ? (one.target ? 'FIGHTING FROM A CAR' : 'IN A CAR') : one.boards ? 'GETTING IN A CAR' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
+    Font.draw(g, one.held ? 'STUCK IN A TRAP' : one.cargo ? (one.lower ? 'SETTING IT DOWN' : (Input.touch ? 'TAP IT TO SET THE ' : 'GO ON IT SETS THE ') + (one.cargo.parts ? 'CRATE DOWN' : 'CAR DOWN')) : one.lift ? (one.lift.c.parts ? 'GETTING THE CRATE' : 'GETTING A CAR') : one.fix ? 'FIXING A CAR' : one.haul || one.load ? 'HAULING VINTAGE' : one.into ? 'MOVING IN' : one.call ? 'GOING TO THE ' + BUILDS[one.call.to.kind].name : one.car ? (one.target ? 'FIGHTING FROM A CAR' : 'IN A CAR') : one.boards ? 'GETTING IN A CAR' : one.act === 'stun' ? 'SHUT OFF' : one.plan || one.act === 'set' ? 'SETTING A TRAP' : one.tired ? 'FALLING BACK' : one.target ? 'FIGHTING' : one.ward ? 'HELPING' : one.path.length ? 'ON THE WAY' : k.traps ? (Input.touch ? 'TAP TWICE TO SET A TRAP' : 'GO TWICE SETS A TRAP') : 'WAITING FOR ORDERS', 40, VIEW + 24, '#8a9080');
   }
   // How long until the next robots, and then how many of them are left
   function alarm(g) {
-    const { raid } = war; if (!raid || raid.done) return; const here = raid.foes.length, left = Math.ceil(raid.left), kind = raid.waves[raid.n].units[0][0], n = raid.foes.filter(war.up).length;
-    const text = here ? n + (kind === 'mule' ? n > 1 ? ' MULES LEFT' : ' MULE LEFT' : n > 1 ? ' DRONES LEFT' : ' DRONE LEFT') : 'WAVE ' + (raid.n + 1) + ' IN ' + Math.floor(left / 60) + ':' + ('' + left % 60).padStart(2, '0'), w = Font.width(text) + 10, x = W - w - 4, y = saying ? 34 : 4;
+    const { raid } = war; if (!raid || raid.done) return; const here = raid.foes.length, left = Math.ceil(raid.left), sorts = new Set(raid.fronts().flatMap(({ units }) => units.map(([kind]) => kind))), name = sorts.size > 1 ? 'ROBOT' : sorts.has('mule') ? 'MULE' : 'DRONE', n = raid.foes.filter(war.up).length;
+    const text = here ? n + ' ' + name + (n > 1 ? 'S' : '') + ' LEFT' : 'WAVE ' + (raid.n + 1) + ' IN ' + Math.floor(left / 60) + ':' + ('' + left % 60).padStart(2, '0'), w = Font.width(text) + 10, x = W - w - 4, y = saying ? 34 : 4;
     r(g, 'rgba(8,10,12,.82)', x, y, w, 13); r(g, here || left <= 30 ? RED : SIDES.robot, x, y + 13, w, 1); Font.draw(g, text, x + 5, y + 4, here ? RED : left <= 30 && time % 1 < 0.5 ? '#ffffff' : left <= 30 ? RED : '#f4f1e4');
   }
   let tick = 0;                                    // the last 10 seconds can be heard
@@ -619,9 +627,11 @@ Games['start-crap'].start = (crowd, keep, pay = then => then(), reward = () => {
   }
   function sitePanel(g) {
     const { name, cost, holds } = BUILDS[site.kind], f = frames[site.kind], k = Math.min(31 / f[3], 31 / f[4]); r(g, '#26341c', 1, VIEW + 3, 31, 31); g.save(); g.translate(1 + (31 - f[3] * k) / 2, VIEW + 3 + (31 - f[4] * k) / 2); g.scale(k, k); g.imageSmoothingEnabled = true; stamp(g, site.kind, f[5], f[6]); g.restore(); r(g, '#33382f', 32, VIEW + 3, 2, 31);
-    const tight = !!menuOf && priced(); (tight ? [name.slice(0, name.lastIndexOf(' ')), name.slice(name.lastIndexOf(' ') + 1)] : [name]).forEach((s, i) => Font.draw(g, s, 38, VIEW + (tight ? 5 : 7) + i * 7, '#ffffff')); const job = site.jobs[0], lines = !site.done ? [site.got + '/' + cost, 'VINTAGE'] : site === base().home && !base().open ? ['NOBODY\'S BEEN HERE YET.'] : holds ? [site.inside + '/' + holds + ' REBELS', 'WHOEVER GOES IN IS A REBEL AGAIN.'] : job ? [TRAINS[job.kind].rebel && !job.signed ? (base().coming(job) ? 'REBEL COMING' : 'NEEDS A REBEL') : job.got < TRAINS[job.kind].cost ? 'NEEDS VINTAGE' : 'TRAINING', site.jobs.length + ' IN LINE'] : ['READY'];
-    lines.forEach((s, i) => Font.draw(g, s, 38, VIEW + (tight ? 20 + i * 7 : 16 + i * 9), i ? '#8a9080' : GREEN));
-    if (menuOf) menuOf.rows.forEach(({ text, cost, tech, rebel }, i) => { const tall = rowTall(), left = menuLeft(), y = VIEW + 4 + i * tall - (tall < 10 ? 1 : 0), on = menuOf.spot === i, to = priced() ? 161 : 168, can = (!cost || base().spare() >= cost) && (!tech || base().tech >= tech) && (!rebel || base().rebels() > 0); if (on) r(g, '#33503a', left, y, 169 - left, Math.min(9, tall + 1)); Font.draw(g, text, left + 2, y + 2, !can ? '#6a7064' : on ? '#ffffff' : '#c8ccb8'); if (cost) Font.draw(g, '' + cost, to, y + 2, can ? GOLD : '#6a7064', 1, 1); if (tech) Font.draw(g, '' + tech, 168, y + 2, can ? SPARK : '#6a7064', 1, 1); if (rebel) { r(g, can ? SIDES.human : '#6a7064', to - 12, y + 1, 3, 3); r(g, can ? SIDES.human : '#6a7064', to - 14, y + 5, 7, 2); } });      // and a rebel
+    const tight = !!menuOf && roomy(), two = tight && name.includes(' '); (two ? [name.slice(0, name.lastIndexOf(' ')), name.slice(name.lastIndexOf(' ') + 1)] : [name]).forEach((s, i) => Font.draw(g, s, 38, VIEW + (tight ? 5 : 7) + i * 7, '#ffffff')); const job = site.jobs[0], lines = !site.done ? [site.got + '/' + cost, 'VINTAGE'] : site === base().home && !base().open ? ['NOBODY\'S BEEN HERE YET.'] : holds ? [site.inside + '/' + holds + ' REBELS', 'WHOEVER GOES IN IS A REBEL AGAIN.'] : job ? [TRAINS[job.kind].rebel && !job.signed ? (base().coming(job) ? 'REBEL COMING' : 'NEEDS A REBEL') : job.got < TRAINS[job.kind].cost ? 'NEEDS VINTAGE' : TRAINS[job.kind].learn ? 'LEARNING' : 'TRAINING', site.jobs.length + ' IN LINE'] : ['READY'];
+    if (tight && !two && lines.length) lines.splice(0, 1, ...lines[0].split(' '));      // the menu's in the way of a long one
+    lines.forEach((s, i) => Font.draw(g, s, 38, VIEW + (two ? 20 + i * 7 : tight ? 14 + i * 7 : 16 + i * 9), i && (!tight || two || i === lines.length - 1) ? '#8a9080' : GREEN));
+    if (menuOf) r(g, '#33503a', menuLeft(), VIEW + 4 + menuOf.spot * rowTall() - (rowTall() < 10 ? 1 : 0), 169 - menuLeft(), Math.min(9, rowTall() + 1));      // under all the words
+    if (menuOf) menuOf.rows.forEach(({ text, cost, tech, rebel }, i) => { const tall = rowTall(), left = menuLeft(), y = VIEW + 4 + i * tall - (tall < 10 ? 1 : 0), on = menuOf.spot === i, to = priced() ? 161 : 168, can = (!cost || base().spare() >= cost) && (!tech || base().tech >= tech) && (!rebel || base().rebels() > 0); Font.draw(g, text, left + 2, y + 2, !can ? '#6a7064' : on ? '#ffffff' : '#c8ccb8'); if (cost) Font.draw(g, '' + cost, to, y + 2, can ? GOLD : '#6a7064', 1, 1); if (tech) Font.draw(g, '' + tech, 168, y + 2, can ? SPARK : '#6a7064', 1, 1); if (rebel) { r(g, can ? SIDES.human : '#6a7064', to - 12, y + 1, 3, 3); r(g, can ? SIDES.human : '#6a7064', to - 14, y + 5, 7, 2); } });      // and a rebel
   }
   function caption(g) {
     const { text, t } = saying, k = Math.min(1, t * 6, (6.5 - t) * 4), h = 7 + text.length * 9, y = Math.round(-h + k * (h + 3)); r(g, 'rgba(8,10,12,.82)', 4, y, W - 8, h); r(g, SIDES[mine], 4, y + h, W - 8, 1);

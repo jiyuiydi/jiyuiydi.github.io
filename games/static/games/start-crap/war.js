@@ -19,7 +19,7 @@
 //   war.early(who)         whether one of them was only just told to halt, so an order now was probably meant before that. Don't give it
 //   war.light(u)           the patch of ground a drone at work can see: { x, y, wide, tall }, or null. Anyone in it for NOTICE seconds has been spotted. news: 'spot', unit, by whoever they saw, or by whoever just shoved them
 //   raid    [{ after, from, units }]   robots that come after you. war.raid, in raid.js
-//   cars    how many fit in each car. war.cars: { x, y, thing, hp, wrecked }. war.board(who, car) sends quarterbacks in, and riders(car) is who's in it. u.car is the one they're in. They stay put and throw at any enemy in reach, a bit further than usual, and it takes the hits for them until it's wrecked. Told to go somewhere, they get out
+//   cars    how many fit in each car. war.cars: { x, y, thing, hp, wrecked }. war.board(who, car) sends quarterbacks in, and riders(car) is who's in it. u.car is the one they're in. They stay put and throw at any enemy in reach, and it takes the hits for them until it's wrecked. Told to go somewhere, they get out
 //   war.lift(who, car)     the closest forklift of them drives up to its long side, and picks it up. -> why not, or null. u.cargo is the car it has, and car.by is who has it. car.up: how far off the ground it is, 0 to 1. A crate of parts counts as a car with no seats: it can be lifted from any side, and whoever else was sent comes along
 //   war.lower(u)           sets it down right in front. -> why not, or null. news: 'lift', and 'set down', with x, y
 //   base    { museum, vintage }   there's a base to build. war.base has it, and it's in base.js. start can say more about someone, after which way they face: { hides: 1 } is somebody who's hiding with everyone else in camp 1, and doesn't take orders until they've been found
@@ -34,8 +34,10 @@ StartCrap.kinds = {
   // leap: how it gets to someone between near and reach away. wind: crouching first. air: seconds up there. land: seconds after. rest: before it can do it again
   // laser: it gets there at once, but unlike what's thrown, it can't go over a car. balances: a hit sets it stepping again, to stay on its feet
   // spray: everyone in front, out to reach, and wide to either side, in radians. harm: every beat seconds, until last. push: divided by their size, how fast it moves them. turn: while spraying
+  // loaded: how much of its speed it has left while it's carrying something
+  // cycles: falls back to just out of reach before a hit could finish them, once war.learned.cycling
   // heals: this much, that far into it, and how long it all takes. sees: how far away they notice someone. from: how much of their health is left, at most, before it's worth it
-  quarterback: { side: 'human', name: 'QUARTERBACK', hp: 60, speed: 58, size: 6, reach: 116, harm: 20, wind: 0.42, every: 1.4, shove: 9, throws: 'football', mouth: 24 },
+  quarterback: { side: 'human', name: 'QUARTERBACK', hp: 60, speed: 58, size: 6, reach: 116, harm: 20, wind: 0.42, every: 1.4, shove: 9, throws: 'football', mouth: 24, cycles: true },
   compy: { side: 'dinosaur', name: 'COMPY', hp: 22, speed: 92, size: 3, reach: 14, harm: 4, wind: 0.16, every: 0.46, shove: 0 },
   velociraptor: { side: 'dinosaur', name: 'VELOCIRAPTOR', hp: 85, speed: 84, size: 6, reach: 21, harm: 12, wind: 0.18, every: 0.7, shove: 0,
     leap: { near: 36, reach: 86, harm: 24, shove: 10, wind: 0.25, air: 0.36, land: 0.2, rest: 3 } },
@@ -44,13 +46,13 @@ StartCrap.kinds = {
   // zap: a ring that spreads out to reach in grow seconds, and shuts off the robots it gets to for stun seconds. rest: before the next one. it goes off by itself, near a robot that's in a fight with their side
   // traps: many out at once, each for the first dinosaur to step within wide of it, who's stuck there for stun seconds. wind, every: setting one
   exterminator: { side: 'human', name: 'EXTERMINATOR', hp: 70, speed: 56, size: 7, reach: 26, harm: 7, wind: 0.2, every: 0.9, shove: 0,
-    zap: { reach: 3 * 32, wind: 0.4, grow: 0.35, over: 0.9, rest: 8, stun: 3 }, traps: { many: 3, wide: 12, harm: 10, stun: 5, wind: 0.7, every: 1 } },
+    zap: { reach: 3 * 32, wind: 0.4, grow: 0.35, over: 0.9, rest: 8, stun: 4 }, traps: { many: 3, wide: 12, harm: 10, stun: 5, wind: 0.7, every: 1 } },
   rebel: { side: 'human', name: 'REBEL', hp: 40, speed: 62, size: 6, reach: 15, harm: 5, wind: 0.2, every: 0.75, shove: 3 },      // no padding, and only his fists
-  forklift: { side: 'human', name: 'FORKLIFT', hp: 110, speed: 70, size: 9, reach: 24, harm: 18, wind: 0.34, every: 1.3, shove: 12 },
+  forklift: { side: 'human', name: 'FORKLIFT', hp: 110, speed: 70, loaded: 0.6, size: 9, reach: 24, harm: 18, wind: 0.34, every: 1.3, shove: 12 },
   dilophosaurus: { side: 'dinosaur', name: 'DILOPHOSAURUS', hp: 85, speed: 66, size: 7, reach: 104, harm: 12, wind: 0.5, every: 1.05, shove: 0, throws: 'venom', mouth: 20 },
   brachiosaurus: { side: 'dinosaur', name: 'BRACHIOSAURUS', hp: 300, speed: 38, size: 15, reach: 50, every: 2.6, turn: 3, heavy: true,
     hammers: { head: { out: 38, wide: 21, harm: 40, wind: 0.75, shove: 6 }, tail: { out: -36, wide: 30, harm: 18, wind: 0.5, shove: 18 } } },
-  mule: { side: 'robot', name: 'MULE', hp: 150, speed: 32, size: 10, reach: 136, harm: 30, wind: 0.7, every: 2.4, shove: 0, laser: true, balances: true },
+  mule: { side: 'robot', name: 'MULE', hp: 150, speed: 32, size: 10, reach: 112, harm: 30, wind: 0.7, every: 2.4, shove: 0, laser: true, balances: true },
   drone: { side: 'robot', name: 'QUADCOPTER DRONE', hp: 120, speed: 80, size: 9, reach: 13, harm: 26, wind: 0.35, every: 1.7, shove: 0, throws: 'package', mouth: 20, falls: 0.3, flies: true },
 };
 // The campaigns, for now: one battle each. mine: whose orders you give. start: who's there, as [kind, x, y, which way they face]. look: what's in view first
@@ -81,10 +83,11 @@ StartCrap.missions = (() => {
   };
 })();
 StartCrap.war = (() => {
-  const CAR = 400, LEAN = 24, TURN = 11, BALL = 250, SIGHT = 5 * 32, SHOVED = 1.5, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
+  const CAR = 400, DOUBLE = 2, TURN = 11, BALL = 250, SIGHT = 5 * 32, SHOVED = 1.5, RECENT = 6, CLOSE = 0.1, HEAT = 3, BACK = 0.4, { kinds, map } = StartCrap;
   const START = [['quarterback', 372, 284], ['quarterback', 402, 278], ['quarterback', 356, 334], ['forklift', 318, 326], ['firefighter', 340, 358], ['compy', 380, 372], ['compy', 344, 376], ['compy', 362, 384], ['velociraptor', 404, 352], ['brachiosaurus', 436, 366], ['dilophosaurus', 488, 362], ['drone', 446, 250], ['drone', 480, 268], ['mule', 444, 292], ['nurse', 330, 300], ['compy', 396, 384], ['compy', 378, 392], ['compy', 412, 376], ['exterminator', 306, 304], ['compy', 428, 388], ['compy', 330, 392], ['rebel', 318, 282]];
   const NOTICE = 0.35, LIGHT = { out: 32, wide: 38, tall: 23 }, LOST = 3, NEAR = 110, SCANNING = 4.8, STILL = 3, GRACE = 0.7, RESCAN = 10;      // LOST: seconds without seeing someone before a drone goes back to work. NEAR: how far away it notices a friend getting hit. SCANNING: how long a drone stops to look someone over. STILL: how long they have to hold still for it, until it says to move along. GRACE: it doesn't count as moving this soon after it says halt
-  // CAR: how many hits a car can take. LEAN: how much further they can throw from inside one
+  // RECENT: seconds that count toward how fast somebody's being hurt. CLOSE: how near to being finished off they'll let it get, out of all their health
+  // CAR: how many hits a car can take. DOUBLE: how many times the harm a robot takes while it's shut off
   const LOOSE = 72;                                  // a group no wider than this, from the middle, keeps its formation
   // SHOVED: how far someone from another side can push them before they've had enough. Less is only brushing past
   // HEAT: seconds a fight still counts as one after the last blow. BACK: how fast they back away, next to walking
@@ -130,7 +133,7 @@ StartCrap.war = (() => {
     function out(u, x, y) { const c = u.car; if (!c) return; u.car = null; [u.x, u.y] = beside(c, x === undefined || Math.hypot(x - c.x, y - c.y) < 2 ? c.x + u.seat * 6 - 9 : x, y === undefined ? c.y + 20 : y); act(u, 'stand'); }
     function dent(c, harm) { c.hp = Math.max(0, c.hp - harm); c.flash = 0.12; if (c.hp || c.wrecked) return; c.wrecked = true; news.push({ what: 'wreck', unit: riders(c)[0], x: c.x, y: c.y, car: c }); for (const u of riders(c)) { out(u); u.target = null; } }
     function ride(u, dt) {                           // from inside: whoever's in reach
-      const reach = kinds[u.kind].reach + LEAN, can = o => up(o) && !friends(o, u) && far(o, u) <= reach && clear(u, o, 2); u.path = []; u.shy = null;
+      const reach = kinds[u.kind].reach, can = o => up(o) && !friends(o, u) && far(o, u) <= reach && clear(u, o, 2); u.path = []; u.shy = null;
       if (!u.target || !can(u.target)) u.target = units.filter(can).sort((a, b) => far(a, u) - far(b, u))[0] || null;
       if (u.target && face(u, u.target.x, u.target.y, dt)) { act(u, 'attack'); u.struck = false; } else act(u, 'stand');
     }
@@ -146,6 +149,7 @@ StartCrap.war = (() => {
     function room(u) { for (const w of [...WAYS].sort((a, b) => bend(heading(...a), u.angle) - bend(heading(...b), u.angle))) { const x = u.x + w[0] * 20, y = u.y + w[1] * 20; if (roomy(u, turned(u.cargo, flip(w)), x, y)) return [x, y, flip(w), heading(...w)]; } return null; }
     function lift(who, c) {
       const all = list(who).filter(u => u.kind === 'forklift').sort((a, b) => far(a, c) - far(b, c)), u = all.find(u => !u.cargo); if (!all.length) return 'ONLY FORKLIFTS CAN DO THAT.'; if (!u) return 'IT\'S CARRYING SOMETHING ALREADY.';
+      if (api.base && !c.parts && c.hp < CAR) return 'IT HAS TO BE FIXED FIRST.';
       if (c.by || units.some(o => up(o) && (o.car === c || o.boards === c))) return 'SOMEBODY\'S IN THAT CAR.';
       const spots = WAYS.filter(w => c.parts || flip(w) === +c.thing.id.slice(-1)).map(w => [c.x - w[0] * 20, c.y - w[1] * 20]).filter(([x, y]) => !map.wall(x, y)).sort((a, b) => far(u, { x: a[0], y: a[1] }) - far(u, { x: b[0], y: b[1] }));
       const taken = ([x, y]) => units.some(o => up(o) && !flies(o) && !o.car && !o.path.length && !list(who).includes(o) && Math.hypot(o.x - x, o.y - y) < 16); spots.sort((a, b) => taken(a) - taken(b));      // somebody's standing there
@@ -229,6 +233,8 @@ StartCrap.war = (() => {
       if (!up(u)) return;
       hot(u, by); hot(by, u);
       if (u.car) { dent(u.car, harm); alarm(u, by); return; }
+      if (u.act === 'stun' && !u.held) harm *= DOUBLE;
+      if (kinds[u.kind].cycles && harm) (u.hits = u.hits || []).push({ by, harm, t: clock });
       u.hp = Math.max(0, u.hp - harm); u.flash = 0.12; if (kinds[u.kind].balances && u.act === 'stand') u.t = 0;
       const d = Math.hypot(dx, dy) || 1, x = u.x + dx / d * shove, y = u.y + dy / d * shove;
       if (shove && !kinds[u.kind].heavy && !u.held && !airborne(u) && !wall(u, x, y)) { u.x = x; u.y = y; }
@@ -307,7 +313,7 @@ StartCrap.war = (() => {
       news.push({ what: 'spot', unit: u, by: who });
     }
     const held = who => check && list(who).find(u => check.all.includes(u)), early = who => !!held(who) && check.t < GRACE;
-    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; for (const u of list(who)) { u.lift = null; u.lower = null; u.haul = null; u.into = null; u.call = null; u.boards = null; } return order(who, ...rest); };      // an order from the player
+    const told = order => (who, ...rest) => { const u = held(who); if (u) check.broke = u; for (const u of list(who)) { u.lift = null; u.lower = null; u.haul = null; u.fix = null; u.into = null; u.call = null; u.boards = null; u.tired = false; u.hits = []; } return order(who, ...rest); };      // an order from the player
     function checking(dt) {
       if (!check) return;
       const { by, broke } = check; check.t += dt;
@@ -322,9 +328,10 @@ StartCrap.war = (() => {
       for (const o of units) { if (o === u || o === who || !up(o) || flies(o)) continue; const k = ((o.x - u.x) * dx + (o.y - u.y) * dy) / d; if (k > 4 && k < least && Math.abs((o.x - u.x) * dy - (o.y - u.y) * dx) / d < kinds[o.kind].size) { best = o; least = k; } }
       return best;
     }
+    const pace = u => kinds[u.kind].speed * (u.cargo || u.load ? kinds[u.kind].loaded : 1);
     const flees = u => kinds[u.kind].side === 'dinosaur';
     function back(u, dt) {
-      const all = close(u), [x, y] = u.shy, run = flees(u), go = (run ? 1 : BACK) * Math.min(...all.map(o => kinds[o.kind].speed)) * dt;
+      const all = close(u), [x, y] = u.shy, run = flees(u), go = (run ? 1 : BACK) * Math.min(...all.map(pace)) * dt;
       u.path = []; if (!run && !face(u, x, y, dt)) { if (u.act !== 'back') act(u, 'stand'); return; }
       const away = Math.atan2(all.reduce((n, o) => n + o.y - y, 0), all.reduce((n, o) => n + o.x - x, 0)), side = u.side || 1;
       for (const off of [0, 0.5, 1, 1.45, -0.5, -1, -1.45]) {                             // around whatever's behind them. it keeps to the side that worked
@@ -354,11 +361,43 @@ StartCrap.war = (() => {
       if (!u.along && far(o, u) < 44 && clear(u, o)) return;                                // no fidgeting
       u.think -= dt; if (u.think <= 0 || !u.path.length) { u.path = route(u, o.x, o.y); u.along = true; u.think = 0.3; }
     }
+    // ---- frontline cycling ----
+    // How much more they'd take on the way out of reach, going by how fast they've been getting hurt. Hits come in lumps, so it's never less than the biggest one.
+    // When that's nearly all they have left, they're tired: they stay just out of reach of whoever's after them, and only throw from there, until they've been healed enough, or nobody who hurt them is left
+    const OUTSIDE = 3, reachOf = o => { const k = kinds[o.kind]; return Math.max(k.reach, k.leap ? k.leap.reach : 0) + OUTSIDE; }, risky = (u, x, y) => o => Math.max(0, reachOf(o) - Math.hypot(o.x - x, o.y - y));
+    function retreat(u, foes) {                      // the closest spot that's out of everyone's reach, or as near to it as there is
+      const all = units.filter(o => up(o) && !friends(o, u) && !(o.stun > 0) && !o.hides && (foes.includes(o) || o.heat > 0) && far(o, u) < 260), need = Math.max(...foes.map(risky(u, u.x, u.y))); let best = null, least = Infinity;
+      for (let i = 0; i < 16; i++) for (const more of [1, 12, 30]) {
+        const a = i * Math.PI / 8, d = need + more, x = u.x + Math.cos(a) * d, y = u.y + Math.sin(a) * d; if (wall(u, x, y) || !map.clear(u.x, u.y, x, y)) continue;
+        const bad = all.map(risky(u, x, y)).reduce((n, o) => n + o, 0) * 4 + d; if (bad < least) { least = bad; best = [x, y]; }
+      }
+      return best;
+    }
+    function cycle(u, dt) {                          // -> whether that's all they do for now
+      u.hits = (u.hits || []).filter(h => up(h.by) && far(h.by, u) < SIGHT * 2); if (!u.hits.length) { u.tired = false; return false; }
+      const foes = units.filter(o => up(o) && !friends(o, u) && !(o.stun > 0) && (o.target === u || u.hits.some(h => h.by === o))), { hp, speed, reach } = kinds[u.kind], need = Math.max(0, ...foes.map(risky(u, u.x, u.y)));
+      const recent = u.hits.filter(h => clock - h.t < RECENT), rate = recent.length ? recent.reduce((n, h) => n + h.harm, 0) / Math.max(2, clock - recent[0].t) : 0, point = Math.max(rate * need / speed, ...u.hits.map(h => h.harm)) + hp * CLOSE;
+      if (!u.tired) {
+        // no use running from something faster, unless somebody else can take over
+        if (u.hp > point || foes.length && foes.every(o => kinds[o.kind].speed > speed) && !units.some(o => o !== u && up(o) && friends(o, u) && !o.hides && !o.tired && !kinds[o.kind].heals && far(o, u) < SIGHT)) return false;
+        u.tired = true; u.again = 0; news.push({ what: 'fall back', unit: u });
+      } else if (u.hp > point + hp * CLOSE) { u.tired = false; u.path = []; return false; }
+      u.shy = null; u.watch = null; u.along = false;
+      if (need > 0 && (need > OUTSIDE || u.path.length)) {
+        u.target = null; u.again -= dt; if (u.act === 'attack') act(u, 'run');
+        if (!u.path.length || u.again <= 0) { const to = retreat(u, foes); u.path = to ? [to] : []; u.again = 0.3; }
+        if (u.path.length) return false;             // off they go
+      }
+      u.path = []; if (u.act === 'attack') return false;
+      u.target = units.filter(o => up(o) && !friends(o, u) && !o.hides && o.heat > 0 && far(o, u) <= reach && clear(u, o, 2)).sort((a, b) => far(a, u) - far(b, u))[0] || null; if (u.target) return false;
+      act(u, 'stand'); if (foes[0]) face(u, foes[0].x, foes[0].y, dt); return true;
+    }
     function step(u, dt) {
       if (up(u) && u.stun > 0) { u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt; u.heat = Math.max(0, (u.heat || 0) - dt); u.stun -= dt; if (u.stun <= 0) { u.held = false; act(u, 'stand'); } return; }
       if (up(u) && u.line) { if (u.target) { u.line.on = false; lose(u, dt); } } else if (up(u) && !u.car) look(u, dt);
-      const k = kinds[u.kind], who = u.target; u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt; u.heat = Math.max(0, (u.heat || 0) - dt);
+      const k = kinds[u.kind]; let who = u.target; u.t += dt; u.flash = Math.max(0, (u.flash || 0) - dt); u.rest -= dt; u.heat = Math.max(0, (u.heat || 0) - dt);
       if (!up(u)) return;
+      if (k.cycles && api.learned.cycling && !u.car && !u.boards) { if (cycle(u, dt)) return; who = u.target; }
       if (u.act === 'leap') { if (who && !u.from) face(u, who.x, who.y, dt); leap(u); return; }
       if (u.act === 'attack') {                      // once begun, it finishes
         if (who) hot(u, who);
@@ -404,7 +443,7 @@ StartCrap.war = (() => {
       if (!who && u.line) { work(u, dt); return; }
       if (!who && u.shy) { back(u, dt); return; }
       if (!u.path.length) { act(u, 'stand'); if (u.watch) { face(u, ...u.watch, dt); u.gaze -= dt; if (u.gaze <= 0) u.watch = null; } return; }
-      const [x, y] = u.path[0], d = Math.hypot(x - u.x, y - u.y), go = k.speed * dt;
+      const [x, y] = u.path[0], d = Math.hypot(x - u.x, y - u.y), go = pace(u) * dt;
       face(u, x, y, dt); act(u, 'run');
       if (d <= go) { u.x = x; u.y = y; u.path.shift(); } else {
         const nx = u.x + (x - u.x) / d * go, ny = u.y + (y - u.y) / d * go;
@@ -445,7 +484,7 @@ StartCrap.war = (() => {
       return news;
     }
     for (const u of units) if (u.line) work(u, 0);
-    const api = { cars, riders, seats: level.cars || 0, lift: told(lift), lower: told(lower), whole: CAR, board: told(board), light, units, balls, traps, waves, SIGHT, trap: told(trap), go: told(go), attack: told(attack), join: told(join), early, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
+    const api = { learned: {}, cars, riders, seats: level.cars || 0, lift: told(lift), lower: told(lower), whole: CAR, board: told(board), light, units, balls, traps, waves, SIGHT, trap: told(trap), go: told(go), attack: told(attack), join: told(join), early, group, friends, update, up, left: () => [...new Set(units.filter(up).map(u => kinds[u.kind].side))] };
     const add = (kind, x, y) => { const u = { id: Math.max(...units.map(u => u.id)) + 1, kind, x, y, angle: 2.3, hp: kinds[kind].hp, target: null, team: null, path: [], act: 'stand', t: 0, struck: false, think: 0, rest: 0 }; units.push(u); return u; };
     if (level.raid) api.raid = StartCrap.raid(api, level.raid, { walk, engage, free, sees, add });
     if (level.base) api.base = StartCrap.base(api, level.base, { walk, band, add,
